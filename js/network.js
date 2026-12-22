@@ -4,7 +4,7 @@
   const state = {
     lines: [], stops: [], selectedLine: null, routeStops: [],
     map: null, routeLayer: null, stopLayer: null,
-    draftPoints: [], drawing: false, initialized: false, pendingPoint: null
+    draftPoints: [], draftActive: false, drawing: false, initialized: false, pendingPoint: null
   };
   const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const lineStatus = {draft:"Entwurf",active:"Aktiv",archived:"Archiviert"};
@@ -131,7 +131,7 @@
   function renderMap() {
     if(!state.map || !state.routeLayer || !state.stopLayer)return;
     state.routeLayer.clearLayers(); state.stopLayer.clearLayers();
-    const line=selected(), dir=direction(), color=line?.color||"#416b98";
+    const line=selected(), dir=direction(), color=(/^#[0-9a-f]{6}$/i.test(line?.color||"")?line.color:"#416b98");
     if(line){
       const geometry=routeGeometry(line);
       const points=state.drawing?state.draftPoints:(Array.isArray(geometry[String(dir)])?geometry[String(dir)]:[]);
@@ -211,11 +211,11 @@
 
   async function saveRoute() {
     const line=selected();if(!line)return;
-    const points=state.drawing?state.draftPoints:routeGeometry(line)[String(direction())]||[];
+    const points=state.draftActive?state.draftPoints:(routeGeometry(line)[String(direction())]||[]);
     const geometry={...routeGeometry(line),[String(direction())]:points};
     const {error}=await window.avgSupabase.from("avg_lines").update({route_geometry:geometry,updated_at:new Date().toISOString()}).eq("id",line.id);
     if(error){say("network-line-feedback","Strecke konnte nicht gespeichert werden: "+error.message,true);return;}
-    line.route_geometry=geometry;state.drawing=false;state.draftPoints=[];
+    line.route_geometry=geometry;state.drawing=false;state.draftActive=false;state.draftPoints=[];
     $("network-draw-route").textContent="Strecke bearbeiten";
     $("network-map-hint").textContent=points.length+" Streckenpunkte gespeichert.";
     say("network-line-feedback","Streckenverlauf wurde gespeichert.");renderMap();
@@ -224,14 +224,14 @@
   function toggleDrawing() {
     if(!selected())return;
     state.drawing=!state.drawing;
-    if(state.drawing){state.draftPoints=(routeGeometry(selected())[String(direction())]||[]).map(point=>[...point]);$("network-draw-route").textContent="Zeichnen beenden";$("network-map-hint").textContent="Klicke auf die Karte, um Streckenpunkte zu setzen.";}
+    if(state.drawing){state.draftActive=true;state.draftPoints=(routeGeometry(selected())[String(direction())]||[]).map(point=>[...point]);$("network-draw-route").textContent="Zeichnen beenden";$("network-map-hint").textContent="Klicke auf die Karte, um Streckenpunkte zu setzen.";}
     else {$("network-draw-route").textContent="Strecke zeichnen";$("network-map-hint").textContent="Zeichnen pausiert. Änderungen mit „Strecke speichern“ übernehmen.";}
     renderMap();
   }
 
   function clearDraft() {
     if(!selected())return;
-    state.draftPoints=[];state.drawing=true;$("network-draw-route").textContent="Zeichnen beenden";
+    state.draftPoints=[];state.draftActive=true;state.drawing=true;$("network-draw-route").textContent="Zeichnen beenden";
     $("network-map-hint").textContent="Entwurf geleert. Klicke auf der Karte, um neue Punkte zu setzen.";renderMap();
   }
 
