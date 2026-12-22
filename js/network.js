@@ -137,7 +137,7 @@
     const line=selected(), dir=direction(), color=(/^#[0-9a-f]{6}$/i.test(line?.color||"")?line.color:"#416b98");
     if(line){
       const geometry=routeGeometry(line);
-      const points=state.draftActive?state.draftPoints:(Array.isArray(geometry[String(dir)])?geometry[String(dir)]:[]);
+      const points=state.draftActive?state.draftPoints:routePointsForDirection(line,dir);
       if(points.length>1)L.polyline(points,{color,weight:5,opacity:.9,lineJoin:"round"}).addTo(state.routeLayer);
       points.forEach((point,index)=>L.circleMarker(point,{radius:index===0?7:5,color:"#fff",weight:2,fillColor:color,fillOpacity:1}).bindTooltip("Streckenpunkt "+(index+1)).addTo(state.routeLayer));
       state.routeStops.forEach((row,index)=>{
@@ -212,6 +212,96 @@
     await loadRouteStops();
   }
 
+  function routePointsForDirection(line, dir) {
+    const geometry=routeGeometry(line);
+    const own=geometry[String(dir)];
+    if(Array.isArray(own)&&own.length>1)return own;
+    if(Number(dir)===2 && Array.isArray(geometry["1"]) && geometry["1"].length>1)return [...geometry["1"]].reverse();
+    return Array.isArray(own)?own:[];
+  }
+
+  // Project each stop onto the nearest segment and calculate its distance along the route.
+  function projectStopAlongRoute(stop, points) {
+    const lat=Number(stop.latitude), lon=Number(stop.longitude);
+    if(!Number.isFinite(lat)||!Number.isFinite(lon))return null;
+    const lat0=points.reduce((sum,p)=>sum+Number(p[0]),0)/points.length;
+    const cosLat=Math.cos(lat0*Math.PI/180);
+    const xy=point=>({x:Number(point[1])*111320*cosLat,y:Number(point[0])*110540});
+    const target=xy([lat,lon]);
+    let travelled=0,best=null;
+    for(let i=0;i<points.length-1;i++){
+      const a=xy(points[i]),b=xy(points[i+1]);
+      const dx=b.x-a.x,dy=b.y-a.y,len2=dx*dx+dy*dy;
+      const segmentLength=Math.sqrt(len2);
+      if(segmentLength<0.01)continue;
+      const t=Math.max(0,Math.min(1,((target.x-a.x)*dx+(target.y-a.y)*dy)/len2));
+      const px=a.x+t*dx,py=a.y+t*dy;
+      const distance=Math.hypot(target.x-px,target.y-py);
+      const along=travelled+t*segmentLength;
+      if(!best||distance<best.distance)best={distance,along};
+      travelled+=segmentLength;
+    }
+    return best;
+  }
+
+  async function autoSortRouteStops() {
+    const line=selected();
+    if(!line)return;
+    const points=routePointsForDirection(line,direction());
+    if(points.length<2){
+      say("network-line-feedback","Für diese Fahrtrichtung ist noch kein Streckenverlauf gespeichert. Zeichne zuerst die Strecke auf der Karte und speichere sie.",true);
+      return;
+    }
+    if(!state.routeStops.length){
+      say("network-line-feedback","Dieser Fahrtrichtung sind noch keine Haltestellen zugeordnet.",true);
+      return;
+    }
+    const projected=state.routeStops.map(row=>{
+      const stop=row.avg_stops||{};
+      return {row,stop,position:projectStopAlongRoute(stop,points)};
+    });
+    const missing=projected.filter(item=>!item.position);
+    if(missing.length){
+      say("network-line-feedback","Automatische Sortierung nicht möglich: "+missing.map(x=>x.stop.name||"Unbekannte Haltestelle").join(", ")+" hat keine gültigen Koordinaten.",true);
+      return;
+    }
+    const tooFar=projected.filter(item=>item.position.distance>300);
+    if(tooFar.length){
+      say("network-line-feedback","Diese Haltestellen liegen mehr als 300 m von der Streckenlinie entfernt: "+tooFar.map(x=>x.stop.name).join(", ")+". Bitte Standort oder Streckenverlauf prüfen.",true);
+      return;
+    }
+    const sorted=projected.sort((a,b)=>a.position.along-b.position.along);
+    const unchanged=sorted.every((item,index)=>item.row.id===state.routeStops[index].id);
+    if(unchanged){
+      say("network-line-feedback","Die Haltestellen sind bereits in der richtigen Reihenfolge.");
+      return;
+    }
+    const button=$("network-auto-sort-stops");
+    button.disabled=true;button.textContent="Sortiere …";
+    const maxSequence=Math.max(0,...state.routeStops.map(row=>Number(row.stop_sequence)||0));
+    const offset=maxSequence+1000;
+    // Move all existing sequence values out of the active range first to respect the UNIQUE constraint.
+    for(let i=0;i<state.routeStops.length;i++){
+      const {error}=await window.avgSupabase.from("avg_line_stops").update({stop_sequence:offset+i+1}).eq("id",state.routeStops[i].id);
+      if(error){
+        button.disabled=false;button.textContent="Automatisch sortieren";
+        say("network-line-feedback","Sortierung konnte nicht vorbereitet werden: "+error.message,true);
+        await loadRouteStops();return;
+      }
+    }
+    for(let i=0;i<sorted.length;i++){
+      const {error}=await window.avgSupabase.from("avg_line_stops").update({stop_sequence:i+1,distance_from_start_m:Math.round(sorted[i].position.along)}).eq("id",sorted[i].row.id);
+      if(error){
+        button.disabled=false;button.textContent="Automatisch sortieren";
+        say("network-line-feedback","Die Reihenfolge wurde nur teilweise gespeichert: "+error.message+". Bitte erneut sortieren.",true);
+        await loadRouteStops();return;
+      }
+    }
+    button.disabled=false;button.textContent="Automatisch sortieren";
+    await loadRouteStops();
+    say("network-line-feedback","Haltestellen wurden anhand des Streckenverlaufs automatisch sortiert.");
+  }
+
   async function saveRoute() {
     const line=selected();if(!line)return;
     const points=state.draftActive?state.draftPoints:(routeGeometry(line)[String(direction())]||[]);
@@ -249,6 +339,7 @@
     $("network-stop-form").addEventListener("submit",createStop);
     $("network-direction").addEventListener("change",async()=>{state.drawing=false;state.draftActive=false;state.draftPoints=[];$("network-draw-route").textContent="Strecke zeichnen";if(state.selectedLine){await loadRouteStops();renderMap();}});
     $("network-add-stop").addEventListener("click",addRouteStop);
+    $("network-auto-sort-stops").addEventListener("click",autoSortRouteStops);
     $("network-draw-route").addEventListener("click",toggleDrawing);
     $("network-clear-route").addEventListener("click",clearDraft);
     $("network-save-route").addEventListener("click",saveRoute);
