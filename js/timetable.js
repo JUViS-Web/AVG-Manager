@@ -111,7 +111,7 @@
     const calendar=state.calendars.find(c=>c.id===fd.get("calendar_id"));
     if(!calendar){say("tt-trip-feedback","Bitte eine Fahrplanart auswählen.",true);return;}
     const departure=String(fd.get("departure_time")||"");
-    if(!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(departure)){say("tt-trip-feedback","Bitte eine gültige Abfahrtszeit angeben.",true);return;}
+    if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(departure)){say("tt-trip-feedback","Bitte eine gültige Abfahrtszeit angeben.",true);return;}
     const vehicleId=String(fd.get("vehicle_id")||"")||null;
     if(vehicleId){
       const vehicle=state.vehicles.find(v=>v.id===vehicleId);
