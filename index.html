@@ -79,6 +79,7 @@
     <section class="panel control-incident-panel">
       <div class="panel-heading"><div><h2>Störungsmanagement</h2><p>Störungen erfassen und bearbeiten</p></div><span class="panel-tag">BETRIEBSLAGE</span></div>
       <form id="control-incident-form" class="control-incident-form">
+        <input type="hidden" name="id">
         <label class="control-wide">Meldung<input name="title" maxlength="160" required placeholder="z. B. Verkehrsunfall auf der Strecke"></label>
         <label>Quelle<select name="source_type"><option value="leitstelle">Leitstelle</option><option value="polizei">Polizei</option><option value="feuerwehr">Feuerwehr</option><option value="verkehr">Verkehrsbehörde</option><option value="fahrer">AVG-Fahrer</option><option value="system">Betriebssystem</option></select></label>
         <label>Quellenangabe<input name="source_name" maxlength="120" placeholder="z. B. Polizeiinspektion"></label>
