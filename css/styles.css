@@ -101,3 +101,7 @@
 .network-checkbox input{width:auto!important}
 @media(max-width:1050px){.network-layout{grid-template-columns:240px minmax(0,1fr)}.network-map{height:390px}}
 @media(max-width:760px){.network-layout{grid-template-columns:1fr}.network-sidebar{position:static}.network-line-list{max-height:230px}.network-map{height:340px}.network-line-form,.network-stop-form{grid-template-columns:1fr}.network-map-toolbar{align-items:stretch}.network-map-toolbar label{width:100%}.network-add-stop-row{flex-direction:column}.network-add-stop-row select{max-width:none}}
+
+.secondary-button{background:#f5f7fa;border:1px solid #cfd7e1;color:#40546c;border-radius:5px;padding:9px 13px;font:600 11px "Segoe UI",Arial;cursor:pointer}
+.secondary-button:hover:not(:disabled){background:#eaf0f6;border-color:#b9c7d7}
+.secondary-button:disabled{opacity:.45;cursor:not-allowed}
