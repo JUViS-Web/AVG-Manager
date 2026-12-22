@@ -1,0 +1,11 @@
+{
+  "name": "AVG Manager",
+  "short_name": "AVG Manager",
+  "description": "Betriebsverwaltung und Leitstellensimulation der Ammerländer Verkehrsgesellschaft",
+  "lang": "de-DE",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f6f9",
+  "theme_color": "#e9edf2"
+}
