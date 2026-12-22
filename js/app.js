@@ -70,9 +70,7 @@ function showDetails(id){
       '<label>Antrieb<select name="propulsion"><option value="diesel"'+(v.propulsion==='diesel'?' selected':'')+'>Diesel</option><option value="electric"'+(v.propulsion==='electric'?' selected':'')+'>Elektro</option><option value="hybrid"'+(v.propulsion==='hybrid'?' selected':'')+'>Hybrid</option></select></label>'+
       '<label>Betriebshof<select name="depot_id"><option value="">Nicht zugewiesen</option>'+depotOptions+'</select></label>'+
       '<label class="form-wide">Bemerkungen<textarea name="notes" rows="3" maxlength="2000" placeholder="Weitere Fahrzeugangaben">'+safe(v.notes||'')+'</textarea></label>'+
-      '<div class="form-actions"><button class="primary-button" type="submit">Stammdaten speichern</button></div></form>'
-    : '<div class="vehicle-detail-grid"><div><span>Hersteller</span><strong>'+safe(v.manufacturer||'Noch nicht hinterlegt')+'</strong></div><div><span>Modell</span><strong>'+safe(v.model||'Noch nicht hinterlegt')+'</strong></div><div><span>Baujahr</span><strong>'+(v.year_of_manufacture||'Nicht hinterlegt')+'</strong></div><div><span>Kapazität</span><strong>'+(v.capacity??'Nicht hinterlegt')+'</strong></div><div><span>Betriebshof</span><strong>'+safe(v.avg_depots?.name||'Nicht zugewiesen')+'</strong></div><div><span>Bemerkungen</span><strong>'+safe(v.notes||'Keine Bemerkungen hinterlegt.')+'</strong></div></div>';
-  $("vehicle-detail-panel").innerHTML=
+      '<div class="form-actions"><button class="primary-button" type="submit">Stammdaten speichern</button></div></form>'  $("vehicle-detail-panel").innerHTML=
     '<div class="panel-heading"><div><h2>Fahrzeug '+number(v.fleet_number)+'</h2><p>Stammdaten, Standort und Wartungshistorie</p></div><span class="panel-tag">'+(v.mode==='bus'?'BUS':'STRASSENBAHN')+'</span></div>'+
     '<div class="vehicle-detail-grid">'+
     '<div><span>Fahrzeugnummer</span><strong>'+number(v.fleet_number)+'</strong></div>'+
