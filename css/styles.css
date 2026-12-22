@@ -105,3 +105,29 @@
 .secondary-button{background:#f5f7fa;border:1px solid #cfd7e1;color:#40546c;border-radius:5px;padding:9px 13px;font:600 11px "Segoe UI",Arial;cursor:pointer}
 .secondary-button:hover:not(:disabled){background:#eaf0f6;border-color:#b9c7d7}
 .secondary-button:disabled{opacity:.45;cursor:not-allowed}
+
+
+/* Linien & Netz – einheitliches Button-System */
+#view-network .primary-button,#view-network .secondary-button,#view-network .text-button,#view-network .network-line-item,#view-network .network-row-actions button{font-family:"Segoe UI",Arial,sans-serif;cursor:pointer;transition:background-color .14s ease,border-color .14s ease,color .14s ease,box-shadow .14s ease}
+#view-network .primary-button,#view-network .secondary-button{min-height:34px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 13px;border-radius:4px;font-size:11px;line-height:1;font-weight:600;box-shadow:none}
+#view-network .primary-button{color:#fff;background:#365d84;border:1px solid #365d84}
+#view-network .primary-button:hover:not(:disabled){background:#2d4f73;border-color:#2d4f73}
+#view-network .secondary-button{color:#40546c;background:#fff;border:1px solid #cbd4df}
+#view-network .secondary-button:hover:not(:disabled){color:#294968;background:#f1f5f9;border-color:#aebdcd}
+#view-network .primary-button:active:not(:disabled),#view-network .secondary-button:active:not(:disabled){box-shadow:inset 0 1px 2px #172b421c}
+#view-network .primary-button:disabled,#view-network .secondary-button:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+#view-network .text-button{min-height:30px;display:inline-flex;align-items:center;justify-content:center;padding:0 9px;border:1px solid transparent;border-radius:4px;background:transparent;color:#496987;font-size:11px;line-height:1.2;font-weight:600;text-decoration:none}
+#view-network .text-button:hover:not(:disabled){background:#edf2f7;border-color:#e0e7ef;color:#294968}
+#view-network .text-button:disabled{opacity:.35;cursor:not-allowed}
+#view-network .network-form-actions{gap:8px;padding-top:5px}
+#view-network .network-form-actions .text-button{padding:0 10px}
+#view-network .network-row-actions{gap:4px;white-space:nowrap}
+#view-network .network-row-actions button{min-width:29px;min-height:28px;padding:0 7px;border:1px solid #dce3eb;border-radius:4px;background:#fff;color:#53677e;font-size:11px}
+#view-network .network-row-actions button:hover:not(:disabled){background:#eef3f8;border-color:#c4d0dd;color:#2e506f}
+#view-network .network-row-actions button.danger-text{color:#a94c4c!important;border-color:#ead6d6;background:#fff}
+#view-network .network-row-actions button.danger-text:hover:not(:disabled){color:#8f3030!important;border-color:#d9b7b7;background:#fbf1f1}
+#view-network button:focus-visible{outline:2px solid #7899bb;outline-offset:2px}
+#view-network .network-sidebar-footer .secondary-button{width:100%}
+#view-network .network-map-toolbar .primary-button,#view-network .network-map-toolbar .secondary-button{min-width:118px}
+#view-network .network-line-item{min-height:58px;border-radius:0}
+#view-network .network-line-item:focus-visible{outline-offset:-3px}
