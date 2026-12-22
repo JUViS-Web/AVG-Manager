@@ -214,21 +214,63 @@
     if(!state.incidents.length){list.innerHTML='<div class="table-empty">Aktuell sind keine Störungen gemeldet.</div>';return;}
     list.innerHTML=state.incidents.map(i=>{
       const line=state.lines.find(l=>l.id===i.line_id),vehicle=state.vehicles.find(v=>v.id===i.vehicle_id);
+      const stop=state.stops.find(x=>x.stop_id===i.affected_stop_id)?.avg_stops;
       const when=new Date(i.started_at).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
-      return '<article class="control-incident"><div class="control-incident-head"><strong>'+safe(i.title)+'</strong><span class="control-severity '+safe(i.severity)+'">'+safe(severityLabels[i.severity]||i.severity)+'</span></div><div class="control-incident-meta">'+when+(line?' · Linie '+safe(line.line_number):"")+(vehicle?' · Fahrzeug '+fleetNo(vehicle.fleet_number):"")+'</div>'+(i.description?'<p>'+safe(i.description)+'</p>':"")+'<div class="control-incident-actions"><span class="control-status '+(i.status==="resolved"?"resolved":"")+'">'+safe(incidentStatus[i.status]||i.status)+'</span>'+(i.status==="open"?'<button class="control-action" data-incident-progress="'+i.id+'">Übernehmen</button>':"")+(i.status!=="resolved"?'<button class="control-action" data-incident-resolve="'+i.id+'">Erledigen</button>':"")+'</div></article>';
+      const eligible=i.line_id?Array.from(new Set(state.trips.filter(t=>t.line_id===i.line_id&&t.vehicle_id).map(t=>t.vehicle_id))).map(id=>state.vehicles.find(v=>v.id===id)).filter(Boolean):state.vehicles.filter(v=>v.status==="in_service");
+      const targets=eligible.length?eligible:state.vehicles.filter(v=>v.mode==="bus");
+      const assignments=state.dispatches.filter(d=>d.incident_id===i.id);
+      return '<article class="control-incident"><div class="control-incident-head"><strong>'+safe(i.title)+'</strong><span class="control-severity '+safe(i.severity)+'">'+safe(severityLabels[i.severity]||i.severity)+'</span></div>'+
+        '<div class="control-incident-meta">'+when+' · Quelle: '+safe(incidentSources[i.source_type]||"Leitstelle")+(i.source_name?' ('+safe(i.source_name)+')':"")+(line?' · Linie '+safe(line.line_number):"")+(stop?' · '+safe(stop.name):"")+(i.affected_area?' · '+safe(i.affected_area):"")+'</div>'+
+        '<div class="control-incident-meta"><b>'+safe(confirmationLabels[i.confirmation_status]||"Bestätigt")+'</b>'+(vehicle?' · Direkt zugeordnet: '+fleetNo(vehicle.fleet_number):"")+'</div>'+
+        (i.description?'<p>'+safe(i.description)+'</p>':"")+
+        '<div class="control-incident-actions"><span class="control-status '+(i.status==="resolved"?"resolved":"")+'">'+safe(incidentStatus[i.status]||i.status)+'</span>'+(i.status==="open"?'<button class="control-action" data-incident-progress="'+i.id+'">Übernehmen</button>':"")+(i.status!=="resolved"?'<button class="control-action" data-incident-resolve="'+i.id+'">Erledigen</button>':"")+(i.confirmation_status!=="confirmed"&&i.status!=="resolved"?'<button class="control-action" data-incident-confirm="'+i.id+'">Als bestätigt markieren</button>':"")+'</div>'+
+        (i.status!=="resolved"?'<details class="incident-dispatch"><summary>Betroffene Fahrzeuge disponieren ('+assignments.length+' zugeordnet)</summary><div class="incident-dispatch-list">'+targets.map(v=>'<label><input type="checkbox" data-incident-vehicle="'+i.id+'" value="'+v.id+'" '+(assignments.some(d=>d.vehicle_id===v.id)?'checked':'')+'> '+(v.mode==="tram"?"Tram ":"Bus ")+fleetNo(v.fleet_number)+'</label>').join("")+'</div><button class="control-action incident-dispatch-send" data-dispatch-incident="'+i.id+'">Ausgewählte Fahrer informieren</button></details>':"")+
+        '</article>';
     }).join("");
     list.querySelectorAll("[data-incident-progress]").forEach(b=>b.addEventListener("click",()=>setIncidentStatus(b.dataset.incidentProgress,"in_progress")));
     list.querySelectorAll("[data-incident-resolve]").forEach(b=>b.addEventListener("click",()=>setIncidentStatus(b.dataset.incidentResolve,"resolved")));
+    list.querySelectorAll("[data-incident-confirm]").forEach(b=>b.addEventListener("click",()=>confirmIncident(b.dataset.incidentConfirm)));
+    list.querySelectorAll("[data-dispatch-incident]").forEach(b=>b.addEventListener("click",()=>dispatchIncident(b.dataset.dispatchIncident)));
   }
   async function createIncident(event){
     event.preventDefault();const form=event.currentTarget,fd=new FormData(form);
     const title=String(fd.get("title")||"").trim();if(!title){say("control-incident-feedback","Bitte eine Meldung eingeben.",true);return;}
-    const payload={operator_id:operatorId,title,description:String(fd.get("description")||"").trim()||null,line_id:String(fd.get("line_id")||"")||null,vehicle_id:String(fd.get("vehicle_id")||"")||null,severity:String(fd.get("severity")||"info"),status:"open"};
+    const payload={operator_id:operatorId,title,description:String(fd.get("description")||"").trim()||null,line_id:String(fd.get("line_id")||"")||null,vehicle_id:String(fd.get("vehicle_id")||"")||null,severity:String(fd.get("severity")||"info"),status:"open",source_type:String(fd.get("source_type")||"leitstelle"),source_name:String(fd.get("source_name")||"").trim()||null,confirmation_status:String(fd.get("confirmation_status")||"confirmed"),affected_area:String(fd.get("affected_area")||"").trim()||null,affected_stop_id:String(fd.get("affected_stop_id")||"")||null};
     const button=form.querySelector('button[type="submit"]');button.disabled=true;button.textContent="Speichert …";
     const {data,error}=await db().from("avg_incidents").insert(payload).select().single();
-    button.disabled=false;button.textContent="Störung erfassen";
-    if(error){say("control-incident-feedback","Störung konnte nicht gespeichert werden: "+error.message,true);return;}
-    state.incidents.unshift(data);form.reset();renderIncidents();renderMetrics();say("control-incident-feedback","Störung wurde in der AVG-Datenbank gespeichert.");
+    button.disabled=false;button.textContent="Meldung aufnehmen";
+    if(error){say("control-incident-feedback","Meldung konnte nicht gespeichert werden: "+error.message,true);return;}
+    state.incidents.unshift(data);form.reset();renderIncidents();renderMetrics();say("control-incident-feedback","Meldung wurde aufgenommen und ist in der Betriebsübersicht sichtbar.");
+  }
+  async function confirmIncident(id){
+    const {error}=await db().from("avg_incidents").update({confirmation_status:"confirmed"}).eq("id",id);
+    if(error){say("control-incident-feedback","Bestätigung fehlgeschlagen: "+error.message,true);return;}
+    const item=state.incidents.find(x=>x.id===id);if(item)item.confirmation_status="confirmed";renderIncidents();
+  }
+  async function dispatchIncident(id){
+    const incident=state.incidents.find(x=>x.id===id);if(!incident)return;
+    const vehicleIds=Array.from(document.querySelectorAll('[data-incident-vehicle="'+id+'"]:checked')).map(x=>x.value);
+    if(!vehicleIds.length){say("control-incident-feedback","Bitte mindestens ein betroffenes Fahrzeug auswählen.",true);return;}
+    const dispatchText="Betriebsmeldung: "+incident.title+". "+(incident.description||"")+" "+(incident.affected_area?"Ort: "+incident.affected_area+". ":"")+(incident.confirmation_status==="confirmed"?"Die Meldung ist bestätigt. ":"Die Meldung ist noch nicht abschließend bestätigt. Bitte vorsichtig fahren und Rückmeldung geben.");
+    for(const vehicleId of vehicleIds){
+      const {error}=await db().from("avg_incident_dispatches").upsert({incident_id:id,vehicle_id:vehicleId,operator_id:operatorId,dispatch_text:dispatchText,status:"sent"},{onConflict:"incident_id,vehicle_id"});
+      if(error){say("control-incident-feedback","Disposition konnte nicht gespeichert werden: "+error.message,true);return;}
+    }
+    state.dispatches=state.dispatches.filter(d=>!(d.incident_id===id&&vehicleIds.includes(d.vehicle_id)));
+    vehicleIds.forEach(vehicleId=>state.dispatches.unshift({incident_id:id,vehicle_id:vehicleId,dispatch_text:dispatchText,status:"sent"}));
+    window.dispatchEvent(new CustomEvent("avg:dispatch-incident",{detail:{incident,vehicleIds,content:dispatchText}}));
+    renderIncidents();say("control-incident-feedback",vehicleIds.length+" Fahrzeug(e) wurden disponiert und per Busfunk informiert.");
+  }
+  async function simulatePoliceReport(){
+    const form=$("control-incident-form");
+    form.elements.title.value="Verkehrsunfall – Polizeimeldung (Simulation)";
+    form.elements.source_type.value="polizei";
+    form.elements.source_name.value="Polizeileitstelle – simulierte Meldung";
+    form.elements.confirmation_status.value="received";
+    form.elements.severity.value="critical";
+    form.elements.affected_area.value="Westerstede – Ammerlandallee (Beispielereignis)";
+    form.elements.description.value="Simulierte Eingangsmeldung der Polizei: Verkehrsunfall mit zeitweiser Behinderung. Lage und Dauer sind noch nicht bestätigt. Bitte betroffene AVG-Fahrten prüfen.";
+    form.requestSubmit();
   }
   async function setIncidentStatus(id,status){
     const {error}=await db().from("avg_incidents").update({status,resolved_at:status==="resolved"?new Date().toISOString():null}).eq("id",id);
@@ -355,6 +397,7 @@
     $("control-refresh").addEventListener("click",loadAll);
     window.addEventListener("avg:incident-created",loadAll);
     $("control-incident-form").addEventListener("submit",createIncident);
+    $("control-simulate-police").addEventListener("click",simulatePoliceReport);
     wireDepartureActions();
     document.querySelector('.tab[data-view="control"]')?.addEventListener("click",()=>{
       if(!state.initialized){state.initialized=true;initMap();loadAll();}
