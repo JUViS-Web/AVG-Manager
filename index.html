@@ -53,7 +53,54 @@
         </div>
       </section>
 
-      <section class="view" id="view-control"><div class="page-heading"><div><p class="eyebrow">BETRIEBSFÜHRUNG</p><h1>Leitstelle</h1><p class="subheading">Überwachung und Disposition des laufenden Verkehrs</p></div></div><div class="placeholder-page"><h2>Leitstellenarbeitsplatz</h2><p>Hier entstehen Fahrzeugübersicht, Umlaufverfolgung, Verspätungsmanagement, Störungsbearbeitung und Dispositionsmaßnahmen.</p><span class="panel-tag">MODUL NOCH NICHT IMPLEMENTIERT</span></div></section>
+      <section class="view" id="view-control">
+  <div class="page-heading">
+    <div><p class="eyebrow">BETRIEBSFÜHRUNG</p><h1>Leitstelle</h1><p class="subheading">Zentrale Überwachung und Disposition des AVG-Betriebs</p></div>
+    <div class="heading-actions"><span class="system-status"><i></i><span id="control-db-status">Verbindung wird geprüft …</span></span><button class="secondary-button" id="control-refresh">Aktualisieren</button></div>
+  </div>
+  <div class="control-statusbar">
+    <div><span>Betriebstag</span><strong id="control-operating-date">22.12.2026</strong></div>
+    <div><span>Simulationszeit</span><strong id="control-clock">05:00:00</strong></div>
+    <div><span>Betriebszustand</span><strong id="control-operation-state">ANGEHALTEN</strong></div>
+    <div><span>Letzte Aktualisierung</span><strong id="control-last-refresh">—</strong></div>
+  </div>
+  <div class="control-metrics">
+    <article class="control-metric"><span>Fahrzeuge gesamt</span><strong id="control-vehicle-total">—</strong><small id="control-vehicle-detail">Busse und Straßenbahnen</small></article>
+    <article class="control-metric"><span>Im Einsatz</span><strong id="control-vehicle-service">—</strong><small>Aktuell als im Einsatz gemeldet</small></article>
+    <article class="control-metric"><span>Fahrten heute</span><strong id="control-trip-total">—</strong><small id="control-trip-detail">Gemäß hinterlegtem Fahrplan</small></article>
+    <article class="control-metric"><span>Offene Störungen</span><strong id="control-incident-total">—</strong><small id="control-incident-detail">Offen oder in Bearbeitung</small></article>
+  </div>
+  <div class="control-main-grid">
+    <section class="panel control-map-panel">
+      <div class="panel-heading"><div><h2>Betriebskarte</h2><p>Linienverläufe und Haltestellen im AVG-Netz</p></div><span class="panel-tag">NETZÜBERSICHT</span></div>
+      <div id="control-map" class="control-map"><div class="map-loading">Karte wird vorbereitet …</div></div>
+      <div class="control-map-footer"><span><i class="control-legend-route"></i> Linienverlauf</span><span><i class="control-legend-stop"></i> Haltestelle</span><span id="control-map-state">Live-Fahrzeugpositionen noch nicht verfügbar</span></div>
+    </section>
+    <section class="panel control-incident-panel">
+      <div class="panel-heading"><div><h2>Störungsmanagement</h2><p>Störungen erfassen und bearbeiten</p></div><span class="panel-tag">BETRIEBSLAGE</span></div>
+      <form id="control-incident-form" class="control-incident-form">
+        <label class="control-wide">Meldung<input name="title" maxlength="160" required placeholder="z. B. Verkehrsunfall auf der Strecke"></label>
+        <label>Linie<select name="line_id" id="control-incident-line"><option value="">Keine Zuordnung</option></select></label>
+        <label>Fahrzeug<select name="vehicle_id" id="control-incident-vehicle"><option value="">Kein Fahrzeug</option></select></label>
+        <label>Priorität<select name="severity"><option value="info">Information</option><option value="warning">Störung</option><option value="critical">Betriebsbehindernd</option></select></label>
+        <label class="control-wide">Beschreibung<textarea name="description" rows="2" maxlength="1200" placeholder="Sachverhalt und Auswirkungen"></textarea></label>
+        <div class="control-form-actions"><button class="primary-button" type="submit">Störung erfassen</button><span id="control-incident-feedback" role="status"></span></div>
+      </form>
+      <div class="control-incident-list" id="control-incident-list"><div class="table-empty">Störungen werden geladen …</div></div>
+    </section>
+  </div>
+  <div class="control-lower-grid">
+    <section class="panel control-departure-panel">
+      <div class="panel-heading"><div><h2>Abfahrtsmonitor</h2><p>Die nächsten planmäßigen Abfahrten des aktuellen Betriebstages</p></div><span class="panel-tag" id="control-departure-count">0 FAHRTEN</span></div>
+      <div class="table-wrap"><table class="vehicle-table"><thead><tr><th>Abfahrt</th><th>Linie</th><th>Richtung</th><th>Fahrt</th><th>Ankunft</th><th>Fahrzeug</th><th>Status</th></tr></thead><tbody id="control-departure-table"><tr><td colspan="7" class="table-empty">Fahrplandaten werden geladen …</td></tr></tbody></table></div>
+      <div class="control-footnote" id="control-service-note">Fahrten werden anhand der hinterlegten Fahrplanart ausgewählt.</div>
+    </section>
+    <section class="panel control-fleet-panel">
+      <div class="panel-heading"><div><h2>Fahrzeugstatus</h2><p>Dispositioneller Überblick über den Fuhrpark</p></div><span class="panel-tag" id="control-fleet-count">FUHRPARK</span></div>
+      <div id="control-fleet-list" class="control-fleet-list"><div class="table-empty">Fahrzeugbestand wird geladen …</div></div>
+    </section>
+  </div>
+</section>
       <section class="view" id="view-planning">
   <div class="page-heading"><div><p class="eyebrow">FAHRPLANUNG</p><h1>Fahrplanung</h1><p class="subheading">Wiederkehrende Fahrten, Verkehrstage und Fahrt-Hinweise verwalten</p></div><div class="heading-actions"><span class="system-status"><i></i><span id="timetable-status">Datenbank wird geladen …</span></span></div></div>
   <div class="timetable-toolbar panel">
@@ -165,6 +212,7 @@
   <script src="./js/app.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="./js/network.js"></script>
+  <script src="./js/control.js"></script>
   <script src="./js/timetable.js"></script>
 </body>
 </html>
