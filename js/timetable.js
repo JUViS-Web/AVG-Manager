@@ -63,8 +63,8 @@
   }
   function renderStopEditor() {
     const host=$("tt-stop-time-editor");
-    if(state.routeStops.length<2){host.innerHTML='<div class="table-empty">Für diese Richtung werden mindestens zwei zugeordnete Haltestellen benötigt.</div>';$("tt-save-trip").disabled=true;return;}
-    $("tt-save-trip").disabled=false;
+    if(state.routeStops.length<2){host.innerHTML='<div class="table-empty">Für diese Richtung werden mindestens zwei zugeordnete Haltestellen benötigt.</div>';$("tt-save-trip").disabled=true;$("tt-expand-trips").disabled=true;return;}
+    $("tt-save-trip").disabled=false;$("tt-expand-trips").disabled=false;
     host.innerHTML='<table class="vehicle-table tt-stop-times"><thead><tr><th>Nr.</th><th>Haltestelle</th><th>Fahrzeit ab vorheriger (Min.)</th><th>Aufenthalt (Min.)</th></tr></thead><tbody>'+state.routeStops.map((row,i)=>{
       const stop=row.avg_stops||{};
       return '<tr><td class="tt-sequence">'+(i+1)+'</td><td class="tt-time-label">'+safe(stop.name||"Haltestelle")+'</td><td><input type="number" min="0" max="240" step="1" value="'+(i===0?0:5)+'" data-travel="'+i+'" '+(i===0?"disabled":"")+' aria-label="Fahrzeit zu '+safe(stop.name)+'"></td><td><input type="number" min="0" max="60" step="1" value="'+(i===0?0:1)+'" data-dwell="'+i+'" aria-label="Aufenthalt '+safe(stop.name)+'"></td></tr>';
@@ -91,10 +91,8 @@
     event.preventDefault();
     const form=event.currentTarget,fd=new FormData(form);
     const type=String(fd.get("service_type")||"weekday");
-    const validFrom=fd.get("valid_from")||null,validUntil=fd.get("valid_until")||null;
-    if(validFrom&&validUntil&&validFrom>validUntil){say("tt-calendar-feedback","Das Gültigkeitsende liegt vor dem Beginn.",true);return;}
     const weekdays={daily:[1,2,3,4,5,6,7],weekday:[1,2,3,4,5],saturday:[6],sunday_holiday:[7]}[type];
-    const payload={operator_id:operatorId,name:String(fd.get("name")).trim(),service_type:type,weekdays,includes_public_holidays:(type==="sunday_holiday"||type==="daily"),valid_from:validFrom,valid_until:validUntil,exceptions:[]};
+    const payload={operator_id:operatorId,name:String(fd.get("name")).trim(),service_type:type,weekdays,includes_public_holidays:(type==="sunday_holiday"||type==="daily"),valid_from:null,valid_until:null,exceptions:[]};
     const button=form.querySelector('button[type="submit"]');button.disabled=true;
     const {data,error}=await db().from("avg_service_calendars").insert(payload).select().single();button.disabled=false;
     if(error){say("tt-calendar-feedback","Fahrplanart konnte nicht gespeichert werden: "+error.message,true);return;}
@@ -103,42 +101,73 @@
     say("tt-calendar-feedback","Fahrplanart gespeichert.");
   }
   function addMinutes(value,minutes){const [h,m]=value.split(":").map(Number);return h*60+m+minutes;}
-  async function saveTrip(event) {
-    event.preventDefault();
-    const line=state.lines.find(x=>x.id===state.selectedLineId),form=event.currentTarget,fd=new FormData(form);
-    if(!line){say("tt-trip-feedback","Bitte zuerst eine Linie auswählen.",true);return;}
-    if(state.routeStops.length<2){say("tt-trip-feedback","Die ausgewählte Richtung benötigt mindestens zwei Haltestellen.",true);return;}
-    const calendar=state.calendars.find(c=>c.id===fd.get("calendar_id"));
-    if(!calendar){say("tt-trip-feedback","Bitte eine Fahrplanart auswählen.",true);return;}
-    const departure=String(fd.get("departure_time")||"");
-    if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(departure)){say("tt-trip-feedback","Bitte eine gültige Abfahrtszeit angeben.",true);return;}
-    const vehicleId=String(fd.get("vehicle_id")||"")||null;
-    if(vehicleId){
-      const vehicle=state.vehicles.find(v=>v.id===vehicleId);
-      if(!vehicle||vehicle.status!=="available"||vehicle.mode!==line.mode){say("tt-trip-feedback","Das ausgewählte Fahrzeug ist nicht verfügbar oder passt nicht zum Verkehrsmittel der Linie.",true);return;}
-    }
+  function tripNumberForIndex(base,index) {
+    if(!base)return null;
+    if(/^\\d+$/.test(base))return String(Number(base)+index);
+    return index===0?base:base+"-"+(index+1);
+  }
+  function collectStopTimes(departure) {
     let cursor=addMinutes(departure,0);
-    const times=state.routeStops.map((row,index)=>{
+    return state.routeStops.map((row,index)=>{
       const travel=index===0?0:Number($("tt-stop-time-editor").querySelector('[data-travel="'+index+'"]').value||0);
       const dwell=Number($("tt-stop-time-editor").querySelector('[data-dwell="'+index+'"]').value||0);
       const arrival=index===0?cursor:addMinutes(timeFromMinutes(cursor),travel);
       const leave=arrival+dwell;cursor=leave;
       return {stop_id:row.stop_id,stop_sequence:index+1,scheduled_arrival_time:timeFromMinutes(arrival),scheduled_departure_time:timeFromMinutes(leave)};
     });
-    const button=$("tt-save-trip");button.disabled=true;button.textContent="Speichere …";
+  }
+  async function createTrips(hourly) {
+    const form=$("tt-trip-form"),fd=new FormData(form);
+    const line=state.lines.find(x=>x.id===state.selectedLineId);
+    if(!line){say("tt-trip-feedback","Bitte zuerst eine Linie auswählen.",true);return;}
+    if(state.routeStops.length<2){say("tt-trip-feedback","Die ausgewählte Richtung benötigt mindestens zwei Haltestellen.",true);return;}
+    const calendar=state.calendars.find(c=>c.id===fd.get("calendar_id"));
+    if(!calendar){say("tt-trip-feedback","Bitte eine Fahrplanart auswählen.",true);return;}
+    const departure=String(fd.get("departure_time")||"");
+    if(!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(departure)){say("tt-trip-feedback","Bitte eine gültige Abfahrtszeit angeben.",true);return;}
+    const vehicleId=String(fd.get("vehicle_id")||"")||null;
+    if(vehicleId){
+      const vehicle=state.vehicles.find(v=>v.id===vehicleId);
+      if(!vehicle||vehicle.status!=="available"||vehicle.mode!==line.mode){say("tt-trip-feedback","Das ausgewählte Fahrzeug ist nicht verfügbar oder passt nicht zum Verkehrsmittel der Linie.",true);return;}
+    }
+    const departures=[departure];
+    if(hourly){
+      const end=String($("tt-repeat-until").value||"");
+      if(!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(end)){say("tt-trip-feedback","Bitte eine gültige Endzeit für die Weiterplanung angeben.",true);return;}
+      const startMinutes=Number(departure.slice(0,2))*60+Number(departure.slice(3,5));
+      const endMinutes=Number(end.slice(0,2))*60+Number(end.slice(3,5));
+      if(endMinutes<startMinutes){say("tt-trip-feedback","Die Endzeit muss nach der ersten Abfahrt liegen.",true);return;}
+      for(let minute=startMinutes+60;minute<=endMinutes;minute+=60)departures.push(String(Math.floor(minute/60)).padStart(2,"0")+":"+String(minute%60).padStart(2,"0"));
+    }
     const noteRule=String(fd.get("service_note_rule")||"none");
     const noteCodes={school_days:"S",school_holidays:"F",weekends:"W"};
     const noteTexts={school_days:"Nur an Schultagen",school_holidays:"Nur in den Ferien",weekends:"Nur am Wochenende"};
     const noteText=String(fd.get("service_note_text")||"").trim()||noteTexts[noteRule]||null;
-    const tripPayload={operator_id:operatorId,line_id:line.id,calendar_id:calendar.id,vehicle_id:vehicleId,trip_number:String(fd.get("trip_number")||"").trim()||null,direction:state.direction,scheduled_departure_time:departure+":00",scheduled_arrival_time:timeValue(times[times.length-1].scheduled_arrival_time),scheduled_start:null,scheduled_end:null,service_note_code:noteCodes[noteRule]||null,service_note_rule:noteRule,service_note_text:noteText,status:"planned"};
-    const {data:trip,error}=await db().from("avg_trips").insert(tripPayload).select().single();
-    if(error){button.disabled=false;button.textContent="Fahrt speichern";say("tt-trip-feedback","Fahrt konnte nicht gespeichert werden: "+error.message,true);return;}
-    const {error:stopsError}=await db().from("avg_trip_stops").insert(times.map(t=>({...t,trip_id:trip.id,scheduled_arrival:null,scheduled_departure:null})));
-    if(stopsError){await db().from("avg_trips").delete().eq("id",trip.id);button.disabled=false;button.textContent="Fahrt speichern";say("tt-trip-feedback","Haltestellenzeiten konnten nicht gespeichert werden; der Fahrtdatensatz wurde zurückgerollt: "+stopsError.message,true);return;}
-    button.disabled=false;button.textContent="Fahrt speichern";
-    say("tt-trip-feedback","Wiederkehrende Fahrt "+(trip.trip_number||"")+" wurde im Fahrplan gespeichert.");
+    const baseNumber=String(fd.get("trip_number")||"").trim();
+    const tripPayloads=departures.map((time,index)=>{
+      const times=collectStopTimes(time);
+      return {
+        payload:{operator_id:operatorId,line_id:line.id,calendar_id:calendar.id,vehicle_id:vehicleId,trip_number:tripNumberForIndex(baseNumber,index),direction:state.direction,scheduled_departure_time:time+":00",scheduled_arrival_time:timeValue(times[times.length-1].scheduled_arrival_time),scheduled_start:null,scheduled_end:null,service_note_code:noteCodes[noteRule]||null,service_note_rule:noteRule,service_note_text:noteText,status:"planned"},
+        stops:times
+      };
+    });
+    const button=hourly?$("tt-expand-trips"):$("tt-save-trip");
+    const originalText=button.textContent;button.disabled=true;button.textContent="Speichere …";
+    const {data:created,error}=await db().from("avg_trips").insert(tripPayloads.map(x=>x.payload)).select("id,trip_number");
+    if(error){button.disabled=false;button.textContent=originalText;say("tt-trip-feedback","Fahrten konnten nicht gespeichert werden: "+error.message,true);return;}
+    const stopRows=[];
+    (created||[]).forEach((trip,index)=>tripPayloads[index].stops.forEach(stop=>stopRows.push({...stop,trip_id:trip.id,scheduled_arrival:null,scheduled_departure:null})));
+    const {error:stopsError}=await db().from("avg_trip_stops").insert(stopRows);
+    if(stopsError){
+      await db().from("avg_trips").delete().in("id",(created||[]).map(x=>x.id));
+      button.disabled=false;button.textContent=originalText;
+      say("tt-trip-feedback","Haltestellenzeiten konnten nicht gespeichert werden; die neu angelegten Fahrten wurden zurückgerollt: "+stopsError.message,true);return;
+    }
+    button.disabled=false;button.textContent=originalText;
+    say("tt-trip-feedback",hourly?(created.length+" Fahrten von "+departure+" bis "+departures[departures.length-1]+" Uhr wurden stündlich angelegt. Du kannst sie im Verzeichnis einzeln prüfen."):"Wiederkehrende Einzelfahrt "+(created[0]?.trip_number||"")+" wurde gespeichert.");
     await loadTrips();
   }
+  async function saveTrip(event) { event.preventDefault(); await createTrips(false); }
   async function cancelTrip(id) {
     const {error}=await db().from("avg_trips").update({status:"cancelled"}).eq("id",id);
     if(error){say("tt-trip-feedback","Fahrt konnte nicht geändert werden: "+error.message,true);return;}
@@ -147,6 +176,7 @@
   function init() {
     $("tt-calendar-form").addEventListener("submit",saveCalendar);
     $("tt-trip-form").addEventListener("submit",saveTrip);
+    $("tt-expand-trips").addEventListener("click",()=>createTrips(true));
     $("tt-line-select").addEventListener("change",async event=>{state.selectedLineId=event.target.value;await loadLineData();});
     $("tt-direction-select").addEventListener("change",async event=>{state.direction=Number(event.target.value);await loadLineData();});
     document.querySelector('.tab[data-view="planning"]').addEventListener("click",loadAll);
