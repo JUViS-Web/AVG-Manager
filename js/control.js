@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = { initialized:false, loading:false, map:null, layers:null, lines:[], stops:[], trips:[], calendars:[], vehicles:[], incidents:[] };
+  const state = { initialized:false, loading:false, map:null, layers:null, vehicleLayer:null, vehicleMarkers:new Map(), lines:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], incidents:[] };
   const safe = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const vehicleStatus = {available:"Einsatzbereit",in_service:"Im Einsatz",maintenance:"In Wartung",out_of_service:"Außer Betrieb",retired:"Ausgemustert"};
   const severityLabels = {info:"INFORMATION",warning:"STÖRUNG",critical:"BETRIEBSBEHINDERND"};
@@ -35,20 +35,35 @@
     }
     return {data:rows,error:null};
   }
+  async function loadPagedTripStops(){
+    const rows=[];
+    let from=0;
+    while(true){
+      const {data,error}=await db().from("avg_trip_stops")
+        .select("trip_id,stop_sequence,scheduled_arrival_time,scheduled_departure_time,avg_stops(name,latitude,longitude)")
+        .order("trip_id").order("stop_sequence").range(from,from+999);
+      if(error)throw error;
+      rows.push(...(data||[]));
+      if(!data||data.length<1000)break;
+      from+=1000;
+    }
+    return {data:rows,error:null};
+  }
   async function loadAll(){
     if(state.loading||!db())return;
     state.loading=true;$("control-db-status").textContent="Lade Betriebsdaten …";
     try{
-      const [lines,stops,vehicles,trips,calendars,incidents]=await Promise.all([
+      const [lines,stops,vehicles,trips,tripStops,calendars,incidents]=await Promise.all([
         db().from("avg_lines").select("id,line_number,mode,name,color,status,route_geometry,direction_1_name,direction_2_name").neq("status","archived").order("line_number"),
         db().from("avg_line_stops").select("id,line_id,stop_id,direction,stop_sequence,avg_stops(name,public_code,latitude,longitude)").order("stop_sequence"),
         db().from("avg_vehicles").select("id,operator_id,fleet_number,mode,vehicle_type,status,manufacturer,model").eq("operator_id",operatorId).order("fleet_number"),
         loadPagedTrips(),
+        loadPagedTripStops(),
         db().from("avg_service_calendars").select("id,name,service_type,weekdays,includes_public_holidays").eq("operator_id",operatorId),
         db().from("avg_incidents").select("id,title,description,severity,status,started_at,resolved_at,line_id,vehicle_id").eq("operator_id",operatorId).order("started_at",{ascending:false}).limit(80)
       ]);
-      for(const x of [lines,stops,vehicles,trips,calendars,incidents])if(x.error)throw x.error;
-      state.lines=lines.data||[];state.stops=stops.data||[];state.vehicles=vehicles.data||[];state.trips=trips.data||[];state.calendars=calendars.data||[];state.incidents=incidents.data||[];
+      for(const x of [lines,stops,vehicles,trips,tripStops,calendars,incidents])if(x.error)throw x.error;
+      state.lines=lines.data||[];state.stops=stops.data||[];state.vehicles=vehicles.data||[];state.trips=trips.data||[];state.tripStops=tripStops.data||[];state.calendars=calendars.data||[];state.incidents=incidents.data||[];
       renderSelectors();renderMetrics();renderFleet();renderIncidents();renderDepartures();renderMap();
       $("control-db-status").textContent="Datenbank verbunden";
       $("control-last-refresh").textContent=new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
@@ -227,10 +242,11 @@
     state.map=L.map("control-map",{zoomControl:true}).setView([53.256,7.927],11);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(state.map);
     state.layers=L.layerGroup().addTo(state.map);
+    state.vehicleLayer=L.layerGroup().addTo(state.map);
   }
   function renderMap(){
     if(!state.map||!state.layers)return;
-    state.layers.clearLayers();let bounds=[];
+    state.layers.clearLayers();state.vehicleLayer?.clearLayers();state.vehicleMarkers.clear();let bounds=[];
     state.lines.filter(l=>l.status!=="archived").forEach(line=>{
       const geometry=line.route_geometry||{},color=/^#[0-9a-f]{6}$/i.test(line.color||"")?line.color:"#416b98";
       [1,2].forEach(dir=>{
@@ -246,7 +262,78 @@
     });
     if(bounds.length>1)state.map.fitBounds(bounds,{padding:[22,22]});
     else if(bounds.length===1)state.map.setView(bounds[0],13);
-    $("control-map-state").textContent="Statische Netzkarte · Live-Fahrzeugpositionen folgen mit dem Simulationskern";
+    $("control-map-state").textContent="Netzkarte · Live-Fahrzeuge werden aus dem Fahrplan berechnet";
+    renderVehiclePositions();
+  }
+  function stopMinute(row,field){
+    const value=row?.[field];if(!value)return null;
+    const parsed=minutes(value);return parsed;
+  }
+  function positionOnTrip(trip,rows,current){
+    if(!rows||rows.length<2)return null;
+    const first=stopMinute(rows[0],"scheduled_departure_time")??stopMinute(rows[0],"scheduled_arrival_time");
+    const last=stopMinute(rows[rows.length-1],"scheduled_arrival_time")??stopMinute(rows[rows.length-1],"scheduled_departure_time");
+    if(first===null||last===null||current<first||current>last)return null;
+    for(let i=0;i<rows.length-1;i++){
+      const a=rows[i],b=rows[i+1],pa=a.avg_stops,pb=b.avg_stops;
+      if(!pa||!pb||pa.latitude==null||pa.longitude==null||pb.latitude==null||pb.longitude==null)continue;
+      const depart=stopMinute(a,"scheduled_departure_time")??stopMinute(a,"scheduled_arrival_time");
+      const arrive=stopMinute(b,"scheduled_arrival_time")??stopMinute(b,"scheduled_departure_time");
+      if(depart===null||arrive===null)continue;
+      const start=Math.min(depart,arrive),end=Math.max(depart,arrive);
+      if(current<start||current>end)continue;
+      const ratio=end===start?1:Math.max(0,Math.min(1,(current-start)/(end-start)));
+      const lat=Number(pa.latitude)+(Number(pb.latitude)-Number(pa.latitude))*ratio;
+      const lng=Number(pa.longitude)+(Number(pb.longitude)-Number(pa.longitude))*ratio;
+      const heading=Math.atan2(Number(pb.longitude)-Number(pa.longitude),Number(pb.latitude)-Number(pa.latitude))*180/Math.PI;
+      return {lat,lng,heading,from:pa.name||"Haltestelle",to:pb.name||"Haltestelle"};
+    }
+    const lastStop=rows[rows.length-1].avg_stops;
+    if(lastStop&&lastStop.latitude!=null&&lastStop.longitude!=null&&current===last){
+      return {lat:Number(lastStop.latitude),lng:Number(lastStop.longitude),heading:0,from:lastStop.name||"Endhaltestelle",to:lastStop.name||"Endhaltestelle"};
+    }
+    return null;
+  }
+  function renderVehiclePositions(){
+    if(!state.map||!state.vehicleLayer)return;
+    const current=minutes(currentClock());if(current===null)return;
+    const stopsByTrip=new Map();
+    state.tripStops.forEach(row=>{
+      if(!stopsByTrip.has(row.trip_id))stopsByTrip.set(row.trip_id,[]);
+      stopsByTrip.get(row.trip_id).push(row);
+    });
+    const activeMarkers=new Set();
+    let activeCount=0;
+    state.trips.forEach(trip=>{
+      if(!trip.vehicle_id||trip.status==="cancelled")return;
+      const calendar=state.calendars.find(c=>c.id===trip.calendar_id);
+      if(!calendar||!calendarRuns(calendar)||!serviceNoteRuns(trip))return;
+      const position=positionOnTrip(trip,stopsByTrip.get(trip.id),current);
+      if(!position)return;
+      const vehicle=state.vehicles.find(v=>v.id===trip.vehicle_id);
+      const line=state.lines.find(l=>l.id===trip.line_id);
+      if(!vehicle||!line)return;
+      activeCount++;activeMarkers.add(vehicle.id);
+      const isTram=vehicle.mode==="tram",label=fleetNo(vehicle.fleet_number);
+      const icon=L.divIcon({
+        className:"avg-vehicle-marker-wrap",
+        html:'<div class="avg-vehicle-marker '+(isTram?"tram":"bus")+'" style="--vehicle-color:'+safe(line.color||"#416b98")+'"><span>'+(isTram?"T":"B")+'</span><b>'+safe(label)+'</b></div>',
+        iconSize:[48,25],iconAnchor:[24,12]
+      });
+      const tooltip=(isTram?"Straßenbahn ":"Bus ")+label+" · Linie "+line.line_number+" · "+position.from+" → "+position.to;
+      let marker=state.vehicleMarkers.get(vehicle.id);
+      if(!marker){
+        marker=L.marker([position.lat,position.lng],{icon,zIndexOffset:1000}).addTo(state.vehicleLayer);
+        marker.bindTooltip(tooltip,{direction:"top",offset:[0,-10]});
+        state.vehicleMarkers.set(vehicle.id,marker);
+      }else{
+        marker.setLatLng([position.lat,position.lng]);marker.setIcon(icon);marker.setTooltipContent(tooltip);
+      }
+    });
+    for(const [vehicleId,marker] of state.vehicleMarkers){
+      if(!activeMarkers.has(vehicleId)){state.vehicleLayer.removeLayer(marker);state.vehicleMarkers.delete(vehicleId);}
+    }
+    $("control-map-state").textContent=activeCount+" Fahrzeuge aktuell unterwegs · Positionen nach Fahrplan";
   }
   function wire(){
     $("control-refresh").addEventListener("click",loadAll);
@@ -256,7 +343,7 @@
       if(!state.initialized){state.initialized=true;initMap();loadAll();}
       else{initMap();setTimeout(()=>state.map?.invalidateSize(),100);loadAll();}
     });
-    updateClock();window.setInterval(()=>{updateClock();renderDepartures();},1000);
+    updateClock();window.setInterval(()=>{updateClock();renderDepartures();renderVehiclePositions();},1000);
   }
   wire();
 })();
