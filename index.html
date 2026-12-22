@@ -35,7 +35,7 @@
     <main class="workspace">
       <section class="view active" id="view-dashboard">
         <div class="page-heading"><div><p class="eyebrow">BETRIEBSZENTRALE</p><h1>Übersicht</h1><p class="subheading">Aktuelle Lage der AVG – Ammerländer Verkehrsgesellschaft</p></div><div class="heading-actions"><span class="system-status"><i></i> System bereit</span><button class="primary-button" id="start-simulation">Simulation starten</button></div></div>
-        <div class="simulation-strip"><div><span class="strip-label">Betriebsdatum</span><strong id="operating-date">22.12.2026</strong></div><div><span class="strip-label">Simulationszeit</span><strong id="simulation-clock">05:00:00</strong></div><div><span class="strip-label">Betriebszustand</span><strong id="simulation-state">Angehalten</strong></div><div><span class="strip-label">Geschwindigkeit</span><strong>1× Echtzeit</strong></div></div>
+        <div class="simulation-strip"><div><span class="strip-label">Betriebsdatum</span><strong id="operating-date">22.12.2026</strong></div><div><span class="strip-label">Simulationszeit</span><strong id="simulation-clock">05:00:00</strong></div><div><span class="strip-label">Betriebszustand</span><strong id="simulation-state">Angehalten</strong></div></div>
         <div class="section-title"><h2>Betriebsübersicht</h2><span>Planungsbestand zum Betriebsstart</span></div>
         <div class="metric-grid">
           <article class="metric-card"><div class="metric-icon bus-icon">BUS</div><div><span class="metric-label">Busse im Bestand</span><strong>80</strong><small>35 Solo · 30 Gelenk · 15 Elektro</small></div></article>
@@ -67,7 +67,6 @@
       <form id="tt-calendar-form" class="tt-form">
         <label class="form-wide">Bezeichnung<input name="name" required maxlength="100" placeholder="z. B. Regelfahrplan"></label>
         <label class="form-wide">Fahrplanart<select name="service_type" id="tt-service-type" required><option value="weekday">Montag–Freitag</option><option value="saturday">Samstag</option><option value="sunday_holiday">Sonn- und Feiertage</option><option value="daily">Täglich (alle Verkehrstage)</option></select></label>
-        <label>Gültig ab<input name="valid_from" type="date"></label><label>Gültig bis<input name="valid_until" type="date"></label>
         <div class="network-form-actions form-wide"><button class="primary-button" type="submit">Fahrplanart speichern</button><span id="tt-calendar-feedback" role="status"></span></div>
       </form>
       <div id="tt-calendar-list" class="tt-calendar-list"><div class="table-empty">Noch keine Fahrplanarten angelegt.</div></div>
@@ -82,7 +81,8 @@
         <label>Fahrt-Hinweis<select name="service_note_rule" id="tt-note-rule"><option value="none">Kein besonderer Hinweis</option><option value="school_days">S – nur an Schultagen</option><option value="school_holidays">F – nur in den Ferien</option><option value="weekends">W – nur am Wochenende</option></select></label>
         <label>Hinweistext (optional)<input name="service_note_text" maxlength="180" placeholder="Zusätzliche Erläuterung"></label>
         <div class="form-wide"><div class="tt-stop-editor-heading"><strong>Haltestellenzeiten</strong><span>Fahrzeit ab vorheriger Haltestelle und Aufenthalt in Minuten</span></div><div id="tt-stop-time-editor" class="table-wrap"><div class="table-empty">Wähle eine Linie und Fahrtrichtung.</div></div></div>
-        <div class="network-form-actions form-wide"><button class="primary-button" type="submit" id="tt-save-trip" disabled>Fahrt speichern</button><span id="tt-trip-feedback" role="status"></span></div>
+        <div class="form-wide tt-repeat-planner"><label>Weitere Fahrten bis<input id="tt-repeat-until" type="time" value="22:00"></label><button class="secondary-button" type="button" id="tt-expand-trips" disabled>Chronologisch weiterplanen</button><span class="tt-repeat-help">Erzeugt ab der ersten Abfahrt stündlich weitere Fahrten mit identischen Haltestellenabständen.</span></div>
+        <div class="network-form-actions form-wide"><button class="primary-button" type="submit" id="tt-save-trip" disabled>Einzelfahrt speichern</button><span id="tt-trip-feedback" role="status"></span></div>
       </form>
     </section>
   </div>
