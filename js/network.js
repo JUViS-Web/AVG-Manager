@@ -58,7 +58,7 @@
   }
 
   function clearLineEditor() {
-    state.selectedLine=null; state.routeStops=[]; state.draftPoints=[]; state.drawing=false;
+    state.selectedLine=null; state.routeStops=[]; state.draftPoints=[]; state.draftActive=false; state.drawing=false;
     $("network-line-form").classList.add("hidden"); $("network-empty-editor").classList.remove("hidden");
     $("network-editor-title").textContent="Linieneditor"; $("network-editor-subtitle").textContent="Wähle eine Linie aus oder lege eine neue an.";
     $("network-direction").disabled=true; $("network-draw-route").disabled=true; $("network-clear-route").disabled=true; $("network-save-route").disabled=true;
@@ -134,7 +134,7 @@
     const line=selected(), dir=direction(), color=(/^#[0-9a-f]{6}$/i.test(line?.color||"")?line.color:"#416b98");
     if(line){
       const geometry=routeGeometry(line);
-      const points=state.drawing?state.draftPoints:(Array.isArray(geometry[String(dir)])?geometry[String(dir)]:[]);
+      const points=state.draftActive?state.draftPoints:(Array.isArray(geometry[String(dir)])?geometry[String(dir)]:[]);
       if(points.length>1)L.polyline(points,{color,weight:5,opacity:.9,lineJoin:"round"}).addTo(state.routeLayer);
       points.forEach((point,index)=>L.circleMarker(point,{radius:index===0?7:5,color:"#fff",weight:2,fillColor:color,fillOpacity:1}).bindTooltip("Streckenpunkt "+(index+1)).addTo(state.routeLayer));
       state.routeStops.forEach((row,index)=>{
@@ -244,7 +244,7 @@
     $("network-new-stop").addEventListener("click",()=>{$("network-stop-form").classList.toggle("hidden");$("network-stop-form").scrollIntoView({behavior:"smooth",block:"nearest"});});
     $("network-cancel-stop").addEventListener("click",()=>{$("network-stop-form").reset();$("network-stop-form").classList.add("hidden");});
     $("network-stop-form").addEventListener("submit",createStop);
-    $("network-direction").addEventListener("change",async()=>{if(state.selectedLine){await loadRouteStops();renderMap();}});
+    $("network-direction").addEventListener("change",async()=>{state.drawing=false;state.draftActive=false;state.draftPoints=[];$("network-draw-route").textContent="Strecke zeichnen";if(state.selectedLine){await loadRouteStops();renderMap();}});
     $("network-add-stop").addEventListener("click",addRouteStop);
     $("network-draw-route").addEventListener("click",toggleDrawing);
     $("network-clear-route").addEventListener("click",clearDraft);
