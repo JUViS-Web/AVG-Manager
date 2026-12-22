@@ -80,15 +80,41 @@
       <div class="panel-heading"><div><h2>Störungsmanagement</h2><p>Störungen erfassen und bearbeiten</p></div><span class="panel-tag">BETRIEBSLAGE</span></div>
       <form id="control-incident-form" class="control-incident-form">
         <label class="control-wide">Meldung<input name="title" maxlength="160" required placeholder="z. B. Verkehrsunfall auf der Strecke"></label>
+        <label>Quelle<select name="source_type"><option value="leitstelle">Leitstelle</option><option value="polizei">Polizei</option><option value="feuerwehr">Feuerwehr</option><option value="verkehr">Verkehrsbehörde</option><option value="fahrer">AVG-Fahrer</option><option value="system">Betriebssystem</option></select></label>
+        <label>Quellenangabe<input name="source_name" maxlength="120" placeholder="z. B. Polizeiinspektion"></label>
+        <label>Meldungsstatus<select name="confirmation_status"><option value="received">Eingegangen – ungeprüft</option><option value="checking">Wird geprüft</option><option value="confirmed" selected>Bestätigt</option></select></label>
+        <label>Priorität<select name="severity"><option value="info">Information</option><option value="warning" selected>Störung</option><option value="critical">Betriebsbehindernd</option></select></label>
         <label>Linie<select name="line_id" id="control-incident-line"><option value="">Keine Zuordnung</option></select></label>
-        <label>Fahrzeug<select name="vehicle_id" id="control-incident-vehicle"><option value="">Kein Fahrzeug</option></select></label>
-        <label>Priorität<select name="severity"><option value="info">Information</option><option value="warning">Störung</option><option value="critical">Betriebsbehindernd</option></select></label>
-        <label class="control-wide">Beschreibung<textarea name="description" rows="2" maxlength="1200" placeholder="Sachverhalt und Auswirkungen"></textarea></label>
-        <div class="control-form-actions"><button class="primary-button" type="submit">Störung erfassen</button><span id="control-incident-feedback" role="status"></span></div>
+        <label>Betroffene Haltestelle<select name="affected_stop_id" id="control-incident-stop"><option value="">Keine Zuordnung</option></select></label>
+        <label class="control-wide">Ort / Streckenabschnitt<input name="affected_area" maxlength="180" placeholder="z. B. Westerstede, Am Markt / L815"></label>
+        <label class="control-wide">Beschreibung<textarea name="description" rows="2" maxlength="1200" placeholder="Sachverhalt, Auswirkungen und Hinweise"></textarea></label>
+        <label>Direkt zugeordnetes Fahrzeug<select name="vehicle_id" id="control-incident-vehicle"><option value="">Kein Fahrzeug</option></select></label>
+        <div class="control-form-actions"><button class="primary-button" type="submit">Meldung aufnehmen</button><button class="secondary-button" type="button" id="control-simulate-police">Polizeimeldung simulieren</button><span id="control-incident-feedback" role="status"></span></div>
       </form>
       <div class="control-incident-list" id="control-incident-list"><div class="table-empty">Störungen werden geladen …</div></div>
     </section>
   </div>
+
+
+  <section class="panel passenger-board-panel">
+    <div class="panel-heading"><div><h2>Haltestellen-Fahrgastinformation</h2><p>Hinweise für die digitalen Anzeigetafeln an AVG-Haltestellen</p></div><span class="panel-tag">FAHRGASTANZEIGE</span></div>
+    <div class="passenger-board-layout">
+      <form id="passenger-notice-form" class="passenger-notice-form">
+        <h3>Hinweis erstellen / bearbeiten</h3>
+        <input type="hidden" name="id">
+        <label>Haltestelle<select name="stop_id" id="passenger-notice-stop"><option value="">Alle Haltestellen</option></select></label>
+        <label>Überschrift<input name="title" maxlength="100" required placeholder="z. B. Umleitung Linie 112"></label>
+        <label>Hinweistext<textarea name="content" rows="3" maxlength="600" required placeholder="Information für Fahrgäste …"></textarea></label>
+        <div class="passenger-notice-row"><label>Art<select name="severity"><option value="info">Information</option><option value="warning">Warnhinweis</option><option value="critical">Dringender Hinweis</option></select></label><label>Gültig bis<input name="valid_until" type="datetime-local"></label></div>
+        <div class="control-form-actions"><button class="primary-button" type="submit">Veröffentlichen</button><button class="secondary-button" type="button" id="passenger-notice-reset">Zurücksetzen</button><span id="passenger-notice-feedback" role="status"></span></div>
+      </form>
+      <div class="passenger-board-preview">
+        <div class="passenger-board-top"><strong>AVG · FAHRGASTINFORMATION</strong><span>ANZEIGE-VORSCHAU</span></div>
+        <div id="passenger-board-screen" class="passenger-board-screen"><span>AKTUELLE HINWEISE</span><strong>Derzeit liegen keine zusätzlichen Hinweise vor.</strong><small>Bitte beachten Sie die Anzeigen und Durchsagen.</small></div>
+        <div id="passenger-notice-list" class="passenger-notice-list"><div class="table-empty">Fahrgastinformationen werden geladen …</div></div>
+      </div>
+    </div>
+  </section>
 
   <section class="panel avg-radio-panel">
     <div class="panel-heading"><div><h2>AVG-Busfunk</h2><p>Textfunk zwischen Leitstelle und Fahrzeugen · Audiofunk folgt später</p></div><span class="panel-tag">FUNKKANAL 1</span></div>
@@ -237,6 +263,7 @@
   <script src="./js/network.js"></script>
   <script src="./js/control.js"></script>
   <script src="./js/radio.js"></script>
+  <script src="./js/notices.js"></script>
   <script src="./js/timetable.js"></script>
 </body>
 </html>
