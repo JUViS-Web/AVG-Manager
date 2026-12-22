@@ -64,7 +64,7 @@
     $("network-line-form").classList.add("hidden"); $("network-empty-editor").classList.remove("hidden");
     $("network-editor-title").textContent="Linieneditor"; $("network-editor-subtitle").textContent="Wähle eine Linie aus oder lege eine neue an.";
     $("network-direction").disabled=true; $("network-draw-route").disabled=true; $("network-clear-route").disabled=true; $("network-save-route").disabled=true;
-    $("network-stop-picker").disabled=true; $("network-add-stop").disabled=true;
+    $("network-stop-picker").disabled=true; $("network-add-stop").disabled=true; $("network-auto-sort-stops").disabled=true;
     $("network-route-stops").innerHTML='<tr><td colspan="4" class="table-empty">Keine Linie ausgewählt.</td></tr>';
     $("network-stop-count").textContent="0 HALTESTELLEN"; $("network-map-hint").textContent="Wähle zuerst eine Linie.";
     renderLineList(); renderMap();
@@ -75,7 +75,7 @@
     const line=selected(); if(!line)return;
     fillLineForm(line);
     $("network-direction").disabled=false; $("network-draw-route").disabled=false; $("network-clear-route").disabled=false; $("network-save-route").disabled=false;
-    $("network-stop-picker").disabled=false; $("network-add-stop").disabled=false;
+    $("network-stop-picker").disabled=false; $("network-add-stop").disabled=false; $("network-auto-sort-stops").disabled=false;
     $("network-direction").value="1";
     renderLineList(); renderStopPicker();
     await loadRouteStops(); renderMap();
