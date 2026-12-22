@@ -2,11 +2,13 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = { initialized:false, loading:false, map:null, layers:null, vehicleLayer:null, vehicleMarkers:new Map(), tripStopsByTrip:new Map(), lines:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], incidents:[] };
+  const state = { initialized:false, loading:false, map:null, layers:null, vehicleLayer:null, vehicleMarkers:new Map(), tripStopsByTrip:new Map(), lines:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], incidents:[], dispatches:[] };
   const safe = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const vehicleStatus = {available:"Einsatzbereit",in_service:"Im Einsatz",maintenance:"In Wartung",out_of_service:"Außer Betrieb",retired:"Ausgemustert"};
   const severityLabels = {info:"INFORMATION",warning:"STÖRUNG",critical:"BETRIEBSBEHINDERND"};
   const incidentStatus = {open:"Offen",in_progress:"In Bearbeitung",resolved:"Erledigt"};
+  const incidentSources = {leitstelle:"Leitstelle",polizei:"Polizei",feuerwehr:"Feuerwehr",verkehr:"Verkehrsbehörde",fahrer:"AVG-Fahrer",system:"Betriebssystem"};
+  const confirmationLabels = {received:"Eingegangen · ungeprüft",checking:"Wird geprüft",confirmed:"Bestätigt"};
   const timeOnly = value => value ? String(value).slice(0,5) : "—";
   const say = (id,message,error=false) => {const el=$(id);if(el){el.textContent=message;el.className=error?"feedback-error":"";}};
   const fleetNo = n => Number(n)>=201?String(n):String(n??"").padStart(3,"0");
@@ -53,17 +55,19 @@
     if(state.loading||!db())return;
     state.loading=true;$("control-db-status").textContent="Lade Betriebsdaten …";
     try{
-      const [lines,stops,vehicles,trips,tripStops,calendars,incidents]=await Promise.all([
+      const [lines,stops,vehicles,trips,tripStops,calendars,incidents,dispatches,allStops]=await Promise.all([
         db().from("avg_lines").select("id,line_number,mode,name,color,status,route_geometry,direction_1_name,direction_2_name").neq("status","archived").order("line_number"),
         db().from("avg_line_stops").select("id,line_id,stop_id,direction,stop_sequence,avg_stops(name,public_code,latitude,longitude)").order("stop_sequence"),
         db().from("avg_vehicles").select("id,operator_id,fleet_number,mode,vehicle_type,status,manufacturer,model").eq("operator_id",operatorId).order("fleet_number"),
         loadPagedTrips(),
         loadPagedTripStops(),
         db().from("avg_service_calendars").select("id,name,service_type,weekdays,includes_public_holidays").eq("operator_id",operatorId),
-        db().from("avg_incidents").select("id,title,description,severity,status,started_at,resolved_at,line_id,vehicle_id").eq("operator_id",operatorId).order("started_at",{ascending:false}).limit(80)
+        db().from("avg_incidents").select("id,title,description,severity,status,started_at,resolved_at,line_id,vehicle_id,source_type,source_name,confirmation_status,affected_area,affected_stop_id").eq("operator_id",operatorId).order("started_at",{ascending:false}).limit(100),
+        db().from("avg_incident_dispatches").select("id,incident_id,vehicle_id,dispatch_text,status,created_at").eq("operator_id",operatorId).order("created_at",{ascending:false}).limit(500),
+        db().from("avg_stops").select("id,name,public_code").eq("operator_id",operatorId).order("name")
       ]);
-      for(const x of [lines,stops,vehicles,trips,tripStops,calendars,incidents])if(x.error)throw x.error;
-      state.lines=lines.data||[];state.stops=stops.data||[];state.vehicles=vehicles.data||[];state.trips=trips.data||[];state.tripStops=tripStops.data||[];state.tripStopsByTrip=new Map();state.tripStops.forEach(row=>{if(!state.tripStopsByTrip.has(row.trip_id))state.tripStopsByTrip.set(row.trip_id,[]);state.tripStopsByTrip.get(row.trip_id).push(row);});state.calendars=calendars.data||[];state.incidents=incidents.data||[];
+      for(const x of [lines,stops,vehicles,trips,tripStops,calendars,incidents,dispatches,allStops])if(x.error)throw x.error;
+      state.lines=lines.data||[];state.stops=stops.data||[];state.vehicles=vehicles.data||[];state.trips=trips.data||[];state.tripStops=tripStops.data||[];state.tripStopsByTrip=new Map();state.tripStops.forEach(row=>{if(!state.tripStopsByTrip.has(row.trip_id))state.tripStopsByTrip.set(row.trip_id,[]);state.tripStopsByTrip.get(row.trip_id).push(row);});state.calendars=calendars.data||[];state.incidents=incidents.data||[];state.dispatches=dispatches.data||[];
       renderSelectors();renderMetrics();renderFleet();renderIncidents();renderDepartures();renderMap();
       $("control-db-status").textContent="Datenbank verbunden";
       $("control-last-refresh").textContent=new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
@@ -75,6 +79,7 @@
   function renderSelectors(){
     $("control-incident-line").innerHTML='<option value="">Keine Zuordnung</option>'+state.lines.map(l=>'<option value="'+l.id+'">Linie '+safe(l.line_number)+' · '+safe(l.name||"")+'</option>').join("");
     $("control-incident-vehicle").innerHTML='<option value="">Kein Fahrzeug</option>'+state.vehicles.map(v=>'<option value="'+v.id+'">'+fleetNo(v.fleet_number)+' · '+(v.mode==="bus"?"Bus":"Straßenbahn")+'</option>').join("");
+    $("control-incident-stop").innerHTML='<option value="">Keine Zuordnung</option>'+Array.from(new Map(state.stops.map(x=>[x.stop_id,x.avg_stops])).entries()).filter(x=>x[1]).map(([id,stop])=>'<option value="'+id+'">'+safe(stop.name)+'</option>').join("");
   }
   function renderMetrics(){
     const buses=state.vehicles.filter(v=>v.mode==="bus").length,trams=state.vehicles.filter(v=>v.mode==="tram").length;
