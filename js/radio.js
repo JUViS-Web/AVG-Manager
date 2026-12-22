@@ -83,6 +83,9 @@
     const isOut=vehicle.status==="out_of_service";
     const isWorkshop=vehicle.status==="maintenance";
 
+    if(has(/\b(auf empfang|funkbereit|hoeren sie mich|funkverbindung)\b/))
+      answers.push("Leitstelle, hier "+name+". Wir sind auf Empfang und können Sie klar verstehen.");
+
     if(greeting){
       const salutation=has(/\bguten morgen\b/)? "Guten Morgen":has(/\bguten tag\b/)? "Guten Tag":has(/\bguten abend\b/)? "Guten Abend":has(/\bmoin\b/)? "Moin":"Hallo";
       answers.push(salutation+" Leitstelle, hier "+name+". Wir sind auf Empfang.");
