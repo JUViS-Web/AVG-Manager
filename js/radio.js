@@ -110,7 +110,7 @@
       else answers.push("In den mir vorliegenden Fahrzeugdaten ist derzeit kein entsprechender technischer Ausfallstatus hinterlegt. Das ist keine technische Prüfung vor Ort.");
     }
 
-    if(has(/\b(weiterfahren|fahrt fortsetzen|freigabe|weiter fahren|weiter gehts|weiter geht es)\b/))
+    if(has(/\b(weiterfahren|fahrt fortsetzen|freigabe|weiter fahren|weiter gehts|weiter geht es|fahren sie .* weiter)\b/))
       answers.push("Verstanden, Leitstelle. Die Anweisung zur Weiterfahrt ist angekommen. Wir beachten weiterhin die Verkehrssituation.");
     if(has(/\b(anhalten|halt|stehen bleiben|stehenbleiben|stoppen|warten|warteposition)\b/))
       answers.push("Verstanden, Leitstelle. Wir halten an einer geeigneten und sicheren Stelle und warten auf weitere Anweisungen.");
