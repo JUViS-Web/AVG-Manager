@@ -8,7 +8,7 @@
   const serviceLabels = { daily:"Täglich", weekday:"Montag–Freitag", saturday:"Samstag", sunday_holiday:"Sonn- und Feiertage" };
   const noteLabels = { none:"—", school_days:"S · nur an Schultagen", school_holidays:"F · nur in den Ferien", weekends:"W · nur am Wochenende" };
   const directionName = (line,dir) => (dir===1?line?.direction_1_name:line?.direction_2_name) || (dir===1?"Richtung 1":"Richtung 2");
-  const timeValue = value => value ? String(value).slice(0,5) : "";
+  const timeValue = value => { if(!value)return ""; const raw=String(value); if(/^\\d{2}:\\d{2}/.test(raw))return raw.slice(0,5); const parsed=new Date(raw); return Number.isNaN(parsed.getTime())?"":parsed.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}); };
   const timeLabel = value => value ? timeValue(value) : "—";
   const timeFromMinutes = minutes => { const m=((minutes%1440)+1440)%1440; return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0")+":00"; };
 
@@ -83,7 +83,7 @@
       const cal=trip.avg_service_calendars||{};
       const note=trip.service_note_code?trip.service_note_code+" · "+(trip.service_note_text||noteLabels[trip.service_note_rule]||"Hinweis"):(trip.service_note_rule&&trip.service_note_rule!=="none"?noteLabels[trip.service_note_rule]:"—");
       const vehicle=trip.avg_vehicles?.fleet_number;
-      return '<tr><td><strong>'+safe(trip.trip_number||"—")+'</strong></td><td>'+safe(serviceLabels[cal.service_type]||cal.name||"—")+'</td><td>'+timeLabel(trip.scheduled_departure_time||trip.scheduled_start)+'</td><td>'+timeLabel(trip.scheduled_end)+'</td><td>'+safe(note)+'</td><td>'+(vehicle?String(vehicle).padStart(vehicle<201?3:0,"0"):"—")+'</td><td><span class="tt-status '+(trip.status==="cancelled"?"cancelled":"")+'">'+(trip.status==="cancelled"?"Ausgefallen":trip.status==="planned"?"Geplant":safe(trip.status))+'</span></td><td>'+(trip.status==="cancelled"?"—":'<button class="tt-action" data-cancel-trip="'+trip.id+'">Ausfallen lassen</button>')+'</td></tr>';
+      return '<tr><td><strong>'+safe(trip.trip_number||"—")+'</strong></td><td>'+safe(serviceLabels[cal.service_type]||cal.name||"—")+'</td><td>'+timeLabel(trip.scheduled_departure_time||trip.scheduled_start)+'</td><td>'+timeLabel(trip.scheduled_arrival_time||trip.scheduled_end)+'</td><td>'+safe(note)+'</td><td>'+(vehicle?String(vehicle).padStart(vehicle<201?3:0,"0"):"—")+'</td><td><span class="tt-status '+(trip.status==="cancelled"?"cancelled":"")+'">'+(trip.status==="cancelled"?"Ausgefallen":trip.status==="planned"?"Geplant":safe(trip.status))+'</span></td><td>'+(trip.status==="cancelled"?"—":'<button class="tt-action" data-cancel-trip="'+trip.id+'">Ausfallen lassen</button>')+'</td></tr>';
     }).join("");
     document.querySelectorAll("[data-cancel-trip]").forEach(button=>button.addEventListener("click",()=>{if(button.dataset.confirmed==="yes"){cancelTrip(button.dataset.cancelTrip);return;}button.dataset.confirmed="yes";button.textContent="Ausfall bestätigen";button.classList.add("cancel-confirm");}));
   }
@@ -130,7 +130,7 @@
     const noteCodes={school_days:"S",school_holidays:"F",weekends:"W"};
     const noteTexts={school_days:"Nur an Schultagen",school_holidays:"Nur in den Ferien",weekends:"Nur am Wochenende"};
     const noteText=String(fd.get("service_note_text")||"").trim()||noteTexts[noteRule]||null;
-    const tripPayload={operator_id:operatorId,line_id:line.id,calendar_id:calendar.id,vehicle_id:vehicleId,trip_number:String(fd.get("trip_number")||"").trim()||null,direction:state.direction,scheduled_departure_time:departure+":00",scheduled_start:null,scheduled_end:null,service_note_code:noteCodes[noteRule]||null,service_note_rule:noteRule,service_note_text:noteText,status:"planned"};
+    const tripPayload={operator_id:operatorId,line_id:line.id,calendar_id:calendar.id,vehicle_id:vehicleId,trip_number:String(fd.get("trip_number")||"").trim()||null,direction:state.direction,scheduled_departure_time:departure+":00",scheduled_arrival_time:timeValue(times[times.length-1].scheduled_arrival_time),scheduled_start:null,scheduled_end:null,service_note_code:noteCodes[noteRule]||null,service_note_rule:noteRule,service_note_text:noteText,status:"planned"};
     const {data:trip,error}=await db().from("avg_trips").insert(tripPayload).select().single();
     if(error){button.disabled=false;button.textContent="Fahrt speichern";say("tt-trip-feedback","Fahrt konnte nicht gespeichert werden: "+error.message,true);return;}
     const {error:stopsError}=await db().from("avg_trip_stops").insert(times.map(t=>({...t,trip_id:trip.id,scheduled_arrival:null,scheduled_departure:null})));
