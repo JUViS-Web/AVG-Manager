@@ -53,11 +53,16 @@
     state.messages.push(data);state.messages=state.messages.slice(-100);render();form.elements.content.value="";
     feedback(driver?"Fahrer-Funkmeldung an die Leitstelle gesendet.":"Funkmeldung an "+vehicleLabel(vehicleId)+" gesendet.");
   }
-  async function insertAutomatic(sourceKey,vehicleId,lineId,content){
+  async function insertAutomatic(sourceKey,vehicleId,lineId,content,title,severity="warning"){
     const payload={operator_id:operatorId,direction:"system_to_control",sender_type:"system",sender_label:"AVG-Betriebssystem",target_vehicle_id:vehicleId||null,line_id:lineId||null,message_type:"automatic",content,source_key:sourceKey};
-    const {data,error}=await db().from("avg_radio_messages").insert(payload).select().single();
-    if(error){if(error.code!=="23505")console.warn("Automatische Funkmeldung:",error.message);return;}
-    if(data){state.messages.push(data);state.messages=state.messages.slice(-100);render();}
+    const incidentPayload={operator_id:operatorId,title,description:content,severity,status:"open",vehicle_id:vehicleId||null,line_id:lineId||null,source_key:sourceKey};
+    const [radioResult,incidentResult]=await Promise.all([
+      db().from("avg_radio_messages").insert(payload).select().single(),
+      db().from("avg_incidents").insert(incidentPayload).select().single()
+    ]);
+    if(radioResult.error&&radioResult.error.code!=="23505")console.warn("Automatische Funkmeldung:",radioResult.error.message);
+    if(incidentResult.error&&incidentResult.error.code!=="23505")console.warn("Automatische Störungsmeldung:",incidentResult.error.message);
+    if(radioResult.data){state.messages.push(radioResult.data);state.messages=state.messages.slice(-100);render();}
   }
   async function scanAutomaticEvents(){
     if(state.scanning||!db())return;state.scanning=true;
@@ -69,11 +74,11 @@
       if(vehicles.error||trips.error)throw vehicles.error||trips.error;
       for(const v of vehicles.data||[]){
         const status=v.status==="maintenance"?"ist in die Werkstatt überführt worden":"wurde außer Betrieb genommen";
-        await insertAutomatic("vehicle:"+v.id+":"+v.status,v.id,null,vehicleLabel(v.id)+" "+status+". Bitte Disposition prüfen.");
+        await insertAutomatic("vehicle:"+v.id+":"+v.status,v.id,null,vehicleLabel(v.id)+" "+status+". Bitte Disposition prüfen.",vehicleLabel(v.id)+" – "+(v.status==="maintenance"?"Werkstattmeldung":"Fahrzeug außer Betrieb"),v.status==="out_of_service"?"critical":"warning");
       }
       for(const t of trips.data||[]){
         const line=state.lines.find(l=>l.id===t.line_id);
-        await insertAutomatic("trip:"+t.id+":cancelled",t.vehicle_id,t.line_id,"Fahrt "+(t.trip_number||t.id.slice(0,8))+" auf "+(line?"Linie "+line.line_number:"einer Linie")+" wurde abgebrochen. Fahrzeug "+vehicleLabel(t.vehicle_id)+" melden.");
+        await insertAutomatic("trip:"+t.id+":cancelled",t.vehicle_id,t.line_id,"Fahrt "+(t.trip_number||t.id.slice(0,8))+" auf "+(line?"Linie "+line.line_number:"einer Linie")+" wurde abgebrochen. Fahrzeug "+vehicleLabel(t.vehicle_id)+" melden.","Fahrt "+(t.trip_number||t.id.slice(0,8))+" ausgefallen","warning");
       }
     }catch(error){console.warn("Automatische Störungserkennung:",error.message);}
     finally{state.scanning=false;}
