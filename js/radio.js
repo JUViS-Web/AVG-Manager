@@ -152,6 +152,16 @@
       if(data&&!state.messages.some(item=>item.id===data.id)){state.messages.push(data);state.messages=state.messages.slice(-100);render();}
     },delay);
   }
+  async function dispatchIncidentToDrivers(detail){
+    const incident=detail.incident,vehicleIds=detail.vehicleIds||[];
+    for(const vehicleId of vehicleIds){
+      const vehicle=state.vehicles.find(v=>v.id===vehicleId);if(!vehicle)continue;
+      const payload={operator_id:operatorId,direction:"control_to_driver",sender_type:"control",sender_label:"Leitstelle",target_vehicle_id:vehicleId,line_id:incident.line_id||null,message_type:"traffic",content:detail.content};
+      const {data,error}=await db().from("avg_radio_messages").insert(payload).select().single();
+      if(error){console.warn("Störungsdisposition Busfunk:",error.message);continue;}
+      if(data){state.messages.push(data);state.messages=state.messages.slice(-100);render();simulateDriverReply(data,vehicle);}
+    }
+  }
   async function insertAutomatic(sourceKey,vehicleId,lineId,content,title,severity="warning"){
     const payload={operator_id:operatorId,direction:"system_to_control",sender_type:"system",sender_label:"AVG-Betriebssystem",target_vehicle_id:vehicleId||null,line_id:lineId||null,message_type:"automatic",content,source_key:sourceKey};
     const incidentPayload={operator_id:operatorId,title,description:content,severity,status:"open",vehicle_id:vehicleId||null,line_id:lineId||null,source_key:sourceKey};
@@ -201,6 +211,7 @@
         $("radio-template-hint").textContent=template.hint;
       });
       $("radio-send-form").addEventListener("submit",sendMessage);
+      window.addEventListener("avg:dispatch-incident",event=>dispatchIncidentToDrivers(event.detail));
       await loadMessages();await scanAutomaticEvents();
       state.channel=db().channel("avg-radio-live").on("postgres_changes",{event:"*",schema:"public",table:"avg_radio_messages",filter:"operator_id=eq."+operatorId},payload=>{
         if(payload.eventType==="INSERT"&&!state.messages.some(m=>m.id===payload.new.id)){state.messages.push(payload.new);state.messages=state.messages.slice(-100);render();}
