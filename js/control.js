@@ -91,7 +91,7 @@
     const conflicts=state.trips.filter(other=>other.id!==trip.id&&other.vehicle_id===vehicleId&&other.calendar_id===trip.calendar_id&&other.status!=="cancelled");
     for(const other of conflicts){
       const window=tripWindow(other);if(!window)continue;
-      for(const shift of [0,1440]){
+      for(const shift of [-1440,0,1440]){
         const start=window.start+shift,end=window.end+shift;
         if(target.start<end&&target.end>start)return "Bereits für Fahrt "+(other.trip_number||"ohne Nummer")+" ("+timeOnly(other.scheduled_departure_time)+") eingeplant";
       }
