@@ -79,7 +79,7 @@ function showDetails(id){
     '<div><span>Status</span><strong>'+safe(labels[v.status]||v.status)+'</strong></div></div>'+
     '<div class="vehicle-subsection"><div class="vehicle-subheading"><h3>Stammdaten und Standort</h3><span>'+'Direkt bearbeitbar'+'</span></div>'+editFields+'</div>'+
     '<div class="vehicle-subsection"><div class="vehicle-subheading"><h3>Wartungshistorie</h3><span id="maintenance-count">Wird geladen …</span></div>'+
-    ('<form id="maintenance-form" class="maintenance-form">'+
+    '<form id="maintenance-form" class="maintenance-form">'+
       '<label>Datum<input name="maintenance_date" type="date" required></label>'+
       '<label>Art<select name="maintenance_type"><option value="inspection">Inspektion</option><option value="service">Wartung / Service</option><option value="repair">Reparatur</option><option value="safety_check">Sicherheitsprüfung</option><option value="cleaning">Reinigung</option><option value="other">Sonstiges</option></select></label>'+
       '<label>Kilometerstand<input name="odometer_km" type="number" min="0" placeholder="Optional"></label>'+
