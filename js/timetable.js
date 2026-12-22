@@ -94,7 +94,7 @@
     const validFrom=fd.get("valid_from")||null,validUntil=fd.get("valid_until")||null;
     if(validFrom&&validUntil&&validFrom>validUntil){say("tt-calendar-feedback","Das Gültigkeitsende liegt vor dem Beginn.",true);return;}
     const weekdays={daily:[1,2,3,4,5,6,7],weekday:[1,2,3,4,5],saturday:[6],sunday_holiday:[7]}[type];
-    const payload={operator_id:operatorId,name:String(fd.get("name")).trim(),service_type:type,weekdays,valid_from:validFrom,valid_until:validUntil,exceptions:[]};
+    const payload={operator_id:operatorId,name:String(fd.get("name")).trim(),service_type:type,weekdays,includes_public_holidays:(type==="sunday_holiday"||type==="daily"),valid_from:validFrom,valid_until:validUntil,exceptions:[]};
     const button=form.querySelector('button[type="submit"]');button.disabled=true;
     const {data,error}=await db().from("avg_service_calendars").insert(payload).select().single();button.disabled=false;
     if(error){say("tt-calendar-feedback","Fahrplanart konnte nicht gespeichert werden: "+error.message,true);return;}
