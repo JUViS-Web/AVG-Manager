@@ -31,3 +31,26 @@
 .vehicle-detail-grid .detail-wide{grid-column:1/-1}
 @media(max-width:850px){.vehicle-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.vehicle-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.vehicle-summary strong{font-size:19px}.vehicle-filters{display:grid;grid-template-columns:1fr}.vehicle-filters input,.vehicle-filters select{width:100%;min-width:0}.vehicle-auth{align-items:flex-start;flex-direction:column}.vehicle-login-form{width:100%}.vehicle-login-form input{flex:1;min-width:120px}.vehicle-detail-grid{grid-template-columns:1fr 1fr}.vehicle-table-footer{flex-direction:column}}
+
+
+/* Vehicle master data and maintenance */
+.vehicle-subsection{padding:16px 17px;border-top:1px solid #e8edf2}
+.vehicle-subheading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:13px}
+.vehicle-subheading h3{margin:0;color:#34465b;font-size:12px;font-weight:650}
+.vehicle-subheading span{font-size:10px;color:#8995a3}
+.vehicle-master-form,.maintenance-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}
+.vehicle-master-form label,.maintenance-form label{display:flex;flex-direction:column;gap:5px;font-size:10px;color:#718093;min-width:0}
+.vehicle-master-form input,.vehicle-master-form select,.vehicle-master-form textarea,.maintenance-form input,.maintenance-form select{width:100%;min-width:0;border:1px solid #d8dee6;border-radius:4px;background:#fff;padding:8px 9px;color:#34465b;font:11px "Segoe UI",Arial}
+.vehicle-master-form textarea{resize:vertical;min-height:65px}
+.vehicle-master-form .form-wide,.maintenance-form .form-wide{grid-column:1/-1}
+.form-actions{grid-column:1/-1;display:flex;justify-content:flex-end}
+.maintenance-list{display:flex;flex-direction:column}
+.maintenance-entry{padding:12px 0;border-bottom:1px solid #edf0f3}
+.maintenance-entry:last-child{border-bottom:0}
+.maintenance-entry-head{display:flex;justify-content:space-between;gap:12px;align-items:center}
+.maintenance-entry-head strong{font-size:11px;color:#34465b}
+.maintenance-entry-head time{font-size:10px;color:#8491a0}
+.maintenance-entry p{margin:6px 0;font-size:11px;line-height:1.5;color:#526174}
+.maintenance-meta{font-size:10px;color:#8995a3;line-height:1.5}
+@media(max-width:850px){.vehicle-master-form,.maintenance-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.vehicle-master-form,.maintenance-form{grid-template-columns:1fr}.vehicle-master-form .form-wide,.maintenance-form .form-wide{grid-column:auto}.form-actions{justify-content:stretch}.form-actions .primary-button{width:100%}}
