@@ -341,7 +341,8 @@
     $("control-map-state").textContent=activeCount+" Fahrzeuge aktuell unterwegs · Positionen nach Fahrplan";
   }
   function wire(){
-    $("control-refresh").addEventListener("click",loadAll);\n    window.addEventListener("avg:incident-created",loadAll);
+    $("control-refresh").addEventListener("click",loadAll);
+    window.addEventListener("avg:incident-created",loadAll);
     $("control-incident-form").addEventListener("submit",createIncident);
     wireDepartureActions();
     document.querySelector('.tab[data-view="control"]')?.addEventListener("click",()=>{
