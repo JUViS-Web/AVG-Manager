@@ -48,7 +48,7 @@
         </div>
         <div class="dashboard-grid lower-grid">
           <article class="panel"><div class="panel-heading"><div><h2>Nächste Abfahrten</h2><p>Fahrten aus dem aktuellen Soll-Fahrplan</p></div><button class="text-button" data-open="planning">Fahrplanung öffnen →</button></div><div class="table-wrap"><table><thead><tr><th>Linie</th><th>Abfahrt</th><th>Haltestelle</th><th>Fahrzeug</th><th>Status</th></tr></thead><tbody><tr><td colspan="5" class="table-empty">Noch keine Fahrplandaten vorhanden.</td></tr></tbody></table></div></article>
-          <article class="panel"><div class="panel-heading"><div><h2>Systemstatus</h2><p>Technische Grundfunktionen</p></div></div><div class="status-list"><div><span>Oberfläche</span><b class="good">Bereit</b></div><div><span>Lokale Anwendung</span><b class="good">Aktiv</b></div><div><span>Simulationskern</span><b class="pending">In Vorbereitung</b></div><div><span>Datenbank</span><b class="pending">Noch nicht verbunden</b></div></div></article>
+          <article class="panel"><div class="panel-heading"><div><h2>Systemstatus</h2><p>Technische Grundfunktionen</p></div></div><div class="status-list"><div><span>Oberfläche</span><b class="good">Bereit</b></div><div><span>Lokale Anwendung</span><b class="good">Aktiv</b></div><div><span>Simulationskern</span><b class="pending">In Vorbereitung</b></div><div><span>Datenbank</span><b class="pending" data-db-status>Verbindung wird geprüft …</b></div></div></article>
         </div>
       </section>
 
@@ -62,6 +62,9 @@
     </main>
     <footer class="statusbar"><span><i class="status-dot"></i> AVG Manager · Entwicklungsstand</span><span>AVG – Ammerländer Verkehrsgesellschaft</span><span>Version 0.1.0</span></footer>
   </div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./js/config.js"></script>
+  <script src="./js/supabase-client.js"></script>
   <script src="./js/app.js"></script>
 </body>
 </html>
