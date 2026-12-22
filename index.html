@@ -89,7 +89,27 @@
       <div class="control-incident-list" id="control-incident-list"><div class="table-empty">Störungen werden geladen …</div></div>
     </section>
   </div>
-  <div class="control-lower-grid">
+
+  <section class="panel avg-radio-panel">
+    <div class="panel-heading"><div><h2>AVG-Busfunk</h2><p>Textfunk zwischen Leitstelle und Fahrzeugen · Audiofunk folgt später</p></div><span class="panel-tag">FUNKKANAL 1</span></div>
+    <div class="radio-toolbar"><span class="radio-live-dot"></span><strong>Funkbetrieb aktiv</strong><span id="radio-connection-state">Verbindung wird aufgebaut …</span><span class="radio-toolbar-spacer"></span><span id="radio-message-count">0 Meldungen</span></div>
+    <div class="radio-layout">
+      <div class="radio-feed" id="radio-feed" aria-live="polite"><div class="table-empty">Funkmeldungen werden geladen …</div></div>
+      <aside class="radio-compose">
+        <form id="radio-send-form" class="radio-form">
+          <h3>Funkmeldung senden</h3>
+          <label>Absender / Richtung<select name="direction" id="radio-direction"><option value="control_to_driver">Leitstelle → Fahrer</option><option value="driver_to_control">Fahrer → Leitstelle (Simulation)</option></select></label>
+          <label id="radio-target-label">Empfänger<select name="vehicle_id" id="radio-target-vehicle"><option value="">Fahrzeug auswählen …</option></select></label>
+          <label>Meldungsart<select name="message_type"><option value="message">Sprechwunsch / Nachricht</option><option value="delay">Verspätung</option><option value="technical">Technische Störung</option><option value="traffic">Verkehrsbehinderung</option><option value="emergency">Notfall</option></select></label>
+          <label>Text<textarea name="content" rows="4" maxlength="1200" required placeholder="Nachricht eingeben …"></textarea></label>
+          <button class="primary-button" type="submit">Funkmeldung senden</button>
+          <span id="radio-feedback" role="status"></span>
+        </form>
+        <div class="radio-shortcuts"><strong>Automatische Meldungen</strong><p>Fahrzeugstatus „In Wartung“ oder „Außer Betrieb“ sowie ausgefallene Fahrten werden automatisch an die Leitstelle gefunkt.</p></div>
+      </aside>
+    </div>
+  </section>
+\n  <div class="control-lower-grid">
     <section class="panel control-departure-panel">
       <div class="panel-heading"><div><h2>Abfahrtsmonitor</h2><p>Die nächsten planmäßigen Abfahrten des aktuellen Betriebstages</p></div><span class="panel-tag" id="control-departure-count">0 FAHRTEN</span></div>
       <div class="table-wrap"><table class="vehicle-table"><thead><tr><th>Abfahrt</th><th>Linie</th><th>Richtung</th><th>Fahrt</th><th>Ankunft</th><th>Fahrzeug</th><th>Status</th><th>Disposition</th></tr></thead><tbody id="control-departure-table"><tr><td colspan="8" class="table-empty">Fahrplandaten werden geladen …</td></tr></tbody></table></div>
@@ -212,7 +232,7 @@
   <script src="./js/app.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="./js/network.js"></script>
-  <script src="./js/control.js"></script>
+  <script src="./js/control.js"></script>\n  <script src="./js/radio.js"></script>
   <script src="./js/timetable.js"></script>
 </body>
 </html>
