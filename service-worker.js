@@ -8,7 +8,8 @@ const APP_FILES = [
   "./js/app.js",
   "./js/network.js",
   "./js/timetable.js",
-  "./js/control.js",\n  "./js/radio.js",
+  "./js/control.js",
+  "./js/radio.js",
   "./manifest.json"
 ];
 
