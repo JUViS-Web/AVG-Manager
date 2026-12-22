@@ -109,7 +109,7 @@
       return {...t,line,cal,vehicle};
     }).filter(t=>t.line&&t.cal&&calendarRuns(t.cal)&&serviceNoteRuns(t))
       .sort((a,b)=>String(a.scheduled_departure_time||"").localeCompare(String(b.scheduled_departure_time||"")));
-    const visible=rows.filter(t=>t.status==="cancelled"||timeOnly(t.scheduled_departure_time)>=clock).slice(0,14);
+    const visible=rows.filter(t=>t.status==="cancelled"||t.status==="running"||timeOnly(t.scheduled_departure_time)>=clock).slice(0,14);
     $("control-departure-count").textContent=rows.length+" FAHRTEN";
     if(!visible.length){$("control-departure-table").innerHTML='<tr><td colspan="8" class="table-empty">Für die aktuelle Simulationszeit stehen keine weiteren Fahrten an.</td></tr>';}
     else $("control-departure-table").innerHTML=visible.map(t=>{
