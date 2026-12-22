@@ -92,7 +92,7 @@
       const vehicle=trip.avg_vehicles?.fleet_number;
       return '<tr><td><strong>'+safe(trip.trip_number||"—")+'</strong></td><td>'+safe(directionName(selectedLine(),trip.direction))+'</td><td>'+time(trip.scheduled_start)+'</td><td>'+time(trip.scheduled_end)+'</td><td>'+safe(cal)+'</td><td>'+(vehicle?String(vehicle).padStart(vehicle<201?3:0,"0"):"—")+'</td><td><span class="tt-status '+(trip.status==="cancelled"?"cancelled":"")+'">'+(trip.status==="cancelled"?"Ausgefallen":trip.status==="planned"?"Geplant":safe(trip.status))+'</span></td><td>'+(trip.status==="cancelled"?"—":'<button class="tt-action" data-cancel-trip="'+trip.id+'">Ausfallen lassen</button>')+'</td></tr>';
     }).join("");
-    document.querySelectorAll("[data-cancel-trip]").forEach(button=>button.addEventListener("click",()=>cancelTrip(button.dataset.cancelTrip)));
+    document.querySelectorAll("[data-cancel-trip]").forEach(button=>button.addEventListener("click",()=>{if(button.dataset.confirmed==="yes"){cancelTrip(button.dataset.cancelTrip);return;}button.dataset.confirmed="yes";button.textContent="Ausfall bestätigen";button.classList.add("cancel-confirm");}));
   }
 
   async function saveCalendar(event) {
@@ -161,7 +161,6 @@
   }
 
   async function cancelTrip(id) {
-    if(!window.confirm("Diese Fahrt als ausgefallen markieren?"))return;
     const {error}=await db().from("avg_trips").update({status:"cancelled"}).eq("id",id);
     if(error){say("tt-trip-feedback","Fahrt konnte nicht geändert werden: "+error.message,true);return;}
     await loadTrips();
