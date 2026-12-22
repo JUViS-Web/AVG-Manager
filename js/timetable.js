@@ -50,7 +50,9 @@
     if(current)$("tt-calendar-select").value=current;
   }
   function renderVehicles() {
-    $("tt-vehicle-select").innerHTML='<option value="">Noch kein Fahrzeug zugewiesen</option>'+state.vehicles.filter(v=>v.status==="available").map(v=>'<option value="'+v.id+'">'+String(v.fleet_number).padStart(v.fleet_number<201?3:0,"0")+' · '+(v.mode==="bus"?"Bus":"Straßenbahn")+'</option>').join("");
+    const options='<option value="">Kein Fahrzeug zugewiesen</option>'+state.vehicles.filter(v=>v.status==="available").map(v=>'<option value="'+v.id+'">'+String(v.fleet_number).padStart(v.fleet_number<201?3:0,"0")+' · '+(v.mode==="bus"?"Bus":"Straßenbahn")+'</option>').join("");
+    $("tt-vehicle-select").innerHTML=options.replace("Kein Fahrzeug zugewiesen","Noch kein Fahrzeug zugewiesen");
+    if($("tt-edit-vehicle-select"))$("tt-edit-vehicle-select").innerHTML=options;
   }
   async function loadLineData() {
     const line=state.lines.find(x=>x.id===state.selectedLineId);
@@ -90,8 +92,8 @@
     document.querySelectorAll("[data-edit-trip]").forEach(button=>button.addEventListener("click",()=>openTripEditor(button.dataset.editTrip)));
   }
 
-  function renderNoteOptions(selected) {
-    const select=$("tt-note-rule");if(!select)return;
+  function renderNoteOptions(selected,targetId="tt-note-rule") {
+    const select=$(targetId);if(!select)return;
     const value=selected||select.value||"none";
     select.innerHTML='<option value="none">Kein besonderer Hinweis</option><option value="school_days">S – nur an Schultagen</option><option value="school_holidays">F – nur in den Ferien</option><option value="weekends">W – nur am Wochenende</option>'+state.notes.map(n=>'<option value="custom:'+n.id+'">'+safe(n.code)+' – '+safe(n.label)+'</option>').join("");
     select.value=value;
@@ -139,7 +141,7 @@
     if(note && !["S","F","W"].includes(note)){
       const custom=state.notes.find(n=>n.code===note);noteValue=custom?"custom:"+custom.id:"none";
     }
-    renderNoteOptions(noteValue);$("tt-edit-note-rule").value=noteValue;
+    renderNoteOptions(noteValue,"tt-edit-note-rule");$("tt-edit-note-rule").value=noteValue;
     form.elements.service_note_text.value=trip.service_note_text||"";
     renderEditStopEditor(data||[]);
     $("tt-edit-trip-heading").textContent="Fahrt "+(trip.trip_number||"ohne Nummer")+" bearbeiten";
