@@ -164,7 +164,7 @@
   }
   async function insertAutomatic(sourceKey,vehicleId,lineId,content,title,severity="warning"){
     const payload={operator_id:operatorId,direction:"system_to_control",sender_type:"system",sender_label:"AVG-Betriebssystem",target_vehicle_id:vehicleId||null,line_id:lineId||null,message_type:"automatic",content,source_key:sourceKey};
-    const incidentPayload={operator_id:operatorId,title,description:content,severity,status:"open",vehicle_id:vehicleId||null,line_id:lineId||null,source_key:sourceKey};
+    const incidentPayload={operator_id:operatorId,title,description:content,severity,status:"open",vehicle_id:vehicleId||null,line_id:lineId||null,source_key:sourceKey,source_type:"system",source_name:"AVG-Betriebssystem",confirmation_status:"confirmed"};
     const [radioResult,incidentResult]=await Promise.all([
       db().from("avg_radio_messages").insert(payload).select().single(),
       db().from("avg_incidents").insert(incidentPayload).select().single()
