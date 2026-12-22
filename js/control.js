@@ -271,7 +271,7 @@
   }
   function positionOnTrip(trip,rows,current){
     if(!rows||rows.length<2)return null;
-    const first=stopMinute(rows[0],"scheduled_departure_time")??stopMinute(rows[0],"scheduled_arrival_time");
+    const first=stopMinute(rows[0],"scheduled_arrival_time")??stopMinute(rows[0],"scheduled_departure_time");
     const last=stopMinute(rows[rows.length-1],"scheduled_arrival_time")??stopMinute(rows[rows.length-1],"scheduled_departure_time");
     if(first===null||last===null||current<first||current>last)return null;
     for(const row of rows){
