@@ -56,16 +56,16 @@
   }
   function buildDriverReply(message,vehicle){
     const original=String(message.content||"").trim();
-    const text=original.toLocaleLowerCase("de-DE").replace(/[.!?,;:]+/g," ").replace(/\\s+/g," ").trim();
+    const text=original.toLocaleLowerCase("de-DE").replace(/[.!?,;:]+/g," ").replace(/\s+/g," ").trim();
     const name=vehicleLabel(vehicle.id);
-    const greeting=/^(hallo|hi|hey|guten morgen|guten tag|guten abend|moin|servus)(\\b|$)/.test(text);
-    const thanks=/\\b(danke|besten dank|vielen dank)\\b/.test(text);
-    const farewell=/\\b(tschüss|tschuess|auf wiederhören|schönen feierabend|gute fahrt)\\b/.test(text);
-    const question=/\\?/.test(original)||/^(wie|was|wo|wann|warum|wer|ist|habt|hat|könnt|koennt|kannst|können|koennen)\\b/.test(text);
-    const acknowledgement=/\\b(verstehen|verstanden|zur kenntnis|wird gemacht|bitte bestätigen|bestätigen)\\b/.test(text);
+    const greeting=/^(hallo|hi|hey|guten morgen|guten tag|guten abend|moin|servus)(\b|$)/.test(text);
+    const thanks=/\b(danke|besten dank|vielen dank)\b/.test(text);
+    const farewell=/\b(tschüss|tschuess|auf wiederhören|schönen feierabend|gute fahrt)\b/.test(text);
+    const question=/\?/.test(original)||/^(wie|was|wo|wann|warum|wer|ist|habt|hat|könnt|koennt|kannst|können|koennen)\b/.test(text);
+    const acknowledgement=/\b(verstehen|verstanden|zur kenntnis|wird gemacht|bitte bestätigen|bestätigen)\b/.test(text);
     if(greeting){
       const salutation=/guten morgen/.test(text)?"Guten Morgen":/guten tag/.test(text)?"Guten Tag":/guten abend/.test(text)?"Guten Abend":/moin/.test(text)?"Moin":"Hallo";
-      return salutation+" Leitstelle, hier "+name.+" Wir sind auf Empfang. Was gibt es?";
+      return salutation+" Leitstelle, hier "+name+" Wir sind auf Empfang. Was gibt es?";
     }
     if(farewell)return "Danke, Leitstelle. "+name+" verabschiedet sich. Auf Wiederhören.";
     if(thanks)return "Gern, Leitstelle. "+name+" bedankt sich. Wir bleiben auf Empfang.";
