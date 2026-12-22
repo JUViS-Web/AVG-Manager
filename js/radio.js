@@ -56,34 +56,68 @@
   }
   function buildDriverReply(message,vehicle){
     const original=String(message.content||"").trim();
-    const text=original.toLocaleLowerCase("de-DE").replace(/[.!?,;:]+/g," ").replace(/\s+/g," ").trim();
+    const text=original.toLocaleLowerCase("de-DE")
+      .normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+      .replace(/[’']/g," ")
+      .replace(/[^\p{L}\p{N}?.!,-]/gu," ")
+      .replace(/\s+/g," ").trim();
     const name=vehicleLabel(vehicle.id);
-    const greeting=/^(hallo|hi|hey|guten morgen|guten tag|guten abend|moin|servus)(\b|$)/.test(text);
-    const thanks=/\b(danke|besten dank|vielen dank)\b/.test(text);
-    const farewell=/\b(tschüss|tschuess|auf wiederhören|schönen feierabend|gute fahrt)\b/.test(text);
-    const question=/\?/.test(original)||/^(wie|was|wo|wann|warum|wer|ist|habt|hat|könnt|koennt|kannst|können|koennen)\b/.test(text);
-    const acknowledgement=/\b(verstehen|verstanden|zur kenntnis|wird gemacht|bitte bestätigen|bestätigen)\b/.test(text);
+    const answers=[];
+    const has=(...patterns)=>patterns.some(pattern=>pattern.test(text));
+    const greeting=/\b(hallo|hi|hey|moin|servus|guten morgen|guten tag|guten abend)\b/.test(text);
+    const question=original.includes("?")||/^(wie|was|wo|wann|warum|wer|welche|welcher|wieviel|wie viel|ist|sind|habt|hat|koennt|kannst|koennen|kann)\b/.test(text);
+    const isOut=vehicle.status==="out_of_service";
+    const isWorkshop=vehicle.status==="maintenance";
+
     if(greeting){
-      const salutation=/guten morgen/.test(text)?"Guten Morgen":/guten tag/.test(text)?"Guten Tag":/guten abend/.test(text)?"Guten Abend":/moin/.test(text)?"Moin":"Hallo";
-      return salutation+" Leitstelle, hier "+name+". Wir sind auf Empfang. Was gibt es?";
+      const salutation=has(/\bguten morgen\b/)? "Guten Morgen":has(/\bguten tag\b/)? "Guten Tag":has(/\bguten abend\b/)? "Guten Abend":has(/\bmoin\b/)? "Moin":"Hallo";
+      answers.push(salutation+" Leitstelle, hier "+name+". Wir sind auf Empfang.");
     }
-    if(farewell)return "Danke, Leitstelle. "+name+" verabschiedet sich. Auf Wiederhören.";
-    if(thanks)return "Gern, Leitstelle. "+name+" bedankt sich. Wir bleiben auf Empfang.";
-    if(question){
-      if(/standort|wo seid|position/.test(text))return "Leitstelle, hier "+name+". Wir sind unterwegs auf unserer Linie. Die genaue Position ist in der Fahrzeugübersicht zu sehen.";
-      if(/verspät|pünkt|puenkt|zeitplan|fahrplan/.test(text))return "Leitstelle, hier "+name+". Wir prüfen unsere Fahrplanlage und melden eine konkrete Abweichung umgehend.";
-      if(/alles klar|alles in ordnung|störung|stoerung|problem/.test(text))return "Leitstelle, hier "+name+". Aktuell liegt uns keine weitere Meldung vor. Wir beobachten die Lage.";
-      return "Leitstelle, hier "+name+". Ihre Frage ist angekommen. Wir prüfen das und geben Ihnen gleich Rückmeldung.";
+
+    if(has(/\b(danke|besten dank|vielen dank|dankeschoen)\b/))
+      answers.push("Gern, Leitstelle. "+name+" bleibt auf Empfang.");
+    if(has(/\b(tschuess|auf wiederhoeren|bis spaeter|schoenen feierabend)\b/))
+      answers.push("Auf Wiederhören, Leitstelle. "+name+" meldet sich bei Bedarf wieder.");
+
+    if(has(/\b(standort|position|wo seid ihr|wo bist du|wo befinden|aktueller ort)\b/)){
+      answers.push("Die genaue aktuelle Position kann ich über den Funk derzeit nicht sicher als Textangabe bestimmen. Bitte nutzen Sie dafür die Fahrzeugposition auf der Leitstellenkarte.");
+    } else if(has(/\b(verspaet|verzoeger|puenktlich|fahrplanlage|zeitplan|ankunft|abfahrt)\b/)){
+      answers.push("Eine verlässliche konkrete Verspätungs- oder Ankunftszeit liegt mir in dieser Funkabfrage nicht vor. Bitte prüfen Sie die aktuelle Fahrt- und Fahrplananzeige.");
+    } else if(has(/\b(stau|verkehr|stockung|voll|gesperrt|baustelle|unfall|behinderung)\b/)){
+      answers.push("Die Verkehrslage kann ich aus dieser Nachricht allein nicht unabhängig bestätigen. Wenn Sie mir den betroffenen Straßenabschnitt nennen, kann ich die Meldung gezielt aufnehmen.");
+    } else if(has(/\b(umleitung|umgeleitet|alternative route|streckenfuehrung|strecke)\b/)){
+      answers.push("Der Streckenhinweis ist angekommen. Eine konkrete Umleitungsstrecke ist mir in der Nachricht aber nicht mitgeteilt worden. Bitte nennen Sie den Verlauf oder die betroffenen Haltestellen.");
+    } else if(has(/\b(alles in ordnung|alles okay|alles ok|fahrzeugstatus|fahrzeug in ordnung|stoerung|problem|defekt|schaden)\b/)){
+      if(isOut) answers.push("Unser Fahrzeug ist aktuell als außer Betrieb gemeldet. Eine Weiterfahrt ist derzeit nicht vorgesehen.");
+      else if(isWorkshop) answers.push("Unser Fahrzeug ist aktuell als Werkstatt bzw. in Wartung gemeldet.");
+      else answers.push("In den mir vorliegenden Fahrzeugdaten ist derzeit kein entsprechender technischer Ausfallstatus hinterlegt. Das ist keine technische Prüfung vor Ort.");
     }
-    if(acknowledgement)return "Verstanden, Leitstelle. "+name+" führt die Anweisung aus und meldet sich, falls es Abweichungen gibt.";
-    if(message.message_type==="emergency")return "Leitstelle, hier "+name+". Notfallmeldung verstanden. Wir sichern die Situation und benötigen gegebenenfalls Unterstützung.";
-    if(message.message_type==="technical")return "Leitstelle, hier "+name+". Wir prüfen die technische Auffälligkeit und melden den Befund.";
-    if(message.message_type==="delay")return "Leitstelle, hier "+name+". Wir haben die Verspätungsmeldung aufgenommen und melden die weitere Entwicklung.";
-    if(message.message_type==="traffic")return "Leitstelle, hier "+name+". Verkehrshinweis angekommen. Wir prüfen eine sichere Weiterfahrt.";
-    if(/links|rechts|umleitung|ausweich|strecke|route/.test(text))return "Verstanden, Leitstelle. "+name+" beachtet den Streckenhinweis und folgt der angegebenen Umleitung.";
-    if(/halt|warten|stehen bleiben|stehenbleiben/.test(text))return "Verstanden, Leitstelle. "+name+" hält an geeigneter Stelle und wartet auf weitere Anweisung.";
-    if(/weiterfahren|weiter fahr|fahrt fortsetzen|freigabe/.test(text))return "Verstanden, Leitstelle. "+name+" setzt die Fahrt entsprechend Ihrer Anweisung fort.";
-    return "Leitstelle, hier "+name+". Ihre Meldung „"+original.slice(0,120)+"“ ist angekommen. Wir haben den Auftrag aufgenommen und melden uns bei Bedarf.";
+
+    if(has(/\b(weiterfahren|fahrt fortsetzen|freigabe|weiter fahren|weiter gehts|weiter geht es)\b/))
+      answers.push("Verstanden, Leitstelle. Die Anweisung zur Weiterfahrt ist angekommen. Wir beachten weiterhin die Verkehrssituation.");
+    if(has(/\b(anhalten|halt|stehen bleiben|stehenbleiben|stoppen|warten|warteposition)\b/))
+      answers.push("Verstanden, Leitstelle. Wir halten an einer geeigneten und sicheren Stelle und warten auf weitere Anweisungen.");
+    if(has(/\b(umsteigen|ersatzverkehr|fahrgaeste|fahrgast|passagiere|evakuieren)\b/))
+      answers.push("Die Information zum Fahrgastbetrieb ist angekommen. Für die konkrete Durchführung benötige ich eine eindeutige Anweisung der Leitstelle.");
+    if(has(/\b(bestaetigen|verstanden|wiederholen|nochmal|noch einmal|quittieren)\b/))
+      answers.push("Leitstelle, hier "+name+". Ihre Nachricht ist angekommen. Bitte wiederholen Sie unklare oder fehlende Einzelheiten.");
+    if(has(/\b(notfall|rettungsdienst|polizei|feuerwehr|verletzte|verletzter|medizinisch|brand)\b/)||message.message_type==="emergency")
+      answers.push("Notfallhinweis verstanden. Wir achten auf die eigene Sicherheit und erwarten weitere Anweisungen der Leitstelle.");
+
+    if(message.message_type==="technical"&&!answers.length)
+      answers.push("Technische Meldung angekommen. Wir prüfen das Fahrzeug und melden einen konkreten Befund, sobald er vorliegt.");
+    if(message.message_type==="delay"&&!answers.length)
+      answers.push("Verspätungshinweis angekommen. Wir beobachten die Fahrt und melden relevante Änderungen.");
+    if(message.message_type==="traffic"&&!answers.length)
+      answers.push("Verkehrshinweis angekommen. Wir berücksichtigen ihn bei der Weiterfahrt; die konkrete Verkehrslage kann ich nicht unabhängig bestätigen.");
+
+    if(question&&!answers.length){
+      return "Leitstelle, hier "+name+". Darauf kann ich aktuell keine Antwort geben, weil mir dafür keine verlässlichen Informationen vorliegen.";
+    }
+    if(!answers.length){
+      return "Leitstelle, hier "+name+". Ich kann den Inhalt dieser Meldung aktuell nicht eindeutig einordnen und darauf keine verlässliche Antwort geben. Bitte formulieren Sie die Anweisung genauer.";
+    }
+    return "Leitstelle, hier "+name+". "+answers.join(" ");
   }
   async function simulateDriverReply(message,vehicle){
     const delay=1400+Math.floor(Math.random()*900);
