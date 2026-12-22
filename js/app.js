@@ -33,6 +33,7 @@ startButton.addEventListener("click", () => {
     timer = window.setInterval(() => {
       simulationSeconds += 1;
       renderClock();
+if (window.avgDatabaseReady) window.avgDatabaseReady.then((ready) => console.info("AVG database:", ready ? "connected" : "unavailable"));
     }, 1000);
   } else {
     window.clearInterval(timer);
