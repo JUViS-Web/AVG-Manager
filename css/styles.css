@@ -416,3 +416,13 @@
 #view-control .control-dispatch-feedback.feedback-error{color:#a33f3f}
 #view-control .control-departure-panel .table-wrap{overflow-x:auto}
 #view-control .control-departure-panel table{min-width:900px}
+
+
+/* Live-Fahrzeuge auf der Leitstellenkarte */
+#view-control .avg-vehicle-marker-wrap{background:transparent;border:0}
+#view-control .avg-vehicle-marker{height:25px;min-width:45px;padding:0 5px;display:flex;align-items:center;gap:4px;border:2px solid #fff;border-radius:5px;background:var(--vehicle-color,#416b98);color:#fff;box-shadow:0 1px 5px #17253655;font:700 10px "Segoe UI",Arial;white-space:nowrap}
+#view-control .avg-vehicle-marker span{display:grid;place-items:center;width:15px;height:15px;border-radius:3px;background:#ffffff30;font-size:9px}
+#view-control .avg-vehicle-marker b{font-size:10px;letter-spacing:.1px}
+#view-control .avg-vehicle-marker.tram{border-radius:13px;min-width:48px}
+#view-control .avg-vehicle-marker.tram span{border-radius:50%}
+#view-control .leaflet-tooltip{font:11px "Segoe UI",Arial;color:#26384b;border:1px solid #d5dce5;box-shadow:0 2px 8px #17253620}
