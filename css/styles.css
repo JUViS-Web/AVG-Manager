@@ -402,3 +402,17 @@
 @media(max-width:1050px){#view-control .control-main-grid{grid-template-columns:1fr}#view-control .control-lower-grid{grid-template-columns:1fr}}
 @media(max-width:700px){#view-control .control-statusbar{grid-template-columns:repeat(2,minmax(0,1fr))}#view-control .control-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#view-control .control-map{height:330px}}
 @media(max-width:480px){#view-control .control-incident-form{grid-template-columns:1fr}#view-control .control-wide{grid-column:auto}#view-control .control-form-actions{grid-column:auto}}
+
+/* Fahrzeugdisposition in der Leitstelle */
+#view-control .control-vehicle-select{max-width:145px;width:100%;min-width:105px;border:1px solid #d5dde6;border-radius:4px;background:#fff;color:#40546c;padding:5px 6px;font:10px "Segoe UI",Arial}
+#view-control .control-dispatch-actions{display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-width:140px}
+#view-control .control-dispatch-button{background:#edf3f8;border-color:#c5d3e1;color:#365d84}
+#view-control .control-cancel-trip{color:#9a4c4c}
+#view-control .control-action-done{font-size:9px;color:#4b7c61;padding:4px 5px;white-space:nowrap}
+#view-control .control-status.running{background:#e8f1fa;color:#315f8a}
+#view-control .control-status.completed{background:#eaf4ee;color:#4b7c61}
+#view-control .control-status.cancelled{background:#faeaea;color:#a33f3f}
+#view-control .control-dispatch-feedback{padding:8px 13px;color:#60758a;font-size:10px;min-height:28px;border-top:1px solid #edf0f3}
+#view-control .control-dispatch-feedback.feedback-error{color:#a33f3f}
+#view-control .control-departure-panel .table-wrap{overflow-x:auto}
+#view-control .control-departure-panel table{min-width:900px}
