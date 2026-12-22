@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = { initialized:false, loading:false, map:null, layers:null, vehicleLayer:null, vehicleMarkers:new Map(), tripStopsByTrip:new Map(), lines:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], incidents:[], dispatches:[] };
+  const state = { initialized:false, loading:false, map:null, layers:null, vehicleLayer:null, vehicleMarkers:new Map(), tripStopsByTrip:new Map(), lines:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], incidents:[], dispatches:[], incidentChannel:null };
   const safe = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const vehicleStatus = {available:"Einsatzbereit",in_service:"Im Einsatz",maintenance:"In Wartung",out_of_service:"Außer Betrieb",retired:"Ausgemustert"};
   const severityLabels = {info:"INFORMATION",warning:"STÖRUNG",critical:"BETRIEBSBEHINDERND"};
@@ -222,7 +222,7 @@
       const stop=state.stops.find(x=>x.stop_id===i.affected_stop_id)?.avg_stops;
       const when=new Date(i.started_at).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
       const eligible=i.line_id?Array.from(new Set(state.trips.filter(t=>t.line_id===i.line_id&&t.vehicle_id).map(t=>t.vehicle_id))).map(id=>state.vehicles.find(v=>v.id===id)).filter(Boolean):state.vehicles.filter(v=>v.status==="in_service");
-      const targets=eligible.length?eligible:state.vehicles.filter(v=>v.mode==="bus");
+      const targets=eligible.length?eligible:state.vehicles.filter(v=>v.mode==="bus"||v.mode==="tram");
       const assignments=state.dispatches.filter(d=>d.incident_id===i.id);
       return '<article class="control-incident"><div class="control-incident-head"><strong>'+safe(i.title)+'</strong><span class="control-severity '+safe(i.severity)+'">'+safe(severityLabels[i.severity]||i.severity)+'</span></div>'+
         '<div class="control-incident-meta">'+when+' · Quelle: '+safe(incidentSources[i.source_type]||"Leitstelle")+(i.source_name?' ('+safe(i.source_name)+')':"")+(line?' · Linie '+safe(line.line_number):"")+(stop?' · '+safe(stop.name):"")+(i.affected_area?' · '+safe(i.affected_area):"")+'</div>'+
@@ -403,6 +403,9 @@
     window.addEventListener("avg:incident-created",loadAll);
     $("control-incident-form").addEventListener("submit",createIncident);
     $("control-simulate-police").addEventListener("click",simulatePoliceReport);
+    if(!state.incidentChannel&&db()){
+      state.incidentChannel=db().channel("avg-incident-inbox").on("postgres_changes",{event:"*",schema:"public",table:"avg_incidents",filter:"operator_id=eq."+operatorId},()=>loadAll()).subscribe();
+    }
     wireDepartureActions();
     document.querySelector('.tab[data-view="control"]')?.addEventListener("click",()=>{
       if(!state.initialized){state.initialized=true;initMap();loadAll();}
