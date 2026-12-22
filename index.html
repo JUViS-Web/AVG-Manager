@@ -55,41 +55,40 @@
 
       <section class="view" id="view-control"><div class="page-heading"><div><p class="eyebrow">BETRIEBSFÜHRUNG</p><h1>Leitstelle</h1><p class="subheading">Überwachung und Disposition des laufenden Verkehrs</p></div></div><div class="placeholder-page"><h2>Leitstellenarbeitsplatz</h2><p>Hier entstehen Fahrzeugübersicht, Umlaufverfolgung, Verspätungsmanagement, Störungsbearbeitung und Dispositionsmaßnahmen.</p><span class="panel-tag">MODUL NOCH NICHT IMPLEMENTIERT</span></div></section>
       <section class="view" id="view-planning">
-  <div class="page-heading"><div><p class="eyebrow">FAHRPLANUNG</p><h1>Fahrplanung</h1><p class="subheading">Linienfahrten, Haltestellenzeiten und Betriebstage verwalten</p></div><div class="heading-actions"><span class="system-status"><i></i><span id="timetable-status">Datenbank wird geladen …</span></span></div></div>
+  <div class="page-heading"><div><p class="eyebrow">FAHRPLANUNG</p><h1>Fahrplanung</h1><p class="subheading">Wiederkehrende Fahrten, Verkehrstage und Fahrt-Hinweise verwalten</p></div><div class="heading-actions"><span class="system-status"><i></i><span id="timetable-status">Datenbank wird geladen …</span></span></div></div>
   <div class="timetable-toolbar panel">
     <label>Linie auswählen<select id="tt-line-select"><option value="">Linie auswählen …</option></select></label>
     <label>Fahrtrichtung<select id="tt-direction-select" disabled><option value="1">Richtung 1</option><option value="2">Richtung 2</option></select></label>
-    <span id="tt-line-summary">Wähle eine Linie, um Fahrten anzulegen.</span>
+    <span id="tt-line-summary">Wähle eine Linie, um den Fahrplan zu bearbeiten.</span>
   </div>
   <div class="timetable-grid">
     <section class="panel timetable-calendar-panel">
-      <div class="panel-heading"><div><h2>Betriebstage / Kalender</h2><p>Regelmäßige Verkehrstage und Gültigkeit</p></div><span class="panel-tag">KALENDER</span></div>
+      <div class="panel-heading"><div><h2>Fahrplanarten</h2><p>Montag–Freitag, Samstag sowie Sonn- und Feiertage</p></div><span class="panel-tag">VERKEHRSTAGE</span></div>
       <form id="tt-calendar-form" class="tt-form">
-        <label class="form-wide">Bezeichnung<input name="name" required maxlength="100" placeholder="z. B. Mo–Fr Schule"></label>
-        <div class="tt-weekdays form-wide">
-          <label><input type="checkbox" name="weekday" value="1" checked> Mo</label><label><input type="checkbox" name="weekday" value="2" checked> Di</label><label><input type="checkbox" name="weekday" value="3" checked> Mi</label><label><input type="checkbox" name="weekday" value="4" checked> Do</label><label><input type="checkbox" name="weekday" value="5" checked> Fr</label><label><input type="checkbox" name="weekday" value="6"> Sa</label><label><input type="checkbox" name="weekday" value="7"> So</label>
-        </div>
+        <label class="form-wide">Bezeichnung<input name="name" required maxlength="100" placeholder="z. B. Regelfahrplan"></label>
+        <label class="form-wide">Fahrplanart<select name="service_type" id="tt-service-type" required><option value="weekday">Montag–Freitag</option><option value="saturday">Samstag</option><option value="sunday_holiday">Sonn- und Feiertage</option><option value="daily">Täglich (alle Verkehrstage)</option></select></label>
         <label>Gültig ab<input name="valid_from" type="date"></label><label>Gültig bis<input name="valid_until" type="date"></label>
-        <div class="network-form-actions form-wide"><button class="primary-button" type="submit">Kalender speichern</button><span id="tt-calendar-feedback" role="status"></span></div>
+        <div class="network-form-actions form-wide"><button class="primary-button" type="submit">Fahrplanart speichern</button><span id="tt-calendar-feedback" role="status"></span></div>
       </form>
-      <div id="tt-calendar-list" class="tt-calendar-list"><div class="table-empty">Noch keine Betriebstage angelegt.</div></div>
+      <div id="tt-calendar-list" class="tt-calendar-list"><div class="table-empty">Noch keine Fahrplanarten angelegt.</div></div>
     </section>
     <section class="panel timetable-trip-panel">
-      <div class="panel-heading"><div><h2>Neue Fahrt anlegen</h2><p>Abfahrt und Zeiten entlang der Haltestellenfolge</p></div><span class="panel-tag">FAHRTEDITOR</span></div>
+      <div class="panel-heading"><div><h2>Wiederkehrende Fahrt anlegen</h2><p>Eine Fahrt wird als Uhrzeit gespeichert – nicht für ein einzelnes Datum.</p></div><span class="panel-tag">FAHRTEDITOR</span></div>
       <form id="tt-trip-form" class="tt-form">
-        <label>Fahrtnummer<input name="trip_number" maxlength="30" placeholder="z. B. 100-001"></label>
-        <label>Betriebskalender<select name="calendar_id" id="tt-calendar-select"><option value="">Kalender auswählen …</option></select></label>
-        <label>Bezugsdatum<input name="service_date" type="date" required></label>
+        <label>Fahrtnummer<input name="trip_number" maxlength="30" placeholder="z. B. 601"></label>
+        <label>Fahrplan<select name="calendar_id" id="tt-calendar-select" required><option value="">Fahrplan auswählen …</option></select></label>
         <label>Erste Abfahrt<input name="departure_time" type="time" required value="06:00"></label>
-        <label class="form-wide">Fahrzeug (optional)<select name="vehicle_id" id="tt-vehicle-select"><option value="">Noch kein Fahrzeug zugewiesen</option></select></label>
+        <label>Fahrzeug (optional)<select name="vehicle_id" id="tt-vehicle-select"><option value="">Noch kein Fahrzeug zugewiesen</option></select></label>
+        <label>Fahrt-Hinweis<select name="service_note_rule" id="tt-note-rule"><option value="none">Kein besonderer Hinweis</option><option value="school_days">S – nur an Schultagen</option><option value="school_holidays">F – nur in den Ferien</option><option value="weekends">W – nur am Wochenende</option></select></label>
+        <label>Hinweistext (optional)<input name="service_note_text" maxlength="180" placeholder="Zusätzliche Erläuterung"></label>
         <div class="form-wide"><div class="tt-stop-editor-heading"><strong>Haltestellenzeiten</strong><span>Fahrzeit ab vorheriger Haltestelle und Aufenthalt in Minuten</span></div><div id="tt-stop-time-editor" class="table-wrap"><div class="table-empty">Wähle eine Linie und Fahrtrichtung.</div></div></div>
         <div class="network-form-actions form-wide"><button class="primary-button" type="submit" id="tt-save-trip" disabled>Fahrt speichern</button><span id="tt-trip-feedback" role="status"></span></div>
       </form>
     </section>
   </div>
   <section class="panel timetable-trip-list-panel">
-    <div class="panel-heading"><div><h2>Fahrtenverzeichnis</h2><p>Geplante Fahrten der ausgewählten Linie</p></div><span class="panel-tag" id="tt-trip-count">0 FAHRTEN</span></div>
-    <div class="table-wrap"><table class="vehicle-table"><thead><tr><th>Fahrtnummer</th><th>Richtung</th><th>Abfahrt</th><th>Ankunft</th><th>Betriebskalender</th><th>Fahrzeug</th><th>Status</th><th>Aktion</th></tr></thead><tbody id="tt-trip-table"><tr><td colspan="8" class="table-empty">Wähle eine Linie.</td></tr></tbody></table></div>
+    <div class="panel-heading"><div><h2>Fahrtenverzeichnis</h2><p>Wiederkehrende Fahrten der ausgewählten Linie und Fahrtrichtung</p></div><span class="panel-tag" id="tt-trip-count">0 FAHRTEN</span></div>
+    <div class="table-wrap"><table class="vehicle-table"><thead><tr><th>Fahrtnummer</th><th>Fahrplanart</th><th>Abfahrt</th><th>Ankunft</th><th>Hinweis</th><th>Fahrzeug</th><th>Status</th><th>Aktion</th></tr></thead><tbody id="tt-trip-table"><tr><td colspan="8" class="table-empty">Wähle eine Linie.</td></tr></tbody></table></div>
   </section>
 </section>
       <section class="view" id="view-network">
