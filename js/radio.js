@@ -6,6 +6,20 @@
   const safe = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const fleetNo = n => Number(n)>=201?String(n):String(n??"").padStart(3,"0");
   const typeLabels = {message:"Funkmeldung",delay:"Verspätung",technical:"Technische Störung",traffic:"Verkehrsbehinderung",emergency:"Notfall",automatic:"Automatische Meldung"};
+  const radioTemplates = {
+    greeting:{type:"message",text:"Guten Morgen, hier ist die Leitstelle. Sind Sie auf Empfang?",hint:"Der Fahrer begrüßt die Leitstelle und bestätigt seine Funkbereitschaft."},
+    location:{type:"message",text:"Bitte nennen Sie Ihren aktuellen Standort und die nächste Haltestelle.",hint:"Der Fahrer verweist auf seine Position. Die genaue Position wird weiterhin auf der Karte geprüft."},
+    delay:{type:"delay",text:"Bitte teilen Sie uns mit, ob Sie pünktlich sind oder wie viele Minuten Verspätung Sie aktuell haben.",hint:"Der Fahrer meldet seine Fahrplanlage; konkrete Minuten werden nicht erfunden."},
+    traffic:{type:"traffic",text:"Gibt es auf Ihrer Strecke aktuell Stau, eine Sperrung oder eine andere Verkehrsbehinderung?",hint:"Der Fahrer kann eine eigene Beobachtung melden, aber keine externe Verkehrslage behaupten."},
+    vehicle:{type:"technical",text:"Ist mit Ihrem Fahrzeug alles in Ordnung? Liegen technische Störungen oder Auffälligkeiten vor?",hint:"Der Fahrer meldet den bekannten Fahrzeugstatus und weist auf die Grenzen einer technischen Prüfung hin."},
+    hold:{type:"message",text:"Bitte halten Sie an der nächsten geeigneten und sicheren Stelle an und warten Sie auf weitere Anweisung.",hint:"Der Fahrer bestätigt das Anhalten und Warten."},
+    continue:{type:"message",text:"Die Strecke ist wieder freigegeben. Bitte fahren Sie vorsichtig weiter und melden Sie neue Behinderungen.",hint:"Der Fahrer bestätigt die Weiterfahrt."},
+    detour:{type:"traffic",text:"Bitte beachten Sie die angekündigte Umleitung und folgen Sie der ausgeschilderten Umleitungsstrecke. Bestätigen Sie den Empfang.",hint:"Der Fahrer bestätigt den Umleitungshinweis; eine konkrete Route wird nicht hinzuerfunden."},
+    passengers:{type:"message",text:"Bitte informieren Sie die Fahrgäste über die aktuelle Situation und bestätigen Sie, sobald die Information erfolgt ist.",hint:"Der Fahrer bestätigt die Fahrgastinformation."},
+    technical:{type:"technical",text:"Bitte prüfen Sie die gemeldete technische Auffälligkeit, soweit dies sicher möglich ist, und teilen Sie uns den Befund mit.",hint:"Der Fahrer bestätigt die Prüfung und meldet einen Befund nur, wenn einer vorliegt."},
+    emergency:{type:"emergency",text:"Es liegt eine Notfallmeldung vor. Bitte bringen Sie das Fahrzeug, sofern erforderlich, sicher zum Stillstand und melden Sie Ihre Lage sowie benötigte Unterstützung.",hint:"Der Fahrer bestätigt den Notfallhinweis und meldet, ob Unterstützung benötigt wird."},
+    ack:{type:"message",text:"Bitte bestätigen Sie den Empfang dieser Funkmeldung und wiederholen Sie kurz den erhaltenen Auftrag.",hint:"Der Fahrer quittiert den Empfang und fasst den Auftrag zusammen."}
+  };
   function feedback(message,error=false){const el=$("radio-feedback");if(el){el.textContent=message;el.className=error?"feedback-error":"";}}
   function vehicleLabel(id){const v=state.vehicles.find(x=>x.id===id);return v?(v.mode==="tram"?"Tram ":"Bus ")+fleetNo(v.fleet_number):"Unbekanntes Fahrzeug";}
   function lineLabel(id){const l=state.lines.find(x=>x.id===id);return l?"Linie "+l.line_number:"";}
@@ -97,6 +111,8 @@
       answers.push("Verstanden, Leitstelle. Die Anweisung zur Weiterfahrt ist angekommen. Wir beachten weiterhin die Verkehrssituation.");
     if(has(/\b(anhalten|halt|stehen bleiben|stehenbleiben|stoppen|warten|warteposition)\b/))
       answers.push("Verstanden, Leitstelle. Wir halten an einer geeigneten und sicheren Stelle und warten auf weitere Anweisungen.");
+    if(has(/\b(informieren sie die fahrgaste|fahrgastinformation|fahrgaste informiert|fahrgast informiert|passagiere informieren)\b/))
+      answers.push("Verstanden, Leitstelle. Wir informieren die Fahrgäste über die Situation und bestätigen die Durchführung.");
     if(has(/\b(umsteigen|ersatzverkehr|fahrgaste|fahrgast|passagiere|evakuieren)\b/))
       answers.push("Die Information zum Fahrgastbetrieb ist angekommen. Für die konkrete Durchführung benötige ich eine eindeutige Anweisung der Leitstelle.");
     if(has(/\b(bestatigen|verstanden|wiederholen|nochmal|noch einmal|quittieren)\b/))
@@ -174,6 +190,13 @@
       if(vehicles.error||lines.error)throw vehicles.error||lines.error;
       state.vehicles=vehicles.data||[];state.lines=lines.data||[];fillVehicles();
       $("radio-direction").addEventListener("change",updateDirection);
+      $("radio-template").addEventListener("change",event=>{
+        const template=radioTemplates[event.target.value];
+        if(!template)return;
+        $("radio-message-type").value=template.type;
+        $("radio-send-form").elements.content.value=template.text;
+        $("radio-template-hint").textContent=template.hint;
+      });
       $("radio-send-form").addEventListener("submit",sendMessage);
       await loadMessages();await scanAutomaticEvents();
       state.channel=db().channel("avg-radio-live").on("postgres_changes",{event:"*",schema:"public",table:"avg_radio_messages",filter:"operator_id=eq."+operatorId},payload=>{
