@@ -8,7 +8,7 @@
   const serviceLabels = { daily:"Täglich", weekday:"Montag–Freitag", saturday:"Samstag", sunday_holiday:"Sonn- und Feiertage" };
   const noteLabels = { none:"—", school_days:"S · nur an Schultagen", school_holidays:"F · nur in den Ferien", weekends:"W · nur am Wochenende" };
   const directionName = (line,dir) => (dir===1?line?.direction_1_name:line?.direction_2_name) || (dir===1?"Richtung 1":"Richtung 2");
-  const timeValue = value => { if(!value)return ""; const raw=String(value); if(/^\\d{2}:\\d{2}/.test(raw))return raw.slice(0,5); const parsed=new Date(raw); return Number.isNaN(parsed.getTime())?"":parsed.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}); };
+  const timeValue = value => { if(!value)return ""; const raw=String(value); if(/^\d{2}:\d{2}/.test(raw))return raw.slice(0,5); const parsed=new Date(raw); return Number.isNaN(parsed.getTime())?"":parsed.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}); };
   const timeLabel = value => value ? timeValue(value) : "—";
   const timeFromMinutes = minutes => { const m=((minutes%1440)+1440)%1440; return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0")+":00"; };
 
@@ -112,11 +112,11 @@
     if(!calendar){say("tt-trip-feedback","Bitte eine Fahrplanart auswählen.",true);return;}
     const departure=String(fd.get("departure_time")||"");
     if(!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(departure)){say("tt-trip-feedback","Bitte eine gültige Abfahrtszeit angeben.",true);return;}
-    if(vehicleId=String(fd.get("vehicle_id")||"")){
+    const vehicleId=String(fd.get("vehicle_id")||"")||null;
+    if(vehicleId){
       const vehicle=state.vehicles.find(v=>v.id===vehicleId);
       if(!vehicle||vehicle.status!=="available"||vehicle.mode!==line.mode){say("tt-trip-feedback","Das ausgewählte Fahrzeug ist nicht verfügbar oder passt nicht zum Verkehrsmittel der Linie.",true);return;}
     }
-    const vehicleId=String(fd.get("vehicle_id")||"")||null;
     let cursor=addMinutes(departure,0);
     const times=state.routeStops.map((row,index)=>{
       const travel=index===0?0:Number($("tt-stop-time-editor").querySelector('[data-travel="'+index+'"]').value||0);
