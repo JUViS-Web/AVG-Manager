@@ -65,7 +65,7 @@
     const acknowledgement=/\b(verstehen|verstanden|zur kenntnis|wird gemacht|bitte bestätigen|bestätigen)\b/.test(text);
     if(greeting){
       const salutation=/guten morgen/.test(text)?"Guten Morgen":/guten tag/.test(text)?"Guten Tag":/guten abend/.test(text)?"Guten Abend":/moin/.test(text)?"Moin":"Hallo";
-      return salutation+" Leitstelle, hier "+name+" Wir sind auf Empfang. Was gibt es?";
+      return salutation+" Leitstelle, hier "+name+". Wir sind auf Empfang. Was gibt es?";
     }
     if(farewell)return "Danke, Leitstelle. "+name+" verabschiedet sich. Auf Wiederhören.";
     if(thanks)return "Gern, Leitstelle. "+name+" bedankt sich. Wir bleiben auf Empfang.";
