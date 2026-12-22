@@ -111,6 +111,7 @@
 
   function initMap() {
     if(state.map || !window.L) return;
+    $("network-map").innerHTML="";
     state.map=L.map("network-map",{zoomControl:true}).setView([53.256,7.927],11);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(state.map);
     state.routeLayer=L.layerGroup().addTo(state.map);
@@ -141,7 +142,7 @@
         const stop=row.avg_stops;if(stop?.latitude==null||stop?.longitude==null)return;
         L.marker([stop.latitude,stop.longitude]).bindPopup("<strong>"+esc(stop.name)+"</strong><br>Haltestelle "+(index+1)).addTo(state.stopLayer);
       });
-      if(!state.drawing && points.length>1 && state.map.getZoom()<10)state.map.fitBounds(points,{padding:[25,25]});
+      if(!state.drawing && points.length>1)state.map.fitBounds(points,{padding:[25,25]});
     } else {
       state.stops.forEach(stop=>{if(stop.latitude!=null&&stop.longitude!=null)L.circleMarker([stop.latitude,stop.longitude],{radius:5,color:"#fff",weight:2,fillColor:"#416b98",fillOpacity:1}).bindTooltip(esc(stop.name)).addTo(state.stopLayer);});
     }
@@ -224,7 +225,7 @@
   function toggleDrawing() {
     if(!selected())return;
     state.drawing=!state.drawing;
-    if(state.drawing){state.draftActive=true;state.draftPoints=(routeGeometry(selected())[String(direction())]||[]).map(point=>[...point]);$("network-draw-route").textContent="Zeichnen beenden";$("network-map-hint").textContent="Klicke auf die Karte, um Streckenpunkte zu setzen.";}
+    if(state.drawing){if(!state.draftActive){state.draftPoints=(routeGeometry(selected())[String(direction())]||[]).map(point=>[...point]);state.draftActive=true;}$("network-draw-route").textContent="Zeichnen beenden";$("network-map-hint").textContent="Klicke auf die Karte, um Streckenpunkte zu setzen.";}
     else {$("network-draw-route").textContent="Strecke zeichnen";$("network-map-hint").textContent="Zeichnen pausiert. Änderungen mit „Strecke speichern“ übernehmen.";}
     renderMap();
   }
