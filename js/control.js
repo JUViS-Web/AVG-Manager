@@ -21,6 +21,20 @@
     $("control-operating-date").textContent=$("operating-date")?.textContent||"22.12.2026";
     $("control-operation-state").textContent=$("simulation-state")?.textContent==="Läuft"?"BETRIEB LÄUFT":"ANGEHALTEN";
   }
+  async function loadPagedTrips(){
+    const rows=[];
+    let from=0;
+    while(true){
+      const {data,error}=await db().from("avg_trips")
+        .select("id,line_id,calendar_id,vehicle_id,trip_number,direction,scheduled_departure_time,scheduled_arrival_time,status,service_note_code,service_note_rule,service_note_text")
+        .eq("operator_id",operatorId).order("scheduled_departure_time").range(from,from+999);
+      if(error)throw error;
+      rows.push(...(data||[]));
+      if(!data||data.length<1000)break;
+      from+=1000;
+    }
+    return {data:rows,error:null};
+  }
   async function loadAll(){
     if(state.loading||!db())return;
     state.loading=true;$("control-db-status").textContent="Lade Betriebsdaten …";
@@ -29,7 +43,7 @@
         db().from("avg_lines").select("id,line_number,mode,name,color,status,route_geometry,direction_1_name,direction_2_name").neq("status","archived").order("line_number"),
         db().from("avg_line_stops").select("id,line_id,stop_id,direction,stop_sequence,avg_stops(name,public_code,latitude,longitude)").order("stop_sequence"),
         db().from("avg_vehicles").select("id,operator_id,fleet_number,mode,vehicle_type,status,manufacturer,model").eq("operator_id",operatorId).order("fleet_number"),
-        db().from("avg_trips").select("id,line_id,calendar_id,vehicle_id,trip_number,direction,scheduled_departure_time,scheduled_arrival_time,status,service_note_code,service_note_rule,service_note_text").eq("operator_id",operatorId).order("scheduled_departure_time"),
+        loadPagedTrips(),
         db().from("avg_service_calendars").select("id,name,service_type,weekdays,includes_public_holidays").eq("operator_id",operatorId),
         db().from("avg_incidents").select("id,title,description,severity,status,started_at,resolved_at,line_id,vehicle_id").eq("operator_id",operatorId).order("started_at",{ascending:false}).limit(80)
       ]);
