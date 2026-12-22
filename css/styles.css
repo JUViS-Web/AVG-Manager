@@ -448,3 +448,40 @@
 .radio-form button{justify-self:start}.radio-form #radio-feedback{font-size:10px;color:#718093;line-height:1.4}
 .radio-shortcuts{margin-top:15px;padding-top:12px;border-top:1px solid #edf0f3}.radio-shortcuts strong{font-size:10px;color:#586779}.radio-shortcuts p{font-size:10px;color:#8995a3;line-height:1.5;margin:5px 0 0}
 @media(max-width:850px){.radio-layout{grid-template-columns:1fr}.radio-compose{border-left:0;border-top:1px solid #e8edf2}.radio-feed{max-height:300px}}
+
+
+/* Incident intake and multi-vehicle dispatch */
+.incident-dispatch{margin-top:10px;border-top:1px solid #e8edf2;padding-top:8px}
+.incident-dispatch summary{cursor:pointer;color:#4f6883;font-size:10px;font-weight:700}
+.incident-dispatch-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:9px 0}
+.incident-dispatch-list label{display:flex;align-items:center;gap:6px;font-size:10px;color:#536477}
+.incident-dispatch-list input{accent-color:#416b98}
+.incident-dispatch-send{margin-top:2px}
+.passenger-board-panel{margin-top:16px}
+.passenger-board-layout{display:grid;grid-template-columns:minmax(230px,.8fr) minmax(300px,1.2fr);gap:0}
+.passenger-notice-form{padding:15px 16px;display:grid;gap:9px;border-right:1px solid #e8edf2}
+.passenger-notice-form h3{margin:0 0 2px;font-size:12px;color:#34465b}
+.passenger-notice-form label{display:flex;flex-direction:column;gap:5px;font-size:10px;color:#718093}
+.passenger-notice-form input,.passenger-notice-form select,.passenger-notice-form textarea{width:100%;min-width:0;border:1px solid #d8dee6;border-radius:4px;background:#fff;padding:8px 9px;color:#34465b;font:11px "Segoe UI",Arial}
+.passenger-notice-form textarea{resize:vertical;min-height:75px}
+.passenger-notice-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.passenger-notice-row input{min-height:32px}
+.passenger-board-preview{padding:15px 16px;min-width:0}
+.passenger-board-top{display:flex;justify-content:space-between;gap:10px;align-items:center;color:#65758a;font-size:9px;letter-spacing:.5px}
+.passenger-board-screen{margin-top:9px;min-height:150px;padding:17px;background:#142333;color:#fff;border:5px solid #26384b;border-radius:4px;display:flex;flex-direction:column;gap:8px;justify-content:center}
+.passenger-board-screen span{font-size:9px;letter-spacing:1px;color:#9eb8d2;font-weight:700}
+.passenger-board-screen strong{font-size:18px;line-height:1.25;color:#fff}
+.passenger-board-screen p{margin:0;font-size:12px;line-height:1.5;color:#e4edf5}
+.passenger-board-screen small{font-size:9px;color:#a9bdcf}
+.passenger-notice-list{display:grid;gap:8px;margin-top:12px}
+.passenger-notice-item{padding:10px 11px;border:1px solid #e2e7ed;border-radius:5px;background:#fff}
+.passenger-notice-item>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.passenger-notice-item strong{font-size:11px;color:#34465b}
+.passenger-notice-item small{display:block;margin-top:5px;color:#8793a1;font-size:9px}
+.passenger-notice-item p{margin:7px 0;color:#586779;font-size:10px;line-height:1.5}
+.passenger-notice-status{font-size:8px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#718093}
+.passenger-notice-status.published{color:#3f8067}
+.passenger-notice-status.expired{color:#9a6d2d}
+.passenger-notice-actions{display:flex;gap:6px;flex-wrap:wrap}
+.passenger-notice-actions button{border:1px solid #dce2e9;background:#f7f8fa;border-radius:4px;padding:5px 8px;color:#52657a;font-size:9px;cursor:pointer}
+@media(max-width:850px){.passenger-board-layout{grid-template-columns:1fr}.passenger-notice-form{border-right:0;border-bottom:1px solid #e8edf2}.incident-dispatch-list{grid-template-columns:1fr 1fr}}
