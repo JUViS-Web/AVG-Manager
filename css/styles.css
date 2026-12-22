@@ -306,3 +306,10 @@
   outline:2px solid #dce7f1;
   border-color:#7899bb;
 }
+
+
+/* Fahrplanarten und wiederkehrende Fahrtzeiten */
+.tt-calendar-type{display:inline-block;color:#365d84;font-weight:700}
+#view-planning .tt-form input[type=time]{font-variant-numeric:tabular-nums}
+#view-planning .tt-form input[name=service_note_text]{min-width:0}
+#view-planning .tt-stop-times input{font-variant-numeric:tabular-nums}
