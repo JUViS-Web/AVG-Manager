@@ -68,7 +68,7 @@
       $("control-db-status").textContent="Datenbank verbunden";
       $("control-last-refresh").textContent=new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
     }catch(error){
-      console.error("Leitstelle:",error);$("control-db-status").textContent="Datenfehler";
+      console.error("Leitstelle:",error);$("control-db-status").textContent="Datenfehler: "+error.message;$("control-map-state").textContent="Netzdaten konnten nicht geladen werden: "+error.message;
       $("control-departure-table").innerHTML='<tr><td colspan="8" class="table-empty">Betriebsdaten konnten nicht geladen werden: '+safe(error.message)+'</td></tr>';
     }finally{state.loading=false;}
   }
@@ -237,12 +237,23 @@
     renderIncidents();renderMetrics();
   }
   function initMap(){
-    if(state.map||!window.L)return;
+    if(state.map)return;
+    if(!window.L){
+      $("control-map").innerHTML='<div class="map-loading">Kartenbibliothek wird geladen …</div>';
+      if(!document.querySelector('[data-leaflet-fallback]')){
+        const script=document.createElement("script");script.src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js";script.dataset.leafletFallback="true";
+        script.onload=()=>{initMap();renderMap();setTimeout(()=>state.map?.invalidateSize(),150);};
+        script.onerror=()=>{$("control-map").innerHTML='<div class="map-loading">Karte nicht verfügbar. Bitte Internetverbindung prüfen und erneut laden.</div>';};
+        document.head.appendChild(script);
+      }
+      return;
+    }
     $("control-map").innerHTML="";
-    state.map=L.map("control-map",{zoomControl:true}).setView([53.256,7.927],11);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(state.map);
-    state.layers=L.layerGroup().addTo(state.map);
-    state.vehicleLayer=L.layerGroup().addTo(state.map);
+    state.map=window.L.map("control-map",{zoomControl:true}).setView([53.256,7.927],11);
+    window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(state.map);
+    state.layers=window.L.layerGroup().addTo(state.map);
+    state.vehicleLayer=window.L.layerGroup().addTo(state.map);
+    setTimeout(()=>state.map?.invalidateSize(),150);
   }
   function renderMap(){
     if(!state.map||!state.layers)return;
