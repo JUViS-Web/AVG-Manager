@@ -159,3 +159,5 @@
 .tt-action:hover{background:#eef3f8;border-color:#c5d1df}
 @media(max-width:1000px){.timetable-grid{grid-template-columns:1fr}}
 @media(max-width:560px){.tt-form{grid-template-columns:1fr}.tt-form .form-wide{grid-column:auto}.timetable-toolbar{align-items:stretch}.tt-stop-editor-heading{align-items:flex-start;flex-direction:column}}
+
+.tt-action.cancel-confirm{background:#f8eeee;border-color:#e4caca;color:#9a4141}
