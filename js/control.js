@@ -228,29 +228,44 @@
         '<div class="control-incident-meta">'+when+' · Quelle: '+safe(incidentSources[i.source_type]||"Leitstelle")+(i.source_name?' ('+safe(i.source_name)+')':"")+(line?' · Linie '+safe(line.line_number):"")+(stop?' · '+safe(stop.name):"")+(i.affected_area?' · '+safe(i.affected_area):"")+'</div>'+
         '<div class="control-incident-meta"><b>'+safe(confirmationLabels[i.confirmation_status]||"Bestätigt")+'</b>'+(vehicle?' · Direkt zugeordnet: '+fleetNo(vehicle.fleet_number):"")+'</div>'+
         (i.description?'<p>'+safe(i.description)+'</p>':"")+
-        '<div class="control-incident-actions"><span class="control-status '+(i.status==="resolved"?"resolved":"")+'">'+safe(incidentStatus[i.status]||i.status)+'</span>'+(i.status==="open"?'<button class="control-action" data-incident-progress="'+i.id+'">Übernehmen</button>':"")+(i.status!=="resolved"?'<button class="control-action" data-incident-resolve="'+i.id+'">Erledigen</button>':"")+(i.confirmation_status!=="confirmed"&&i.status!=="resolved"?'<button class="control-action" data-incident-confirm="'+i.id+'">Als bestätigt markieren</button>':"")+'</div>'+
+        '<div class="control-incident-actions"><span class="control-status '+(i.status==="resolved"?"resolved":"")+'">'+safe(incidentStatus[i.status]||i.status)+'</span><button class="control-action" data-incident-edit="'+i.id+'">Bearbeiten</button>'+(i.status==="open"?'<button class="control-action" data-incident-progress="'+i.id+'">Übernehmen</button>':"")+(i.status!=="resolved"?'<button class="control-action" data-incident-resolve="'+i.id+'">Erledigen</button>':"")+(i.confirmation_status==="received"?'<button class="control-action" data-incident-check="'+i.id+'">Prüfung starten</button>':"")+(i.confirmation_status==="checking"?'<button class="control-action" data-incident-confirm="'+i.id+'">Als bestätigt markieren</button>':"")+'</div>'+
         (i.status!=="resolved"?'<details class="incident-dispatch"><summary>Betroffene Fahrzeuge disponieren ('+assignments.length+' zugeordnet)</summary><div class="incident-dispatch-list">'+targets.map(v=>'<label><input type="checkbox" data-incident-vehicle="'+i.id+'" value="'+v.id+'" '+(assignments.some(d=>d.vehicle_id===v.id)?'checked':'')+'> '+(v.mode==="tram"?"Tram ":"Bus ")+fleetNo(v.fleet_number)+'</label>').join("")+'</div><button class="control-action incident-dispatch-send" data-dispatch-incident="'+i.id+'">Ausgewählte Fahrer informieren</button></details>':"")+
         '</article>';
     }).join("");
+    list.querySelectorAll("[data-incident-edit]").forEach(b=>b.addEventListener("click",()=>editIncident(b.dataset.incidentEdit)));
     list.querySelectorAll("[data-incident-progress]").forEach(b=>b.addEventListener("click",()=>setIncidentStatus(b.dataset.incidentProgress,"in_progress")));
     list.querySelectorAll("[data-incident-resolve]").forEach(b=>b.addEventListener("click",()=>setIncidentStatus(b.dataset.incidentResolve,"resolved")));
-    list.querySelectorAll("[data-incident-confirm]").forEach(b=>b.addEventListener("click",()=>confirmIncident(b.dataset.incidentConfirm)));
+    list.querySelectorAll("[data-incident-check]").forEach(b=>b.addEventListener("click",()=>setConfirmation(b.dataset.incidentCheck,"checking")));
+    list.querySelectorAll("[data-incident-confirm]").forEach(b=>b.addEventListener("click",()=>setConfirmation(b.dataset.incidentConfirm,"confirmed")));
     list.querySelectorAll("[data-dispatch-incident]").forEach(b=>b.addEventListener("click",()=>dispatchIncident(b.dataset.dispatchIncident)));
   }
-  async function createIncident(event){
-    event.preventDefault();const form=event.currentTarget,fd=new FormData(form);
-    const title=String(fd.get("title")||"").trim();if(!title){say("control-incident-feedback","Bitte eine Meldung eingeben.",true);return;}
-    const payload={operator_id:operatorId,title,description:String(fd.get("description")||"").trim()||null,line_id:String(fd.get("line_id")||"")||null,vehicle_id:String(fd.get("vehicle_id")||"")||null,severity:String(fd.get("severity")||"info"),status:"open",source_type:String(fd.get("source_type")||"leitstelle"),source_name:String(fd.get("source_name")||"").trim()||null,confirmation_status:String(fd.get("confirmation_status")||"confirmed"),affected_area:String(fd.get("affected_area")||"").trim()||null,affected_stop_id:String(fd.get("affected_stop_id")||"")||null};
-    const button=form.querySelector('button[type="submit"]');button.disabled=true;button.textContent="Speichert …";
-    const {data,error}=await db().from("avg_incidents").insert(payload).select().single();
-    button.disabled=false;button.textContent="Meldung aufnehmen";
-    if(error){say("control-incident-feedback","Meldung konnte nicht gespeichert werden: "+error.message,true);return;}
-    state.incidents.unshift(data);form.reset();renderIncidents();renderMetrics();say("control-incident-feedback","Meldung wurde aufgenommen und ist in der Betriebsübersicht sichtbar.");
+  function editIncident(id){
+    const i=state.incidents.find(x=>x.id===id);if(!i)return;
+    const f=$("control-incident-form");f.elements.id.value=i.id;f.elements.title.value=i.title||"";
+    f.elements.source_type.value=i.source_type||"leitstelle";f.elements.source_name.value=i.source_name||"";
+    f.elements.confirmation_status.value=i.confirmation_status||"confirmed";f.elements.severity.value=i.severity||"info";
+    f.elements.line_id.value=i.line_id||"";f.elements.affected_stop_id.value=i.affected_stop_id||"";
+    f.elements.affected_area.value=i.affected_area||"";f.elements.description.value=i.description||"";
+    f.elements.vehicle_id.value=i.vehicle_id||"";
+    f.querySelector('button[type="submit"]').textContent="Änderungen speichern";
+    $("control-incident-feedback").textContent="Meldung wird bearbeitet.";
+    f.scrollIntoView({behavior:"smooth",block:"center"});
   }
-  async function confirmIncident(id){
-    const {error}=await db().from("avg_incidents").update({confirmation_status:"confirmed"}).eq("id",id);
-    if(error){say("control-incident-feedback","Bestätigung fehlgeschlagen: "+error.message,true);return;}
-    const item=state.incidents.find(x=>x.id===id);if(item)item.confirmation_status="confirmed";renderIncidents();
+  async function createIncident(event){
+    event.preventDefault();const form=event.currentTarget,fd=new FormData(form),id=String(fd.get("id")||"");
+    const title=String(fd.get("title")||"").trim();if(!title){say("control-incident-feedback","Bitte eine Meldung eingeben.",true);return;}
+    const payload={operator_id:operatorId,title,description:String(fd.get("description")||"").trim()||null,line_id:String(fd.get("line_id")||"")||null,vehicle_id:String(fd.get("vehicle_id")||"")||null,severity:String(fd.get("severity")||"info"),source_type:String(fd.get("source_type")||"leitstelle"),source_name:String(fd.get("source_name")||"").trim()||null,confirmation_status:String(fd.get("confirmation_status")||"confirmed"),affected_area:String(fd.get("affected_area")||"").trim()||null,affected_stop_id:String(fd.get("affected_stop_id")||"")||null};
+    const button=form.querySelector('button[type="submit"]');button.disabled=true;button.textContent="Speichert …";
+    const result=id?await db().from("avg_incidents").update(payload).eq("id",id).select().single():await db().from("avg_incidents").insert({...payload,status:"open"}).select().single();
+    button.disabled=false;button.textContent="Meldung aufnehmen";
+    if(result.error){say("control-incident-feedback","Meldung konnte nicht gespeichert werden: "+result.error.message,true);return;}
+    const index=state.incidents.findIndex(x=>x.id===result.data.id);if(index>=0)state.incidents[index]=result.data;else state.incidents.unshift(result.data);
+    form.reset();form.elements.id.value="";renderIncidents();renderMetrics();say("control-incident-feedback",id?"Meldung wurde aktualisiert.":"Meldung wurde aufgenommen und ist in der Betriebsübersicht sichtbar.");
+  }
+  async function setConfirmation(id,confirmation_status){
+    const {error}=await db().from("avg_incidents").update({confirmation_status}).eq("id",id);
+    if(error){say("control-incident-feedback","Meldungsstatus konnte nicht geändert werden: "+error.message,true);return;}
+    const item=state.incidents.find(x=>x.id===id);if(item)item.confirmation_status=confirmation_status;renderIncidents();
   }
   async function dispatchIncident(id){
     const incident=state.incidents.find(x=>x.id===id);if(!incident)return;
