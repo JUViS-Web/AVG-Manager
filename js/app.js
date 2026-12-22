@@ -28,7 +28,7 @@ startButton.addEventListener("click",()=>{
 renderClock();
 
 const $=id=>document.getElementById(id);
-const fleet={rows:[],selected:null,session:null,loading:false,depots:[]};
+const fleet={rows:[],selected:null,session:true,loading:false,depots:[]};
 const labels={available:"Einsatzbereit",in_service:"Im Einsatz",maintenance:"In Wartung",out_of_service:"Außer Betrieb",retired:"Ausgemustert"};
 const types={solo:"Solobus",articulated:"Gelenkbus",electric_solo:"Elektro-Solobus",electric_articulated:"Elektro-Gelenkbus",low_floor:"Niederflur",multi_section:"Mehrteilig",short_tram:"Kurzzug"};
 const drives={diesel:"Diesel",electric:"Elektro",hybrid:"Hybrid"};
@@ -54,7 +54,7 @@ function renderRows(){
   if(!rows.length){$("vehicle-table-body").innerHTML='<tr><td colspan="7" class="table-empty">Keine passenden Fahrzeuge gefunden.</td></tr>';return;}
   $("vehicle-table-body").innerHTML=rows.map(v=>{
     const opts=Object.entries(labels).map(([key,label])=>'<option value="'+key+'"'+(v.status===key?" selected":"")+'>'+label+"</option>").join("");
-    return '<tr class="vehicle-row'+(fleet.selected===v.id?" selected-row":"")+'"><td class="fleet-number">'+number(v.fleet_number)+'</td><td>'+(v.mode==="bus"?"Bus":"Straßenbahn")+'</td><td>'+safe(types[v.vehicle_type]||v.vehicle_type)+'</td><td>'+safe(drives[v.propulsion]||v.propulsion)+'</td><td>'+safe(v.avg_depots?.name||"—")+'</td><td><select class="vehicle-status-select" data-status-for="'+v.id+'"'+(fleet.session?"":" disabled")+' aria-label="Status Fahrzeug '+number(v.fleet_number)+'">'+opts+'</select></td><td><button class="text-button" data-detail-id="'+v.id+'">Details</button></td></tr>';
+    return '<tr class="vehicle-row'+(fleet.selected===v.id?" selected-row":"")+'"><td class="fleet-number">'+number(v.fleet_number)+'</td><td>'+(v.mode==="bus"?"Bus":"Straßenbahn")+'</td><td>'+safe(types[v.vehicle_type]||v.vehicle_type)+'</td><td>'+safe(drives[v.propulsion]||v.propulsion)+'</td><td>'+safe(v.avg_depots?.name||"—")+'</td><td><select class="vehicle-status-select" data-status-for="'+v.id+'"'+""+' aria-label="Status Fahrzeug '+number(v.fleet_number)+'">'+opts+'</select></td><td><button class="text-button" data-detail-id="'+v.id+'">Details</button></td></tr>';
   }).join("");
   document.querySelectorAll("[data-detail-id]").forEach(b=>b.addEventListener("click",()=>showDetails(b.dataset.detailId)));
   document.querySelectorAll("[data-status-for]").forEach(s=>s.addEventListener("change",()=>saveStatus(s.dataset.statusFor,s.value)));
@@ -62,8 +62,7 @@ function renderRows(){
 function showDetails(id){
   const v=fleet.rows.find(row=>row.id===id);if(!v)return;fleet.selected=id;renderRows();
   const depotOptions=fleet.depots.map(d=>'<option value="'+d.id+'"'+(v.depot_id===d.id?' selected':'')+'>'+safe(d.name)+'</option>').join("");
-  const editFields=fleet.session
-    ? '<form id="vehicle-master-form" class="vehicle-master-form">'+
+  const editFields= '<form id="vehicle-master-form" class="vehicle-master-form">'+
       '<label>Hersteller<input name="manufacturer" maxlength="100" value="'+safe(v.manufacturer||'')+'" placeholder="z. B. Mercedes-Benz"></label>'+
       '<label>Modell<input name="model" maxlength="100" value="'+safe(v.model||'')+'" placeholder="Fahrzeugmodell"></label>'+
       '<label>Baujahr<input name="year_of_manufacture" type="number" min="1950" max="2100" value="'+(v.year_of_manufacture||'')+'" placeholder="z. B. 2022"></label>'+
@@ -80,9 +79,9 @@ function showDetails(id){
     '<div><span>Fahrzeugtyp</span><strong>'+safe(types[v.vehicle_type]||v.vehicle_type)+'</strong></div>'+
     '<div><span>Antrieb</span><strong>'+safe(drives[v.propulsion]||v.propulsion)+'</strong></div>'+
     '<div><span>Status</span><strong>'+safe(labels[v.status]||v.status)+'</strong></div></div>'+
-    '<div class="vehicle-subsection"><div class="vehicle-subheading"><h3>Stammdaten und Standort</h3><span>'+(fleet.session?'Bearbeitungsmodus':'Nur Lesezugriff')+'</span></div>'+editFields+'</div>'+
+    '<div class="vehicle-subsection"><div class="vehicle-subheading"><h3>Stammdaten und Standort</h3><span>'+'Direkt bearbeitbar'+'</span></div>'+editFields+'</div>'+
     '<div class="vehicle-subsection"><div class="vehicle-subheading"><h3>Wartungshistorie</h3><span id="maintenance-count">Wird geladen …</span></div>'+
-    (fleet.session?'<form id="maintenance-form" class="maintenance-form">'+
+    ('<form id="maintenance-form" class="maintenance-form">'+
       '<label>Datum<input name="maintenance_date" type="date" required></label>'+
       '<label>Art<select name="maintenance_type"><option value="inspection">Inspektion</option><option value="service">Wartung / Service</option><option value="repair">Reparatur</option><option value="safety_check">Sicherheitsprüfung</option><option value="cleaning">Reinigung</option><option value="other">Sonstiges</option></select></label>'+
       '<label>Kilometerstand<input name="odometer_km" type="number" min="0" placeholder="Optional"></label>'+
@@ -99,7 +98,6 @@ function showDetails(id){
 }
 async function saveVehicleMaster(event){
   event.preventDefault();
-  if(!fleet.session){feedback("Bitte zuerst anmelden.",true);return;}
   const form=event.currentTarget,fd=new FormData(form),id=fleet.selected;
   const payload={
     manufacturer:String(fd.get("manufacturer")||"").trim()||null,
@@ -131,7 +129,6 @@ async function loadMaintenance(vehicleId){
 }
 async function saveMaintenance(event){
   event.preventDefault();
-  if(!fleet.session){feedback("Bitte zuerst anmelden.",true);return;}
   const form=event.currentTarget,fd=new FormData(form),vehicle=fleet.rows.find(v=>v.id===fleet.selected);if(!vehicle)return;
   const payload={
     operator_id:vehicle.operator_id,vehicle_id:vehicle.id,
@@ -141,7 +138,6 @@ async function saveMaintenance(event){
     odometer_km:fd.get("odometer_km")?Number(fd.get("odometer_km")):null,
     next_due_date:String(fd.get("next_due_date")||"")||null,
     performed_by:String(fd.get("performed_by")||"").trim()||null,
-    created_by:fleet.session.user.id
   };
   const button=form.querySelector("button[type=submit]");button.disabled=true;button.textContent="Speichert …";
   const {error}=await window.avgSupabase.from("avg_maintenance_records").insert(payload);
@@ -161,33 +157,15 @@ async function loadVehicles(){
   if(fleet.selected)showDetails(fleet.selected);
 }
 async function saveStatus(id,status){
-  if(!fleet.session){feedback("Bitte zuerst mit einem berechtigten AVG-Konto anmelden.",true);renderRows();return;}
   const v=fleet.rows.find(row=>row.id===id);if(!v)return;const old=v.status;v.status=status;renderRows();feedback("Status wird gespeichert …");
   const {error}=await window.avgSupabase.from("avg_vehicles").update({status,updated_at:new Date().toISOString()}).eq("id",id);
   if(error){v.status=old;renderRows();feedback("Speichern fehlgeschlagen: "+error.message,true);return;}
   summary();if(fleet.selected===id)showDetails(id);feedback("Status für Fahrzeug "+number(v.fleet_number)+" gespeichert.");
 }
-async function refreshAuth(){
-  const {data}=await window.avgSupabase.auth.getSession();fleet.session=data.session;
-  $("vehicle-auth-state").textContent=fleet.session?"Angemeldet: "+(fleet.session.user.email||"AVG-Konto"):"Nicht angemeldet – Fahrzeugdaten können angesehen werden.";
-  $("vehicle-login-form").classList.toggle("hidden",Boolean(fleet.session));$("vehicle-logout").classList.toggle("hidden",!fleet.session);
-  $("vehicle-permission-note").textContent=fleet.session?"Statusänderungen benötigen die AVG-Rolle Admin, Betriebsleitung oder Disposition.":"Änderungen sind nur mit berechtigtem AVG-Konto möglich.";
-  renderRows();
-}
-$("vehicle-login-form").addEventListener("submit",async e=>{
-  e.preventDefault();const button=$("vehicle-login-form").querySelector("button");button.disabled=true;button.textContent="Anmeldung …";
-  const {error}=await window.avgSupabase.auth.signInWithPassword({email:$("vehicle-email").value.trim(),password:$("vehicle-password").value});
-  button.disabled=false;button.textContent="Anmelden";
-  if(error)feedback("Anmeldung fehlgeschlagen: "+error.message,true);else{$("vehicle-password").value="";await refreshAuth();feedback("Anmeldung erfolgreich.");}
-});
-$("vehicle-logout").addEventListener("click",async()=>{
-  const {error}=await window.avgSupabase.auth.signOut();if(error)feedback("Abmeldung fehlgeschlagen: "+error.message,true);else{await refreshAuth();feedback("Du wurdest abgemeldet.");}
-});
+$("vehicle-auth-state").textContent="Direktzugriff – keine Anmeldung erforderlich.";
+$("vehicle-permission-note").textContent="Änderungen werden direkt in der AVG-Datenbank gespeichert.";
 $("vehicle-search").addEventListener("input",renderRows);
 $("vehicle-mode-filter").addEventListener("change",renderRows);
 $("vehicle-status-filter").addEventListener("change",renderRows);
-if(window.avgSupabase){
-  window.avgSupabase.auth.onAuthStateChange((_event,session)=>{fleet.session=session;refreshAuth();});
-  refreshAuth();
-}
+if(window.avgSupabase){loadVehicles();}
 if("serviceWorker" in navigator&&location.protocol!=="file:")window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}));
