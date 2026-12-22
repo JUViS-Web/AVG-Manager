@@ -1,0 +1,259 @@
+(() => {
+  const $ = id => document.getElementById(id);
+  const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
+  const state = {
+    lines: [], stops: [], selectedLine: null, routeStops: [],
+    map: null, routeLayer: null, stopLayer: null,
+    draftPoints: [], drawing: false, initialized: false, pendingPoint: null
+  };
+  const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const lineStatus = {draft:"Entwurf",active:"Aktiv",archived:"Archiviert"};
+  const modeName = mode => mode === "tram" ? "Straßenbahn" : "Bus";
+  const say = (id, message, error=false) => { const el=$(id); if(el){el.textContent=message;el.classList.toggle("feedback-error",error);} };
+  const selected = () => state.lines.find(line => line.id === state.selectedLine) || null;
+  const direction = () => Number($("network-direction").value || 1);
+  const routeGeometry = line => line?.route_geometry && typeof line.route_geometry === "object" ? line.route_geometry : {"1":[],"2":[]};
+
+  async function loadNetwork() {
+    if (!window.avgSupabase) { $("network-status").textContent="Datenbank nicht verbunden"; return; }
+    $("network-status").textContent="Lade Netzbestand …";
+    const [linesResult, stopsResult] = await Promise.all([
+      window.avgSupabase.from("avg_lines").select("*").order("mode").order("line_number"),
+      window.avgSupabase.from("avg_stops").select("*").order("name")
+    ]);
+    if (linesResult.error || stopsResult.error) {
+      $("network-status").textContent="Ladefehler";
+      say("network-line-feedback", linesResult.error?.message || stopsResult.error?.message, true);
+      return;
+    }
+    state.lines=linesResult.data||[]; state.stops=stopsResult.data||[];
+    $("network-status").textContent="Netzdaten geladen";
+    renderLineList(); renderStopList(); renderStopPicker();
+    if(state.selectedLine && state.lines.some(x=>x.id===state.selectedLine)) await selectLine(state.selectedLine);
+    else if(state.selectedLine) state.selectedLine=null;
+    renderMap();
+  }
+
+  function renderLineList() {
+    const q=$("network-line-search").value.trim().toLowerCase();
+    const mode=$("network-mode-filter").value;
+    const rows=state.lines.filter(line => (mode==="all"||line.mode===mode) && (!q||[line.line_number,line.name,modeName(line.mode)].join(" ").toLowerCase().includes(q)));
+    $("network-line-count").textContent=state.lines.length+" Linien";
+    if(!rows.length){$("network-line-list").innerHTML='<div class="vehicle-detail-empty">Keine Linien vorhanden. Lege die erste AVG-Linie an.</div>';return;}
+    $("network-line-list").innerHTML=rows.map(line=>'<button class="network-line-item '+(state.selectedLine===line.id?'selected':'')+'" data-line-id="'+line.id+'"><span class="network-line-badge" style="--line-color:'+esc(line.color||"#416b98")+'">'+esc(line.line_number)+'</span><span class="network-line-copy"><strong>'+esc(line.name||modeName(line.mode))+'</strong><small>'+modeName(line.mode)+' · '+lineStatus[line.status]+'</small></span><span class="network-line-chevron">›</span></button>').join("");
+    document.querySelectorAll("[data-line-id]").forEach(button=>button.addEventListener("click",()=>selectLine(button.dataset.lineId)));
+  }
+
+  function fillLineForm(line) {
+    const form=$("network-line-form"); form.classList.remove("hidden"); $("network-empty-editor").classList.add("hidden");
+    $("network-editor-title").textContent=line?"Linie "+line.line_number+" bearbeiten":"Neue Linie anlegen";
+    $("network-editor-subtitle").textContent=line?"Linienstammdaten und Fahrtrichtungen":"Lege die Stammdaten der neuen Linie fest.";
+    form.elements.line_number.value=line?.line_number||"";
+    form.elements.mode.value=line?.mode||"bus";
+    form.elements.name.value=line?.name||"";
+    form.elements.color.value=line?.color||"#416b98";
+    form.elements.status.value=line?.status||"draft";
+    form.elements.direction_1_name.value=line?.direction_1_name||"";
+    form.elements.direction_2_name.value=line?.direction_2_name||"";
+  }
+
+  function clearLineEditor() {
+    state.selectedLine=null; state.routeStops=[]; state.draftPoints=[]; state.drawing=false;
+    $("network-line-form").classList.add("hidden"); $("network-empty-editor").classList.remove("hidden");
+    $("network-editor-title").textContent="Linieneditor"; $("network-editor-subtitle").textContent="Wähle eine Linie aus oder lege eine neue an.";
+    $("network-direction").disabled=true; $("network-draw-route").disabled=true; $("network-clear-route").disabled=true; $("network-save-route").disabled=true;
+    $("network-stop-picker").disabled=true; $("network-add-stop").disabled=true;
+    $("network-route-stops").innerHTML='<tr><td colspan="4" class="table-empty">Keine Linie ausgewählt.</td></tr>';
+    $("network-stop-count").textContent="0 HALTESTELLEN"; $("network-map-hint").textContent="Wähle zuerst eine Linie.";
+    renderLineList(); renderMap();
+  }
+
+  async function selectLine(id) {
+    state.selectedLine=id; state.drawing=false; state.draftPoints=[];
+    const line=selected(); if(!line)return;
+    fillLineForm(line);
+    $("network-direction").disabled=false; $("network-draw-route").disabled=false; $("network-clear-route").disabled=false; $("network-save-route").disabled=false;
+    $("network-stop-picker").disabled=false; $("network-add-stop").disabled=false;
+    $("network-direction").value="1";
+    renderLineList(); renderStopPicker();
+    await loadRouteStops(); renderMap();
+    if(state.map) setTimeout(()=>state.map.invalidateSize(),100);
+  }
+
+  async function loadRouteStops() {
+    const {data,error}=await window.avgSupabase.from("avg_line_stops")
+      .select("id,line_id,stop_id,direction,stop_sequence,distance_from_start_m,avg_stops(id,name,public_code,latitude,longitude,wheelchair_accessible)")
+      .eq("line_id",state.selectedLine).eq("direction",direction()).order("stop_sequence");
+    if(error){say("network-line-feedback","Haltestellenfolge konnte nicht geladen werden: "+error.message,true);return;}
+    state.routeStops=data||[]; renderRouteStops(); renderMap();
+  }
+
+  function renderRouteStops() {
+    const rows=state.routeStops;
+    $("network-stop-count").textContent=rows.length+" HALTESTELLEN";
+    if(!rows.length){$("network-route-stops").innerHTML='<tr><td colspan="4" class="table-empty">Noch keine Haltestellen zugeordnet.</td></tr>';return;}
+    $("network-route-stops").innerHTML=rows.map((row,index)=>'<tr><td>'+(index+1)+'</td><td><strong>'+esc(row.avg_stops?.name||"Unbekannt")+'</strong>'+(row.avg_stops?.wheelchair_accessible?'<small class="network-accessible">Barrierefrei</small>':'')+'</td><td>'+esc(row.avg_stops?.public_code||"—")+'</td><td><div class="network-row-actions"><button class="text-button" data-move-stop="up" data-row-id="'+row.id+'" '+(index===0?'disabled':'')+' aria-label="Nach oben">↑</button><button class="text-button" data-move-stop="down" data-row-id="'+row.id+'" '+(index===rows.length-1?'disabled':'')+' aria-label="Nach unten">↓</button><button class="text-button danger-text" data-remove-stop="'+row.id+'">Entfernen</button></div></td></tr>').join("");
+    document.querySelectorAll("[data-remove-stop]").forEach(button=>button.addEventListener("click",()=>removeRouteStop(button.dataset.removeStop)));
+    document.querySelectorAll("[data-move-stop]").forEach(button=>button.addEventListener("click",()=>moveRouteStop(button.dataset.rowId,button.dataset.moveStop)));
+  }
+
+  function renderStopPicker() {
+    const picker=$("network-stop-picker"), current=picker.value;
+    picker.innerHTML='<option value="">Haltestelle auswählen …</option>'+state.stops.map(stop=>'<option value="'+stop.id+'">'+esc(stop.name)+(stop.public_code?' · '+esc(stop.public_code):"")+'</option>').join("");
+    if(state.stops.some(stop=>stop.id===current))picker.value=current;
+  }
+
+  function renderStopList() {
+    $("network-stop-total").textContent=state.stops.length+" HALTESTELLEN";
+    if(!state.stops.length){$("network-stop-table").innerHTML='<tr><td colspan="4" class="table-empty">Noch keine Haltestellen angelegt.</td></tr>';return;}
+    $("network-stop-table").innerHTML=state.stops.map(stop=>'<tr><td><strong>'+esc(stop.name)+'</strong></td><td>'+esc(stop.public_code||"—")+'</td><td>'+((stop.latitude!=null&&stop.longitude!=null)?Number(stop.latitude).toFixed(5)+", "+Number(stop.longitude).toFixed(5):"Nicht verortet")+'</td><td>'+(stop.wheelchair_accessible?"Ja":"Nein")+'</td></tr>').join("");
+  }
+
+  function initMap() {
+    if(state.map || !window.L) return;
+    state.map=L.map("network-map",{zoomControl:true}).setView([53.256,7.927],11);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(state.map);
+    state.routeLayer=L.layerGroup().addTo(state.map);
+    state.stopLayer=L.layerGroup().addTo(state.map);
+    state.map.on("click",event=>{
+      const point=[Number(event.latlng.lat.toFixed(6)),Number(event.latlng.lng.toFixed(6))];
+      if(state.drawing){state.draftPoints.push(point);renderMap();$("network-map-hint").textContent=state.draftPoints.length+" Streckenpunkte gesetzt. Weitere Punkte anklicken oder speichern.";return;}
+      state.pendingPoint=point;
+      $("network-stop-form").classList.remove("hidden");
+      $("network-stop-form").elements.latitude.value=point[0];
+      $("network-stop-form").elements.longitude.value=point[1];
+      $("network-map-hint").textContent="Standort übernommen: "+point[0].toFixed(5)+", "+point[1].toFixed(5);
+      $("network-stop-form").scrollIntoView({behavior:"smooth",block:"nearest"});
+    });
+    renderMap();
+  }
+
+  function renderMap() {
+    if(!state.map || !state.routeLayer || !state.stopLayer)return;
+    state.routeLayer.clearLayers(); state.stopLayer.clearLayers();
+    const line=selected(), dir=direction(), color=line?.color||"#416b98";
+    if(line){
+      const geometry=routeGeometry(line);
+      const points=state.drawing?state.draftPoints:(Array.isArray(geometry[String(dir)])?geometry[String(dir)]:[]);
+      if(points.length>1)L.polyline(points,{color,weight:5,opacity:.9,lineJoin:"round"}).addTo(state.routeLayer);
+      points.forEach((point,index)=>L.circleMarker(point,{radius:index===0?7:5,color:"#fff",weight:2,fillColor:color,fillOpacity:1}).bindTooltip("Streckenpunkt "+(index+1)).addTo(state.routeLayer));
+      state.routeStops.forEach((row,index)=>{
+        const stop=row.avg_stops;if(stop?.latitude==null||stop?.longitude==null)return;
+        L.marker([stop.latitude,stop.longitude]).bindPopup("<strong>"+esc(stop.name)+"</strong><br>Haltestelle "+(index+1)).addTo(state.stopLayer);
+      });
+      if(!state.drawing && points.length>1 && state.map.getZoom()<10)state.map.fitBounds(points,{padding:[25,25]});
+    } else {
+      state.stops.forEach(stop=>{if(stop.latitude!=null&&stop.longitude!=null)L.circleMarker([stop.latitude,stop.longitude],{radius:5,color:"#fff",weight:2,fillColor:"#416b98",fillOpacity:1}).bindTooltip(esc(stop.name)).addTo(state.stopLayer);});
+    }
+  }
+
+  async function saveLine(event) {
+    event.preventDefault();
+    const form=event.currentTarget, fd=new FormData(form);
+    const lineNumber=String(fd.get("line_number")||"").trim(), mode=String(fd.get("mode"));
+    if(mode==="bus"&&!/^1\d{2}$/.test(lineNumber)){say("network-line-feedback","Buslinien müssen im 100er-Bereich liegen (z. B. 100).",true);return;}
+    if(mode==="tram"&&!/^[1-9]$/.test(lineNumber)){say("network-line-feedback","Straßenbahnlinien erhalten eine einstellige Liniennummer (1–9).",true);return;}
+    const payload={operator_id:operatorId,line_number:lineNumber,mode,name:String(fd.get("name")||"").trim()||null,color:String(fd.get("color")||"#416b98"),status:String(fd.get("status")),direction_1_name:String(fd.get("direction_1_name")||"").trim()||null,direction_2_name:String(fd.get("direction_2_name")||"").trim()||null,updated_at:new Date().toISOString()};
+    const button=form.querySelector('button[type="submit"]');button.disabled=true;button.textContent="Speichert …";
+    let result;
+    if(state.selectedLine) result=await window.avgSupabase.from("avg_lines").update(payload).eq("id",state.selectedLine).select().single();
+    else result=await window.avgSupabase.from("avg_lines").insert({...payload,route_geometry:{"1":[],"2":[]}}).select().single();
+    button.disabled=false;button.textContent="Linie speichern";
+    if(result.error){say("network-line-feedback","Speichern fehlgeschlagen: "+result.error.message,true);return;}
+    const id=result.data.id; say("network-line-feedback","Linie wurde gespeichert.");
+    await loadNetwork(); await selectLine(id);
+  }
+
+  async function createStop(event) {
+    event.preventDefault();
+    const form=event.currentTarget,fd=new FormData(form);
+    const name=String(fd.get("name")||"").trim();
+    const lat=String(fd.get("latitude")||"").trim(),lng=String(fd.get("longitude")||"").trim();
+    if((lat&&!lng)||(!lat&&lng)){say("network-stop-feedback","Bitte beide Koordinaten angeben.",true);return;}
+    const payload={operator_id:operatorId,name,public_code:String(fd.get("public_code")||"").trim()||null,latitude:lat?Number(lat):null,longitude:lng?Number(lng):null,wheelchair_accessible:fd.get("wheelchair_accessible")==="on"};
+    const button=form.querySelector('button[type="submit"]');button.disabled=true;button.textContent="Speichert …";
+    const {data,error}=await window.avgSupabase.from("avg_stops").insert(payload).select().single();
+    button.disabled=false;button.textContent="Haltestelle speichern";
+    if(error){say("network-stop-feedback","Haltestelle konnte nicht gespeichert werden: "+error.message,true);return;}
+    form.reset();form.classList.add("hidden");state.pendingPoint=null;
+    say("network-stop-feedback","Haltestelle "+data.name+" wurde gespeichert.");
+    await loadNetwork();
+  }
+
+  async function addRouteStop() {
+    const stopId=$("network-stop-picker").value;
+    if(!state.selectedLine||!stopId){say("network-line-feedback","Bitte eine Haltestelle auswählen.",true);return;}
+    if(state.routeStops.some(row=>row.stop_id===stopId)){say("network-line-feedback","Diese Haltestelle ist der Fahrtrichtung bereits zugeordnet.",true);return;}
+    const max=state.routeStops.reduce((n,row)=>Math.max(n,row.stop_sequence),0);
+    const {error}=await window.avgSupabase.from("avg_line_stops").insert({line_id:state.selectedLine,stop_id:stopId,direction:direction(),stop_sequence:max+1});
+    if(error){say("network-line-feedback","Zuordnung fehlgeschlagen: "+error.message,true);return;}
+    await loadRouteStops();say("network-line-feedback","Haltestelle wurde der Fahrtrichtung hinzugefügt.");
+  }
+
+  async function removeRouteStop(id) {
+    const {error}=await window.avgSupabase.from("avg_line_stops").delete().eq("id",id);
+    if(error){say("network-line-feedback","Entfernen fehlgeschlagen: "+error.message,true);return;}
+    await loadRouteStops();
+  }
+
+  async function moveRouteStop(id, move) {
+    const index=state.routeStops.findIndex(row=>row.id===id), next=index+(move==="up"?-1:1);
+    if(index<0||next<0||next>=state.routeStops.length)return;
+    const a=state.routeStops[index],b=state.routeStops[next];
+    const first=await window.avgSupabase.from("avg_line_stops").update({stop_sequence:-999999}).eq("id",a.id);
+    if(first.error){say("network-line-feedback",first.error.message,true);return;}
+    const second=await window.avgSupabase.from("avg_line_stops").update({stop_sequence:a.stop_sequence}).eq("id",b.id);
+    if(second.error){say("network-line-feedback",second.error.message,true);return;}
+    const third=await window.avgSupabase.from("avg_line_stops").update({stop_sequence:b.stop_sequence}).eq("id",a.id);
+    if(third.error){say("network-line-feedback",third.error.message,true);return;}
+    await loadRouteStops();
+  }
+
+  async function saveRoute() {
+    const line=selected();if(!line)return;
+    const points=state.drawing?state.draftPoints:routeGeometry(line)[String(direction())]||[];
+    const geometry={...routeGeometry(line),[String(direction())]:points};
+    const {error}=await window.avgSupabase.from("avg_lines").update({route_geometry:geometry,updated_at:new Date().toISOString()}).eq("id",line.id);
+    if(error){say("network-line-feedback","Strecke konnte nicht gespeichert werden: "+error.message,true);return;}
+    line.route_geometry=geometry;state.drawing=false;state.draftPoints=[];
+    $("network-draw-route").textContent="Strecke bearbeiten";
+    $("network-map-hint").textContent=points.length+" Streckenpunkte gespeichert.";
+    say("network-line-feedback","Streckenverlauf wurde gespeichert.");renderMap();
+  }
+
+  function toggleDrawing() {
+    if(!selected())return;
+    state.drawing=!state.drawing;
+    if(state.drawing){state.draftPoints=(routeGeometry(selected())[String(direction())]||[]).map(point=>[...point]);$("network-draw-route").textContent="Zeichnen beenden";$("network-map-hint").textContent="Klicke auf die Karte, um Streckenpunkte zu setzen.";}
+    else {$("network-draw-route").textContent="Strecke zeichnen";$("network-map-hint").textContent="Zeichnen pausiert. Änderungen mit „Strecke speichern“ übernehmen.";}
+    renderMap();
+  }
+
+  function clearDraft() {
+    if(!selected())return;
+    state.draftPoints=[];state.drawing=true;$("network-draw-route").textContent="Zeichnen beenden";
+    $("network-map-hint").textContent="Entwurf geleert. Klicke auf der Karte, um neue Punkte zu setzen.";renderMap();
+  }
+
+  function wire() {
+    $("network-new-line").addEventListener("click",()=>{clearLineEditor();fillLineForm(null);});
+    $("network-cancel-line").addEventListener("click",clearLineEditor);
+    $("network-line-form").addEventListener("submit",saveLine);
+    $("network-line-search").addEventListener("input",renderLineList);
+    $("network-mode-filter").addEventListener("change",renderLineList);
+    $("network-new-stop").addEventListener("click",()=>{$("network-stop-form").classList.toggle("hidden");$("network-stop-form").scrollIntoView({behavior:"smooth",block:"nearest"});});
+    $("network-cancel-stop").addEventListener("click",()=>{$("network-stop-form").reset();$("network-stop-form").classList.add("hidden");});
+    $("network-stop-form").addEventListener("submit",createStop);
+    $("network-direction").addEventListener("change",async()=>{if(state.selectedLine){await loadRouteStops();renderMap();}});
+    $("network-add-stop").addEventListener("click",addRouteStop);
+    $("network-draw-route").addEventListener("click",toggleDrawing);
+    $("network-clear-route").addEventListener("click",clearDraft);
+    $("network-save-route").addEventListener("click",saveRoute);
+  }
+
+  document.querySelector('.tab[data-view="network"]')?.addEventListener("click",()=>{
+    if(!state.initialized){state.initialized=true;wire();initMap();loadNetwork();}
+    else {initMap();setTimeout(()=>state.map?.invalidateSize(),100);}
+  });
+  if(document.readyState==="complete" && document.querySelector("#view-network.active")){state.initialized=true;wire();initMap();loadNetwork();}
+})();
