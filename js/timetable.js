@@ -59,6 +59,8 @@
     const line=selectedLine();
     if(!line){state.routeStops=[];$("tt-line-summary").textContent="Wähle eine Linie.";renderStopEditor();renderTrips([]);return;}
     state.direction=Number($("tt-direction-select").value||1);
+    $("tt-direction-select").options[0].text=directionName(line,1);
+    $("tt-direction-select").options[1].text=directionName(line,2);
     $("tt-direction-select").disabled=false;
     $("tt-line-summary").textContent="Linie "+line.line_number+" · "+(line.mode==="bus"?"Bus":"Straßenbahn")+" · "+directionName(line,state.direction);
     const {data,error}=await db().from("avg_line_stops").select("id,stop_id,direction,stop_sequence,avg_stops(id,name,public_code,latitude,longitude)").eq("line_id",line.id).eq("direction",state.direction).order("stop_sequence");
