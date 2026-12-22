@@ -70,7 +70,7 @@ function showDetails(id){
       '<label>Antrieb<select name="propulsion"><option value="diesel"'+(v.propulsion==='diesel'?' selected':'')+'>Diesel</option><option value="electric"'+(v.propulsion==='electric'?' selected':'')+'>Elektro</option><option value="hybrid"'+(v.propulsion==='hybrid'?' selected':'')+'>Hybrid</option></select></label>'+
       '<label>Betriebshof<select name="depot_id"><option value="">Nicht zugewiesen</option>'+depotOptions+'</select></label>'+
       '<label class="form-wide">Bemerkungen<textarea name="notes" rows="3" maxlength="2000" placeholder="Weitere Fahrzeugangaben">'+safe(v.notes||'')+'</textarea></label>'+
-      '<div class="form-actions"><button class="primary-button" type="submit">Stammdaten speichern</button></div></form>'+
+      '<div class="form-actions"><button class="primary-button" type="submit">Stammdaten speichern</button></div></form>';
   $("vehicle-detail-panel").innerHTML=
     '<div class="panel-heading"><div><h2>Fahrzeug '+number(v.fleet_number)+'</h2><p>Stammdaten, Standort und Wartungshistorie</p></div><span class="panel-tag">'+(v.mode==='bus'?'BUS':'STRASSENBAHN')+'</span></div>'+
     '<div class="vehicle-detail-grid">'+
