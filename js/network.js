@@ -27,6 +27,8 @@
       return;
     }
     state.lines=linesResult.data||[]; state.stops=stopsResult.data||[];
+    const dashboardLineCount=$("dashboard-line-count"); if(dashboardLineCount) dashboardLineCount.textContent=state.lines.length;
+    const dashboardLineSummary=$("dashboard-line-summary"); if(dashboardLineSummary) dashboardLineSummary.textContent=state.lines.filter(x=>x.status==="active").length+" aktiv · "+state.lines.filter(x=>x.status==="draft").length+" Entwürfe";
     $("network-status").textContent="Netzdaten geladen";
     renderLineList(); renderStopList(); renderStopPicker();
     if(state.selectedLine && state.lines.some(x=>x.id===state.selectedLine)) await selectLine(state.selectedLine);
