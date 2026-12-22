@@ -7,6 +7,7 @@
   <meta name="description" content="AVG Manager – Betriebsverwaltung und Leitstellensimulation der Ammerländer Verkehrsgesellschaft.">
   <title>AVG Manager</title>
   <link rel="manifest" href="./manifest.json">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <link rel="stylesheet" href="./css/styles.css">
 </head>
 <body>
@@ -54,7 +55,56 @@
 
       <section class="view" id="view-control"><div class="page-heading"><div><p class="eyebrow">BETRIEBSFÜHRUNG</p><h1>Leitstelle</h1><p class="subheading">Überwachung und Disposition des laufenden Verkehrs</p></div></div><div class="placeholder-page"><h2>Leitstellenarbeitsplatz</h2><p>Hier entstehen Fahrzeugübersicht, Umlaufverfolgung, Verspätungsmanagement, Störungsbearbeitung und Dispositionsmaßnahmen.</p><span class="panel-tag">MODUL NOCH NICHT IMPLEMENTIERT</span></div></section>
       <section class="view" id="view-planning"><div class="page-heading"><div><p class="eyebrow">FAHRPLANUNG</p><h1>Fahrplanung</h1><p class="subheading">Fahrpläne, Fahrten und Fahrzeugumläufe erstellen</p></div><button class="primary-button" disabled>Neuen Fahrplan erstellen</button></div><div class="placeholder-page"><h2>Fahrplaneditor</h2><p>Der Editor wird Linienfahrpläne, Haltestellenzeiten, Takte, Betriebstage, Versionen und Plausibilitätsprüfungen unterstützen.</p><span class="panel-tag">MODUL NOCH NICHT IMPLEMENTIERT</span></div></section>
-      <section class="view" id="view-network"><div class="page-heading"><div><p class="eyebrow">VERKEHRSNETZ</p><h1>Linien &amp; Netz</h1><p class="subheading">Bus- und Straßenbahnlinien sowie Haltestellen verwalten</p></div><button class="primary-button" disabled>Neue Linie anlegen</button></div><div class="placeholder-page"><h2>Linieneditor</h2><p>Liniennummern: Bus 100er-Bereich, Straßenbahn einstellig. Strecken werden auf einer Karte mit realem Straßennetz geplant.</p><span class="panel-tag">MODUL NOCH NICHT IMPLEMENTIERT</span></div></section>
+      <section class="view" id="view-network">
+  <div class="page-heading"><div><p class="eyebrow">VERKEHRSNETZ</p><h1>Linien &amp; Netz</h1><p class="subheading">Linien, Haltestellen und Streckenverläufe verwalten</p></div><div class="heading-actions"><span class="system-status"><i></i><span id="network-status">Datenbank wird geladen …</span></span><button class="primary-button" id="network-new-line">Neue Linie</button></div></div>
+  <div class="network-layout">
+    <aside class="panel network-sidebar">
+      <div class="panel-heading"><div><h2>Linienverzeichnis</h2><p id="network-line-count">0 Linien</p></div></div>
+      <div class="network-list-filters"><input id="network-line-search" type="search" placeholder="Linie suchen …" aria-label="Linien suchen"><select id="network-mode-filter"><option value="all">Alle Verkehrsmittel</option><option value="bus">Bus</option><option value="tram">Straßenbahn</option></select></div>
+      <div id="network-line-list" class="network-line-list"><div class="vehicle-detail-empty">Linien werden geladen …</div></div>
+      <div class="network-sidebar-footer"><button class="secondary-button" id="network-new-stop">Haltestelle anlegen</button></div>
+    </aside>
+    <div class="network-main">
+      <section class="panel network-editor" id="network-editor">
+        <div class="panel-heading"><div><h2 id="network-editor-title">Linieneditor</h2><p id="network-editor-subtitle">Wähle eine Linie aus oder lege eine neue an.</p></div><span class="panel-tag">LINIENSTAMMDATEN</span></div>
+        <form id="network-line-form" class="network-line-form hidden">
+          <label>Liniennummer<input name="line_number" required maxlength="3" placeholder="z. B. 100"></label>
+          <label>Verkehrsmittel<select name="mode"><option value="bus">Bus</option><option value="tram">Straßenbahn</option></select></label>
+          <label>Linienname<input name="name" maxlength="120" placeholder="z. B. Westerstede – Oldenburg"></label>
+          <label>Linienfarbe<input name="color" type="color" value="#416b98"></label>
+          <label>Status<select name="status"><option value="draft">Entwurf</option><option value="active">Aktiv</option><option value="archived">Archiviert</option></select></label>
+          <label>Richtung 1<input name="direction_1_name" maxlength="120" placeholder="z. B. Westerstede → Oldenburg"></label>
+          <label>Richtung 2<input name="direction_2_name" maxlength="120" placeholder="z. B. Oldenburg → Westerstede"></label>
+          <div class="network-form-actions"><button class="primary-button" type="submit">Linie speichern</button><button class="text-button" id="network-cancel-line" type="button">Abbrechen</button><span id="network-line-feedback" role="status"></span></div>
+        </form>
+        <div id="network-empty-editor" class="vehicle-detail-empty">Noch keine Linie ausgewählt.</div>
+      </section>
+      <section class="panel network-map-panel">
+        <div class="panel-heading"><div><h2>Streckenkarte</h2><p>OpenStreetMap · Streckenpunkte durch Anklicken der Karte setzen</p></div><span class="panel-tag">KARTENEDITOR</span></div>
+        <div class="network-map-toolbar"><label>Fahrtrichtung<select id="network-direction" disabled><option value="1">Richtung 1</option><option value="2">Richtung 2</option></select></label><button class="secondary-button" id="network-draw-route" disabled>Strecke zeichnen</button><button class="secondary-button" id="network-clear-route" disabled>Punkte verwerfen</button><button class="primary-button" id="network-save-route" disabled>Strecke speichern</button><span id="network-map-hint">Wähle zuerst eine Linie.</span></div>
+        <div id="network-map" class="network-map"><div class="map-loading">Karte wird vorbereitet …</div></div>
+        <div class="network-map-legend"><span><i class="legend-line"></i> Streckenverlauf</span><span><i class="legend-stop"></i> Haltestelle</span><span>Kartenklick im Zeichenmodus fügt einen Streckenpunkt hinzu.</span></div>
+      </section>
+      <section class="panel network-route-panel">
+        <div class="panel-heading"><div><h2>Haltestellenfolge</h2><p>Haltestellen der ausgewählten Linie und Fahrtrichtung</p></div><span class="panel-tag" id="network-stop-count">0 HALTESTELLEN</span></div>
+        <div class="network-add-stop-row"><select id="network-stop-picker" disabled><option value="">Haltestelle auswählen …</option></select><button class="secondary-button" id="network-add-stop" disabled>Zur Linie hinzufügen</button></div>
+        <div class="table-wrap"><table class="vehicle-table"><thead><tr><th>Nr.</th><th>Haltestelle</th><th>Code</th><th>Aktion</th></tr></thead><tbody id="network-route-stops"><tr><td colspan="4" class="table-empty">Keine Linie ausgewählt.</td></tr></tbody></table></div>
+      </section>
+      <section class="panel network-stop-admin">
+        <div class="panel-heading"><div><h2>Haltestellenverzeichnis</h2><p>Haltestellenstandorte im AVG-Netz</p></div><span class="panel-tag" id="network-stop-total">0 HALTESTELLEN</span></div>
+        <form id="network-stop-form" class="network-stop-form hidden">
+          <label>Haltestellenname<input name="name" required maxlength="160" placeholder="z. B. Westerstede, ZOB"></label>
+          <label>Haltestellencode<input name="public_code" maxlength="30" placeholder="Optional"></label>
+          <label>Breitengrad<input name="latitude" type="number" step="any" min="-90" max="90" placeholder="Karte anklicken oder eingeben"></label>
+          <label>Längengrad<input name="longitude" type="number" step="any" min="-180" max="180" placeholder="Karte anklicken oder eingeben"></label>
+          <label class="network-checkbox"><input name="wheelchair_accessible" type="checkbox" checked> Barrierefrei</label>
+          <div class="network-form-actions"><button class="primary-button" type="submit">Haltestelle speichern</button><button class="text-button" id="network-cancel-stop" type="button">Abbrechen</button><span id="network-stop-feedback" role="status"></span></div>
+        </form>
+        <div class="table-wrap"><table class="vehicle-table"><thead><tr><th>Haltestelle</th><th>Code</th><th>Koordinaten</th><th>Barrierefrei</th></tr></thead><tbody id="network-stop-table"><tr><td colspan="4" class="table-empty">Haltestellen werden geladen …</td></tr></tbody></table></div>
+      </section>
+    </div>
+  </div>
+</section>
       <section class="view" id="view-vehicles">
   <div class="page-heading"><div><p class="eyebrow">FUHRPARK</p><h1>Fahrzeugverwaltung</h1><p class="subheading">Bestand, Fahrzeugdaten und Einsatzbereitschaft der AVG</p></div><div class="heading-actions"><span class="system-status"><i></i><span id="vehicle-load-status">Daten werden geladen …</span></span></div></div>
   <div class="vehicle-summary"><div><span>Busse</span><strong id="vehicle-bus-count">—</strong></div><div><span>Straßenbahnen</span><strong id="vehicle-tram-count">—</strong></div><div><span>Einsatzbereit</span><strong id="vehicle-ready-count">—</strong></div><div><span>Werkstatt / außer Betrieb</span><strong id="vehicle-unavailable-count">—</strong></div></div>
@@ -75,5 +125,7 @@
   <script src="./js/config.js"></script>
   <script src="./js/supabase-client.js"></script>
   <script src="./js/app.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="./js/network.js"></script>
 </body>
 </html>
