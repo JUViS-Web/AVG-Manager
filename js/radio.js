@@ -56,7 +56,7 @@
   async function insertAutomatic(sourceKey,vehicleId,lineId,content){
     const payload={operator_id:operatorId,direction:"system_to_control",sender_type:"system",sender_label:"AVG-Betriebssystem",target_vehicle_id:vehicleId||null,line_id:lineId||null,message_type:"automatic",content,source_key:sourceKey};
     const {data,error}=await db().from("avg_radio_messages").insert(payload).select().single();
-    if(error){if(!String(error.code)==="23505")console.warn("Automatische Funkmeldung:",error.message);return;}
+    if(error){if(error.code!=="23505")console.warn("Automatische Funkmeldung:",error.message);return;}
     if(data){state.messages.push(data);state.messages=state.messages.slice(-100);render();}
   }
   async function scanAutomaticEvents(){
