@@ -52,6 +52,29 @@
     if(error){feedback("Funkmeldung konnte nicht gesendet werden: "+error.message,true);return;}
     state.messages.push(data);state.messages=state.messages.slice(-100);render();form.elements.content.value="";
     feedback(driver?"Fahrer-Funkmeldung an die Leitstelle gesendet.":"Funkmeldung an "+vehicleLabel(vehicleId)+" gesendet.");
+    if(!driver) simulateDriverReply(data,vehicle);
+  }
+  async function simulateDriverReply(message,vehicle){
+    const delay=1800+Math.floor(Math.random()*2200);
+    window.setTimeout(async()=>{
+      const replies={
+        message:["Verstanden, Leitstelle. Wir führen den Auftrag aus.","Hier "+vehicleLabel(vehicle.id)+", Meldung angekommen. Wir melden uns bei Änderungen.","Leitstelle, verstanden. Ende."],
+        delay:["Leitstelle, hier "+vehicleLabel(vehicle.id)+". Wir haben derzeit eine Verspätung und melden die weitere Entwicklung.","Verstanden. Wir achten auf die Anschlüsse und geben eine Rückmeldung."],
+        technical:["Leitstelle, hier "+vehicleLabel(vehicle.id)+". Wir prüfen die technische Auffälligkeit und melden den Befund.","Verstanden. Fahrzeug wird überprüft. Weitere Meldung folgt."],
+        traffic:["Hier "+vehicleLabel(vehicle.id)+". Verkehrslage ist aufgenommen, wir prüfen eine sichere Weiterfahrt.","Verstanden, wir melden uns sobald die Strecke wieder frei ist."],
+        emergency:["Leitstelle, hier "+vehicleLabel(vehicle.id)+". Notfallmeldung verstanden. Wir benötigen weitere Unterstützung.","Verstanden. Wir sichern die Situation und warten auf weitere Anweisungen."]
+      };
+      const choices=replies[message.message_type]||replies.message;
+      const content=choices[Math.floor(Math.random()*choices.length)];
+      const {data,error}=await db().from("avg_radio_messages").insert({
+        operator_id:operatorId,direction:"driver_to_control",sender_type:"driver",
+        sender_label:vehicleLabel(vehicle.id),target_vehicle_id:vehicle.id,
+        line_id:message.line_id||null,message_type:"message",content,
+        source_key:"reply:"+message.id
+      }).select().single();
+      if(error){if(error.code!=="23505")console.warn("Fahrerantwort:",error.message);return;}
+      if(data&&!state.messages.some(item=>item.id===data.id)){state.messages.push(data);state.messages=state.messages.slice(-100);render();}
+    },delay);
   }
   async function insertAutomatic(sourceKey,vehicleId,lineId,content,title,severity="warning"){
     const payload={operator_id:operatorId,direction:"system_to_control",sender_type:"system",sender_label:"AVG-Betriebssystem",target_vehicle_id:vehicleId||null,line_id:lineId||null,message_type:"automatic",content,source_key:sourceKey};
