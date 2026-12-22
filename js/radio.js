@@ -65,7 +65,7 @@
     const answers=[];
     const has=(...patterns)=>patterns.some(pattern=>pattern.test(text));
     const greeting=/\b(hallo|hi|hey|moin|servus|guten morgen|guten tag|guten abend)\b/.test(text);
-    const question=original.includes("?")||/^(wie|was|wo|wann|warum|wer|welche|welcher|wieviel|wie viel|ist|sind|habt|hat|koennt|kannst|koennen|kann)\b/.test(text);
+    const question=original.includes("?")||/^(wie|was|wo|wann|warum|wer|welche|welcher|wieviel|wie viel|ist|sind|habt|hat|konnt|kannst|konnen|kann)\b/.test(text);
     const isOut=vehicle.status==="out_of_service";
     const isWorkshop=vehicle.status==="maintenance";
 
@@ -74,20 +74,20 @@
       answers.push(salutation+" Leitstelle, hier "+name+". Wir sind auf Empfang.");
     }
 
-    if(has(/\b(danke|besten dank|vielen dank|dankeschoen)\b/))
+    if(has(/\b(danke|besten dank|vielen dank|dankeschon)\b/))
       answers.push("Gern, Leitstelle. "+name+" bleibt auf Empfang.");
-    if(has(/\b(tschuess|auf wiederhoeren|bis spaeter|schoenen feierabend)\b/))
+    if(has(/\b(tschuss|auf wiederhoren|bis spaeter|schonen feierabend)\b/))
       answers.push("Auf Wiederhören, Leitstelle. "+name+" meldet sich bei Bedarf wieder.");
 
     if(has(/\b(standort|position|wo seid ihr|wo bist du|wo befinden|aktueller ort)\b/)){
       answers.push("Die genaue aktuelle Position kann ich über den Funk derzeit nicht sicher als Textangabe bestimmen. Bitte nutzen Sie dafür die Fahrzeugposition auf der Leitstellenkarte.");
-    } else if(has(/\b(verspaet|verzoeger|puenktlich|fahrplanlage|zeitplan|ankunft|abfahrt)\b/)){
+    } else if(has(/\b(verspat|verzoger|punktlich|fahrplanlage|zeitplan|ankunft|abfahrt)\b/)){
       answers.push("Eine verlässliche konkrete Verspätungs- oder Ankunftszeit liegt mir in dieser Funkabfrage nicht vor. Bitte prüfen Sie die aktuelle Fahrt- und Fahrplananzeige.");
     } else if(has(/\b(stau|verkehr|stockung|voll|gesperrt|baustelle|unfall|behinderung)\b/)){
       answers.push("Die Verkehrslage kann ich aus dieser Nachricht allein nicht unabhängig bestätigen. Wenn Sie mir den betroffenen Straßenabschnitt nennen, kann ich die Meldung gezielt aufnehmen.");
     } else if(has(/\b(umleitung|umgeleitet|alternative route|streckenfuehrung|strecke)\b/)){
       answers.push("Der Streckenhinweis ist angekommen. Eine konkrete Umleitungsstrecke ist mir in der Nachricht aber nicht mitgeteilt worden. Bitte nennen Sie den Verlauf oder die betroffenen Haltestellen.");
-    } else if(has(/\b(alles in ordnung|alles okay|alles ok|fahrzeugstatus|fahrzeug in ordnung|stoerung|problem|defekt|schaden)\b/)){
+    } else if(has(/\b(alles in ordnung|alles okay|alles ok|fahrzeugstatus|fahrzeug in ordnung|storung|problem|defekt|schaden)\b/)){
       if(isOut) answers.push("Unser Fahrzeug ist aktuell als außer Betrieb gemeldet. Eine Weiterfahrt ist derzeit nicht vorgesehen.");
       else if(isWorkshop) answers.push("Unser Fahrzeug ist aktuell als Werkstatt bzw. in Wartung gemeldet.");
       else answers.push("In den mir vorliegenden Fahrzeugdaten ist derzeit kein entsprechender technischer Ausfallstatus hinterlegt. Das ist keine technische Prüfung vor Ort.");
@@ -97,9 +97,9 @@
       answers.push("Verstanden, Leitstelle. Die Anweisung zur Weiterfahrt ist angekommen. Wir beachten weiterhin die Verkehrssituation.");
     if(has(/\b(anhalten|halt|stehen bleiben|stehenbleiben|stoppen|warten|warteposition)\b/))
       answers.push("Verstanden, Leitstelle. Wir halten an einer geeigneten und sicheren Stelle und warten auf weitere Anweisungen.");
-    if(has(/\b(umsteigen|ersatzverkehr|fahrgaeste|fahrgast|passagiere|evakuieren)\b/))
+    if(has(/\b(umsteigen|ersatzverkehr|fahrgaste|fahrgast|passagiere|evakuieren)\b/))
       answers.push("Die Information zum Fahrgastbetrieb ist angekommen. Für die konkrete Durchführung benötige ich eine eindeutige Anweisung der Leitstelle.");
-    if(has(/\b(bestaetigen|verstanden|wiederholen|nochmal|noch einmal|quittieren)\b/))
+    if(has(/\b(bestatigen|verstanden|wiederholen|nochmal|noch einmal|quittieren)\b/))
       answers.push("Leitstelle, hier "+name+". Ihre Nachricht ist angekommen. Bitte wiederholen Sie unklare oder fehlende Einzelheiten.");
     if(has(/\b(notfall|rettungsdienst|polizei|feuerwehr|verletzte|verletzter|medizinisch|brand)\b/)||message.message_type==="emergency")
       answers.push("Notfallhinweis verstanden. Wir achten auf die eigene Sicherheit und erwarten weitere Anweisungen der Leitstelle.");
