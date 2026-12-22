@@ -62,7 +62,7 @@
     ]);
     if(radioResult.error&&radioResult.error.code!=="23505")console.warn("Automatische Funkmeldung:",radioResult.error.message);
     if(incidentResult.error&&incidentResult.error.code!=="23505")console.warn("Automatische Störungsmeldung:",incidentResult.error.message);
-    if(radioResult.data){state.messages.push(radioResult.data);state.messages=state.messages.slice(-100);render();}
+    if(radioResult.data){state.messages.push(radioResult.data);state.messages=state.messages.slice(-100);render();}\n    if(incidentResult.data)window.dispatchEvent(new CustomEvent("avg:incident-created"));
   }
   async function scanAutomaticEvents(){
     if(state.scanning||!db())return;state.scanning=true;
