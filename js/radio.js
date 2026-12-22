@@ -54,18 +54,41 @@
     feedback(driver?"Fahrer-Funkmeldung an die Leitstelle gesendet.":"Funkmeldung an "+vehicleLabel(vehicleId)+" gesendet.");
     if(!driver) simulateDriverReply(data,vehicle);
   }
+  function buildDriverReply(message,vehicle){
+    const original=String(message.content||"").trim();
+    const text=original.toLocaleLowerCase("de-DE").replace(/[.!?,;:]+/g," ").replace(/\\s+/g," ").trim();
+    const name=vehicleLabel(vehicle.id);
+    const greeting=/^(hallo|hi|hey|guten morgen|guten tag|guten abend|moin|servus)(\\b|$)/.test(text);
+    const thanks=/\\b(danke|besten dank|vielen dank)\\b/.test(text);
+    const farewell=/\\b(tschüss|tschuess|auf wiederhören|schönen feierabend|gute fahrt)\\b/.test(text);
+    const question=/\\?/.test(original)||/^(wie|was|wo|wann|warum|wer|ist|habt|hat|könnt|koennt|kannst|können|koennen)\\b/.test(text);
+    const acknowledgement=/\\b(verstehen|verstanden|zur kenntnis|wird gemacht|bitte bestätigen|bestätigen)\\b/.test(text);
+    if(greeting){
+      const salutation=/guten morgen/.test(text)?"Guten Morgen":/guten tag/.test(text)?"Guten Tag":/guten abend/.test(text)?"Guten Abend":/moin/.test(text)?"Moin":"Hallo";
+      return salutation+" Leitstelle, hier "+name.+" Wir sind auf Empfang. Was gibt es?";
+    }
+    if(farewell)return "Danke, Leitstelle. "+name+" verabschiedet sich. Auf Wiederhören.";
+    if(thanks)return "Gern, Leitstelle. "+name+" bedankt sich. Wir bleiben auf Empfang.";
+    if(question){
+      if(/standort|wo seid|position/.test(text))return "Leitstelle, hier "+name+". Wir sind unterwegs auf unserer Linie. Die genaue Position ist in der Fahrzeugübersicht zu sehen.";
+      if(/verspät|pünkt|puenkt|zeitplan|fahrplan/.test(text))return "Leitstelle, hier "+name+". Wir prüfen unsere Fahrplanlage und melden eine konkrete Abweichung umgehend.";
+      if(/alles klar|alles in ordnung|störung|stoerung|problem/.test(text))return "Leitstelle, hier "+name+". Aktuell liegt uns keine weitere Meldung vor. Wir beobachten die Lage.";
+      return "Leitstelle, hier "+name+". Ihre Frage ist angekommen. Wir prüfen das und geben Ihnen gleich Rückmeldung.";
+    }
+    if(acknowledgement)return "Verstanden, Leitstelle. "+name+" führt die Anweisung aus und meldet sich, falls es Abweichungen gibt.";
+    if(message.message_type==="emergency")return "Leitstelle, hier "+name+". Notfallmeldung verstanden. Wir sichern die Situation und benötigen gegebenenfalls Unterstützung.";
+    if(message.message_type==="technical")return "Leitstelle, hier "+name+". Wir prüfen die technische Auffälligkeit und melden den Befund.";
+    if(message.message_type==="delay")return "Leitstelle, hier "+name+". Wir haben die Verspätungsmeldung aufgenommen und melden die weitere Entwicklung.";
+    if(message.message_type==="traffic")return "Leitstelle, hier "+name+". Verkehrshinweis angekommen. Wir prüfen eine sichere Weiterfahrt.";
+    if(/links|rechts|umleitung|ausweich|strecke|route/.test(text))return "Verstanden, Leitstelle. "+name+" beachtet den Streckenhinweis und folgt der angegebenen Umleitung.";
+    if(/halt|warten|stehen bleiben|stehenbleiben/.test(text))return "Verstanden, Leitstelle. "+name+" hält an geeigneter Stelle und wartet auf weitere Anweisung.";
+    if(/weiterfahren|weiter fahr|fahrt fortsetzen|freigabe/.test(text))return "Verstanden, Leitstelle. "+name+" setzt die Fahrt entsprechend Ihrer Anweisung fort.";
+    return "Leitstelle, hier "+name+". Ihre Meldung „"+original.slice(0,120)+"“ ist angekommen. Wir haben den Auftrag aufgenommen und melden uns bei Bedarf.";
+  }
   async function simulateDriverReply(message,vehicle){
-    const delay=1800+Math.floor(Math.random()*2200);
+    const delay=1400+Math.floor(Math.random()*900);
     window.setTimeout(async()=>{
-      const replies={
-        message:["Verstanden, Leitstelle. Wir führen den Auftrag aus.","Hier "+vehicleLabel(vehicle.id)+", Meldung angekommen. Wir melden uns bei Änderungen.","Leitstelle, verstanden. Ende."],
-        delay:["Leitstelle, hier "+vehicleLabel(vehicle.id)+". Wir haben derzeit eine Verspätung und melden die weitere Entwicklung.","Verstanden. Wir achten auf die Anschlüsse und geben eine Rückmeldung."],
-        technical:["Leitstelle, hier "+vehicleLabel(vehicle.id)+". Wir prüfen die technische Auffälligkeit und melden den Befund.","Verstanden. Fahrzeug wird überprüft. Weitere Meldung folgt."],
-        traffic:["Hier "+vehicleLabel(vehicle.id)+". Verkehrslage ist aufgenommen, wir prüfen eine sichere Weiterfahrt.","Verstanden, wir melden uns sobald die Strecke wieder frei ist."],
-        emergency:["Leitstelle, hier "+vehicleLabel(vehicle.id)+". Notfallmeldung verstanden. Wir benötigen weitere Unterstützung.","Verstanden. Wir sichern die Situation und warten auf weitere Anweisungen."]
-      };
-      const choices=replies[message.message_type]||replies.message;
-      const content=choices[Math.floor(Math.random()*choices.length)];
+      const content=buildDriverReply(message,vehicle);
       const {data,error}=await db().from("avg_radio_messages").insert({
         operator_id:operatorId,direction:"driver_to_control",sender_type:"driver",
         sender_label:vehicleLabel(vehicle.id),target_vehicle_id:vehicle.id,
