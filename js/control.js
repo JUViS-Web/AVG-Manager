@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = { initialized:false, loading:false, map:null, layers:null, vehicleLayer:null, vehicleMarkers:new Map(), lines:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], incidents:[] };
+  const state = { initialized:false, loading:false, map:null, layers:null, vehicleLayer:null, vehicleMarkers:new Map(), tripStopsByTrip:new Map(), lines:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], incidents:[] };
   const safe = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const vehicleStatus = {available:"Einsatzbereit",in_service:"Im Einsatz",maintenance:"In Wartung",out_of_service:"Außer Betrieb",retired:"Ausgemustert"};
   const severityLabels = {info:"INFORMATION",warning:"STÖRUNG",critical:"BETRIEBSBEHINDERND"};
@@ -63,7 +63,7 @@
         db().from("avg_incidents").select("id,title,description,severity,status,started_at,resolved_at,line_id,vehicle_id").eq("operator_id",operatorId).order("started_at",{ascending:false}).limit(80)
       ]);
       for(const x of [lines,stops,vehicles,trips,tripStops,calendars,incidents])if(x.error)throw x.error;
-      state.lines=lines.data||[];state.stops=stops.data||[];state.vehicles=vehicles.data||[];state.trips=trips.data||[];state.tripStops=tripStops.data||[];state.calendars=calendars.data||[];state.incidents=incidents.data||[];
+      state.lines=lines.data||[];state.stops=stops.data||[];state.vehicles=vehicles.data||[];state.trips=trips.data||[];state.tripStops=tripStops.data||[];state.tripStopsByTrip=new Map();state.tripStops.forEach(row=>{if(!state.tripStopsByTrip.has(row.trip_id))state.tripStopsByTrip.set(row.trip_id,[]);state.tripStopsByTrip.get(row.trip_id).push(row);});state.calendars=calendars.data||[];state.incidents=incidents.data||[];
       renderSelectors();renderMetrics();renderFleet();renderIncidents();renderDepartures();renderMap();
       $("control-db-status").textContent="Datenbank verbunden";
       $("control-last-refresh").textContent=new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
@@ -274,6 +274,15 @@
     const first=stopMinute(rows[0],"scheduled_departure_time")??stopMinute(rows[0],"scheduled_arrival_time");
     const last=stopMinute(rows[rows.length-1],"scheduled_arrival_time")??stopMinute(rows[rows.length-1],"scheduled_departure_time");
     if(first===null||last===null||current<first||current>last)return null;
+    for(const row of rows){
+      const stop=row.avg_stops;
+      if(!stop||stop.latitude==null||stop.longitude==null)continue;
+      const arrival=stopMinute(row,"scheduled_arrival_time");
+      const departure=stopMinute(row,"scheduled_departure_time");
+      if(arrival!==null&&departure!==null&&current>=arrival&&current<=departure){
+        return {lat:Number(stop.latitude),lng:Number(stop.longitude),heading:0,from:stop.name||"Haltestelle",to:stop.name||"Haltestelle"};
+      }
+    }
     for(let i=0;i<rows.length-1;i++){
       const a=rows[i],b=rows[i+1],pa=a.avg_stops,pb=b.avg_stops;
       if(!pa||!pb||pa.latitude==null||pa.longitude==null||pb.latitude==null||pb.longitude==null)continue;
@@ -297,11 +306,7 @@
   function renderVehiclePositions(){
     if(!state.map||!state.vehicleLayer)return;
     const current=minutes(currentClock());if(current===null)return;
-    const stopsByTrip=new Map();
-    state.tripStops.forEach(row=>{
-      if(!stopsByTrip.has(row.trip_id))stopsByTrip.set(row.trip_id,[]);
-      stopsByTrip.get(row.trip_id).push(row);
-    });
+    const stopsByTrip=state.tripStopsByTrip;
     const activeMarkers=new Set();
     let activeCount=0;
     state.trips.forEach(trip=>{
