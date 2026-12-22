@@ -65,12 +65,13 @@
     const buses=state.vehicles.filter(v=>v.mode==="bus").length,trams=state.vehicles.filter(v=>v.mode==="tram").length;
     const active=state.vehicles.filter(v=>v.status==="in_service").length;
     const open=state.incidents.filter(i=>i.status!=="resolved").length;
-    const today=state.trips.filter(t=>{const c=state.calendars.find(x=>x.id===t.calendar_id);return c&&calendarRuns(c);});
+    const today=state.trips.filter(t=>{const c=state.calendars.find(x=>x.id===t.calendar_id);return c&&calendarRuns(c)&&serviceNoteRuns(t);});
+    const unassigned=today.filter(t=>t.status!=="cancelled"&&!t.vehicle_id).length;
     $("control-vehicle-total").textContent=state.vehicles.length;
     $("control-vehicle-detail").textContent=buses+" Busse · "+trams+" Straßenbahnen";
     $("control-vehicle-service").textContent=active;
     $("control-trip-total").textContent=today.filter(t=>t.status!=="cancelled").length;
-    $("control-trip-detail").textContent=state.lines.length+" Linien im Netz";
+    $("control-trip-detail").textContent=state.lines.length+" Linien · "+unassigned+" ohne Fahrzeug";
     $("control-incident-total").textContent=open;
     $("control-incident-detail").textContent=state.incidents.filter(i=>i.status==="open").length+" neu · "+state.incidents.filter(i=>i.status==="in_progress").length+" in Bearbeitung";
   }
@@ -126,7 +127,7 @@
       const window=tripWindow(other);if(!window)continue;
       for(const shift of [-1440,0,1440]){
         const start=window.start+shift,end=window.end+shift;
-        if(target.start<end&&target.end>start)return "Bereits für Fahrt "+(other.trip_number||"ohne Nummer")+" ("+timeOnly(other.scheduled_departure_time)+") eingeplant";
+        if(target.start<end+5&&target.end+5>start)return "Bereits für Fahrt "+(other.trip_number||"ohne Nummer")+" ("+timeOnly(other.scheduled_departure_time)+") eingeplant (inkl. 5 Min. Wendezeit)";
       }
     }
     return "";
@@ -152,8 +153,7 @@
       const actions=t.status==="planned"?'<button class="control-action control-dispatch-button" data-assign-trip="'+t.id+'">Zuweisen</button><button class="control-action" data-trip-start="'+t.id+'">Start</button><button class="control-action control-cancel-trip" data-trip-cancel="'+t.id+'">Ausfall</button>':t.status==="running"?'<button class="control-action" data-trip-finish="'+t.id+'">Beenden</button>':t.status==="completed"?'<span class="control-action-done">Abgeschlossen</span>':'<button class="control-action" data-trip-restore="'+t.id+'">Wieder freigeben</button>';
       return '<tr><td class="fleet-number">'+timeOnly(t.scheduled_departure_time)+'</td><td><strong style="color:'+safe(t.line.color||"#416b98")+'">'+safe(t.line.line_number)+'</strong></td><td>'+safe(dir)+'</td><td>'+safe(t.trip_number||"—")+'</td><td>'+timeOnly(t.scheduled_arrival_time)+'</td><td><select class="control-vehicle-select" data-trip-vehicle="'+t.id+'" aria-label="Fahrzeug für Fahrt '+safe(t.trip_number||"")+'"><option value="">Nicht zugewiesen</option>'+options+'</select></td><td><span class="control-status '+safe(t.status||"planned")+'">'+safe(status)+'</span></td><td><div class="control-dispatch-actions">'+actions+'</div></td></tr>';
     }).join("");
-    const pending=rows.some(t=>["school_days","school_holidays"].includes(t.service_note_rule));
-    $("control-service-note").textContent=pending?"S-/F-Fahrten werden angezeigt; die automatische Prüfung gegen den niedersächsischen Schulferienkalender folgt mit dem Betriebskalender.":"Fahrten werden anhand der hinterlegten Fahrplanart und Simulationszeit angezeigt. Fahrzeugzuweisungen gelten für die jeweilige wiederkehrende Fahrt.";
+    $("control-service-note").textContent="S-/F-Fahrten werden anhand des eingestellten Betriebstags und des hinterlegten niedersächsischen Schulferienkalenders gefiltert. Fahrzeugzuweisungen gelten für die jeweilige wiederkehrende Fahrt; bei der Disposition werden 5 Minuten Wendezeit berücksichtigt.";
   }
   async function assignVehicle(tripId){
     const trip=state.trips.find(t=>t.id===tripId),select=document.querySelector('[data-trip-vehicle="'+tripId+'"]');
