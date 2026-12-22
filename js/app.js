@@ -28,7 +28,7 @@ startButton.addEventListener("click",()=>{
 renderClock();
 
 const $=id=>document.getElementById(id);
-const fleet={rows:[],selected:null,session:null,loading:false};
+const fleet={rows:[],selected:null,session:null,loading:false,depots:[]};
 const labels={available:"Einsatzbereit",in_service:"Im Einsatz",maintenance:"In Wartung",out_of_service:"Außer Betrieb",retired:"Ausgemustert"};
 const types={solo:"Solobus",articulated:"Gelenkbus",electric_solo:"Elektro-Solobus",electric_articulated:"Elektro-Gelenkbus",low_floor:"Niederflur",multi_section:"Mehrteilig",short_tram:"Kurzzug"};
 const drives={diesel:"Diesel",electric:"Elektro",hybrid:"Hybrid"};
@@ -61,14 +61,100 @@ function renderRows(){
 }
 function showDetails(id){
   const v=fleet.rows.find(row=>row.id===id);if(!v)return;fleet.selected=id;renderRows();
-  $("vehicle-detail-panel").innerHTML='<div class="panel-heading"><div><h2>Fahrzeug '+number(v.fleet_number)+'</h2><p>Stammdaten und aktueller Betriebszustand</p></div><span class="panel-tag">'+(v.mode==="bus"?"BUS":"STRASSENBAHN")+'</span></div><div class="vehicle-detail-grid">'+
-  '<div><span>Fahrzeugnummer</span><strong>'+number(v.fleet_number)+'</strong></div><div><span>Fahrzeugtyp</span><strong>'+safe(types[v.vehicle_type]||v.vehicle_type)+'</strong></div><div><span>Antrieb</span><strong>'+safe(drives[v.propulsion]||v.propulsion)+'</strong></div><div><span>Status</span><strong>'+safe(labels[v.status]||v.status)+'</strong></div>'+
-  '<div><span>Hersteller</span><strong>'+safe(v.manufacturer||"Noch nicht hinterlegt")+'</strong></div><div><span>Modell</span><strong>'+safe(v.model||"Noch nicht hinterlegt")+'</strong></div><div><span>Kapazität</span><strong>'+(v.capacity??"Noch nicht hinterlegt")+'</strong></div><div><span>Betriebshof</span><strong>'+safe(v.avg_depots?.name||"Nicht zugewiesen")+'</strong></div><div class="detail-wide"><span>Bemerkungen</span><strong>'+safe(v.notes||"Keine Bemerkungen hinterlegt.")+'</strong></div></div>';
+  const depotOptions=fleet.depots.map(d=>'<option value="'+d.id+'"'+(v.depot_id===d.id?' selected':'')+'>'+safe(d.name)+'</option>').join("");
+  const editFields=fleet.session
+    ? '<form id="vehicle-master-form" class="vehicle-master-form">'+
+      '<label>Hersteller<input name="manufacturer" maxlength="100" value="'+safe(v.manufacturer||'')+'" placeholder="z. B. Mercedes-Benz"></label>'+
+      '<label>Modell<input name="model" maxlength="100" value="'+safe(v.model||'')+'" placeholder="Fahrzeugmodell"></label>'+
+      '<label>Baujahr<input name="year_of_manufacture" type="number" min="1950" max="2100" value="'+(v.year_of_manufacture||'')+'" placeholder="z. B. 2022"></label>'+
+      '<label>Kapazität (Personen)<input name="capacity" type="number" min="1" max="500" value="'+(v.capacity??'')+'" placeholder="Sitz- und Stehplätze"></label>'+
+      '<label>Antrieb<select name="propulsion"><option value="diesel"'+(v.propulsion==='diesel'?' selected':'')+'>Diesel</option><option value="electric"'+(v.propulsion==='electric'?' selected':'')+'>Elektro</option><option value="hybrid"'+(v.propulsion==='hybrid'?' selected':'')+'>Hybrid</option></select></label>'+
+      '<label>Betriebshof<select name="depot_id"><option value="">Nicht zugewiesen</option>'+depotOptions+'</select></label>'+
+      '<label class="form-wide">Bemerkungen<textarea name="notes" rows="3" maxlength="2000" placeholder="Weitere Fahrzeugangaben">'+safe(v.notes||'')+'</textarea></label>'+
+      '<div class="form-actions"><button class="primary-button" type="submit">Stammdaten speichern</button></div></form>'
+    : '<div class="vehicle-detail-grid"><div><span>Hersteller</span><strong>'+safe(v.manufacturer||'Noch nicht hinterlegt')+'</strong></div><div><span>Modell</span><strong>'+safe(v.model||'Noch nicht hinterlegt')+'</strong></div><div><span>Baujahr</span><strong>'+(v.year_of_manufacture||'Nicht hinterlegt')+'</strong></div><div><span>Kapazität</span><strong>'+(v.capacity??'Nicht hinterlegt')+'</strong></div><div><span>Betriebshof</span><strong>'+safe(v.avg_depots?.name||'Nicht zugewiesen')+'</strong></div><div><span>Bemerkungen</span><strong>'+safe(v.notes||'Keine Bemerkungen hinterlegt.')+'</strong></div></div>';
+  $("vehicle-detail-panel").innerHTML=
+    '<div class="panel-heading"><div><h2>Fahrzeug '+number(v.fleet_number)+'</h2><p>Stammdaten, Standort und Wartungshistorie</p></div><span class="panel-tag">'+(v.mode==='bus'?'BUS':'STRASSENBAHN')+'</span></div>'+
+    '<div class="vehicle-detail-grid">'+
+    '<div><span>Fahrzeugnummer</span><strong>'+number(v.fleet_number)+'</strong></div>'+
+    '<div><span>Fahrzeugtyp</span><strong>'+safe(types[v.vehicle_type]||v.vehicle_type)+'</strong></div>'+
+    '<div><span>Antrieb</span><strong>'+safe(drives[v.propulsion]||v.propulsion)+'</strong></div>'+
+    '<div><span>Status</span><strong>'+safe(labels[v.status]||v.status)+'</strong></div></div>'+
+    '<div class="vehicle-subsection"><div class="vehicle-subheading"><h3>Stammdaten und Standort</h3><span>'+(fleet.session?'Bearbeitungsmodus':'Nur Lesezugriff')+'</span></div>'+editFields+'</div>'+
+    '<div class="vehicle-subsection"><div class="vehicle-subheading"><h3>Wartungshistorie</h3><span id="maintenance-count">Wird geladen …</span></div>'+
+    (fleet.session?'<form id="maintenance-form" class="maintenance-form">'+
+      '<label>Datum<input name="maintenance_date" type="date" required></label>'+
+      '<label>Art<select name="maintenance_type"><option value="inspection">Inspektion</option><option value="service">Wartung / Service</option><option value="repair">Reparatur</option><option value="safety_check">Sicherheitsprüfung</option><option value="cleaning">Reinigung</option><option value="other">Sonstiges</option></select></label>'+
+      '<label>Kilometerstand<input name="odometer_km" type="number" min="0" placeholder="Optional"></label>'+
+      '<label>Nächster Termin<input name="next_due_date" type="date"></label>'+
+      '<label class="form-wide">Beschreibung<input name="description" maxlength="1000" required placeholder="Durchgeführte Arbeiten / Feststellungen"></label>'+
+      '<label class="form-wide">Ausgeführt durch<input name="performed_by" maxlength="120" placeholder="Werkstatt / Dienstleister (optional)"></label>'+
+      '<div class="form-actions"><button class="primary-button" type="submit">Wartungseintrag hinzufügen</button></div></form>':'')+
+    '<div id="maintenance-list" class="maintenance-list"><div class="vehicle-detail-empty">Wartungseinträge werden geladen …</div></div></div>';
+  const masterForm=$("vehicle-master-form");
+  if(masterForm)masterForm.addEventListener("submit",saveVehicleMaster);
+  const maintenanceForm=$("maintenance-form");
+  if(maintenanceForm)maintenanceForm.addEventListener("submit",saveMaintenance);
+  loadMaintenance(id);
+}
+async function saveVehicleMaster(event){
+  event.preventDefault();
+  if(!fleet.session){feedback("Bitte zuerst anmelden.",true);return;}
+  const form=event.currentTarget,fd=new FormData(form),id=fleet.selected;
+  const payload={
+    manufacturer:String(fd.get("manufacturer")||"").trim()||null,
+    model:String(fd.get("model")||"").trim()||null,
+    year_of_manufacture:fd.get("year_of_manufacture")?Number(fd.get("year_of_manufacture")):null,
+    capacity:fd.get("capacity")?Number(fd.get("capacity")):null,
+    propulsion:String(fd.get("propulsion")),
+    depot_id:String(fd.get("depot_id")||"")||null,
+    notes:String(fd.get("notes")||"").trim()||null,
+    updated_at:new Date().toISOString()
+  };
+  if(payload.year_of_manufacture!==null&&(payload.year_of_manufacture<1950||payload.year_of_manufacture>2100)){feedback("Bitte ein gültiges Baujahr eingeben.",true);return;}
+  const button=form.querySelector("button[type=submit]");button.disabled=true;button.textContent="Speichert …";
+  const {error}=await window.avgSupabase.from("avg_vehicles").update(payload).eq("id",id);
+  button.disabled=false;button.textContent="Stammdaten speichern";
+  if(error){feedback("Stammdaten konnten nicht gespeichert werden: "+error.message,true);return;}
+  feedback("Stammdaten und Standort wurden gespeichert.");
+  await loadVehicles();
+}
+const maintenanceLabels={inspection:"Inspektion",service:"Wartung / Service",repair:"Reparatur",safety_check:"Sicherheitsprüfung",cleaning:"Reinigung",other:"Sonstiges"};
+async function loadMaintenance(vehicleId){
+  const {data,error}=await window.avgSupabase.from("avg_maintenance_records").select("id,maintenance_date,maintenance_type,description,odometer_km,next_due_date,performed_by").eq("vehicle_id",vehicleId).order("maintenance_date",{ascending:false});
+  if(fleet.selected!==vehicleId)return;
+  const list=$("maintenance-list");if(!list)return;
+  if(error){list.innerHTML='<div class="vehicle-detail-empty">Wartungshistorie konnte nicht geladen werden: '+safe(error.message)+'</div>';return;}
+  $("maintenance-count").textContent=(data||[]).length+" Einträge";
+  if(!data?.length){list.innerHTML='<div class="vehicle-detail-empty">Noch keine Wartungseinträge vorhanden.</div>';return;}
+  list.innerHTML=data.map(item=>'<article class="maintenance-entry"><div class="maintenance-entry-head"><strong>'+safe(maintenanceLabels[item.maintenance_type]||item.maintenance_type)+'</strong><time>'+safe(item.maintenance_date)+'</time></div><p>'+safe(item.description)+'</p><div class="maintenance-meta">'+(item.odometer_km!==null?'Kilometerstand: '+item.odometer_km.toLocaleString("de-DE")+' km · ':'')+(item.next_due_date?'Nächster Termin: '+safe(item.next_due_date)+' · ':'')+(item.performed_by?'Ausgeführt durch: '+safe(item.performed_by):'')+'</div></article>').join("");
+}
+async function saveMaintenance(event){
+  event.preventDefault();
+  if(!fleet.session){feedback("Bitte zuerst anmelden.",true);return;}
+  const form=event.currentTarget,fd=new FormData(form),vehicle=fleet.rows.find(v=>v.id===fleet.selected);if(!vehicle)return;
+  const payload={
+    operator_id:vehicle.operator_id,vehicle_id:vehicle.id,
+    maintenance_date:String(fd.get("maintenance_date")),
+    maintenance_type:String(fd.get("maintenance_type")),
+    description:String(fd.get("description")||"").trim(),
+    odometer_km:fd.get("odometer_km")?Number(fd.get("odometer_km")):null,
+    next_due_date:String(fd.get("next_due_date")||"")||null,
+    performed_by:String(fd.get("performed_by")||"").trim()||null,
+    created_by:fleet.session.user.id
+  };
+  const button=form.querySelector("button[type=submit]");button.disabled=true;button.textContent="Speichert …";
+  const {error}=await window.avgSupabase.from("avg_maintenance_records").insert(payload);
+  button.disabled=false;button.textContent="Wartungseintrag hinzufügen";
+  if(error){feedback("Wartungseintrag konnte nicht gespeichert werden: "+error.message,true);return;}
+  form.reset();feedback("Wartungseintrag wurde gespeichert.");loadMaintenance(vehicle.id);
 }
 async function loadVehicles(){
   if(!window.avgSupabase){$("vehicle-load-status").textContent="Datenbank nicht verbunden";return;}
   if(fleet.loading)return;fleet.loading=true;$("vehicle-load-status").textContent="Lade Fahrzeugbestand …";
-  const {data,error}=await window.avgSupabase.from("avg_vehicles").select("id,fleet_number,mode,vehicle_type,propulsion,status,manufacturer,model,capacity,notes,depot_id,avg_depots(name)").order("fleet_number");
+  const {data:depots}=await window.avgSupabase.from("avg_depots").select("id,name").order("name");
+  fleet.depots=depots||[];
+  const {data,error}=await window.avgSupabase.from("avg_vehicles").select("id,operator_id,fleet_number,mode,vehicle_type,propulsion,status,manufacturer,model,year_of_manufacture,capacity,notes,depot_id,avg_depots(name)").order("fleet_number");
   fleet.loading=false;
   if(error){$("vehicle-load-status").textContent="Ladefehler";$("vehicle-table-body").innerHTML='<tr><td colspan="7" class="table-empty">Fahrzeugbestand konnte nicht geladen werden: '+safe(error.message)+'</td></tr>';feedback(error.message,true);return;}
   fleet.rows=data||[];$("vehicle-load-status").textContent=fleet.rows.length+" Fahrzeuge geladen";summary();renderRows();feedback("Fahrzeugbestand erfolgreich aus Supabase geladen.");
