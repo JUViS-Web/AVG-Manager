@@ -125,7 +125,7 @@
       }).subscribe(status=>$("radio-connection-state").textContent=status==="SUBSCRIBED"?"Live-Verbindung aktiv":"Verbindung: "+status);
       window.setInterval(scanAutomaticEvents,20000);
       window.setInterval(loadMessages,60000);
-    }catch(error){$("radio-connection-state").textContent="Fehler: "+error.message;console.error("AVG-Busfunk:",error);}
+    }catch(error){$("radio-connection-state").textContent="Fehler: "+error.message;const feed=$("radio-feed");if(feed)feed.innerHTML='<div class="table-empty">Funkdaten konnten nicht geladen werden: '+safe(error.message)+'</div>';console.error("AVG-Busfunk:",error);}
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
 })();
