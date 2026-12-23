@@ -138,3 +138,55 @@ Der Straßenverlauf wird beim Laden des Netzbereichs über den konfigurierten fr
 - Der OSRM-Aufruf versucht temporäre Netzwerkfehler sowie HTTP 429/5xx nun bis zu viermal mit wachsendem Abstand erneut. Zwischen den Linien wird eine längere Pause eingehalten, um den kostenlosen öffentlichen Dienst nicht unnötig zu belasten.
 - Das Sammel-Routing bleibt in dieser Ausbauphase auf Buslinien (aktiv und Entwurf) beschränkt. Straßenbahnlinien werden nicht verändert.
 - Linien 117–121 haben noch keine Fahrten; Routing allein aktiviert sie nicht.
+
+
+## Erweiterung nach der Orts- und Klinikliste vom 23.12.2026
+
+Die vom Nutzer genannten Ziele wurden in der AVG-Datenbank ergänzt. Die Ortsanbindung wird nicht nur über Linienzuordnungen, sondern über echte Fahrten und Haltestellenzeiten nachgewiesen.
+
+### Neu angelegte Haltestellen
+
+41 zusätzliche Haltestellen-/Zielpunkte wurden angelegt. Darunter:
+- Dänikhorst, Portsloge, Ekern, Ohrwege
+- Rostrup Berufsbildende Schulen und Park der Gärten (zwei getrennte Halte)
+- Elmendorf, Gießelhorst, Garnholt
+- Linswege, Eggeloge, Moorburg, Neuengland, Hollriede
+- Ihausen, Ihorst, Westerloy
+- Augustfehn II, Augustfehn III, Vreschen-Bokel
+- Ocholterfeld, Godensholt, Nordloh
+- Aschhausen, Kayhausen, Ofen
+- Gristede, Leuchtenburg, Rastede I (Marktplatz), Nethen, Hahn-Lehmden, Conneforde
+- Wahnbek, Ipwege, Ipwege-Wahnbek (Ipweger Krug), Loy
+- Ammerland-Klinik, Klinikum Oldenburg, Evangelisches Krankenhaus Oldenburg, Pius-Hospital Oldenburg und Klinikum Leer
+
+Osterscheps war bereits als Haltestelle vorhanden und wird weiterhin von Linie 111 bedient.
+
+### Linien und tatsächliche Fahrten
+
+| Linie | Verlauf / Erschließung | Fahrten |
+|---|---|---:|
+| 118 | Leer ZOB – Klinikum Leer – Nortmoor – Filsum – Detern – Augustfehn | 46 |
+| 122 | Edewecht – Osterscheps – Dänikhorst – Portsloge – Ekern – Ohrwege – Kayhausen – Aschhausen – Bad Zwischenahn | 46 |
+| 123 | Westerstede – Ammerland-Klinik – Garnholt – Gießelhorst – Elmendorf – Rostrup BBS – Park der Gärten – Bad Zwischenahn | 40 |
+| 124 | Westerstede – Linswege – Eggeloge – Neuengland – Moorburg – Hollriede – Westerstede | 32 |
+| 125 | Westerstede – Westerloy – Ihorst – Ihausen – Augustfehn III/II – Augustfehn – Vreschen-Bokel – Nordloh – Godensholt – Ocholterfeld – Ocholt | 36 |
+| 126 | Wahnbek – Ipwege-Wahnbek – Ipwege – Loy – Rastede I – Rastede – Leuchtenburg – Nethen – Hahn-Lehmden – Conneforde – Gristede – Wiefelstede | 38 |
+| 127 | Oldenburg ZOB – Klinikum Oldenburg – Pius-Hospital – Evangelisches Krankenhaus | 62 |
+| 128 | Bad Zwischenahn – Ofen – Oldenburg, An den Eschen – Oldenburg ZOB | 34 |
+
+Die Fahrten wurden für Werktage, Samstage sowie Sonn- und Feiertage angelegt. Auf den Linien 122, 125 und 126 sind zusätzliche Schultagsfahrten mit dem Hinweis `S` hinterlegt. Die Haltestellenzeiten wurden für beide Richtungen erzeugt.
+
+### Datenbank-Prüfstand nach der Erweiterung
+
+| Bestand | Anzahl |
+|---|---:|
+| Haltestellen / Zielpunkte | 98 |
+| Fahrten | 2.588 |
+| Fahrten-Haltestellen-Datensätze | 13.656 |
+
+### Noch notwendige technische Prüfung
+
+- Die neuen Linien 122–128 sowie Linie 118 sind zunächst Entwürfe. Sie besitzen Haltestellenfolgen und Fahrplandaten, aber die Straßengeometrien müssen noch über das Sammel-Routing berechnet werden.
+- Die Zielpunkte der Krankenhäuser müssen beim Straßenrouting auf nahegelegene befahrbare Straßenpunkte geprüft werden. Der Routingdienst darf keine Luftlinienverbindungen erzeugen.
+- Erst nach erfolgreichem Routing und Sichtprüfung werden die neuen Linien auf aktiv gesetzt.
+- Die Straßenbahnlinien bleiben von dieser Erweiterung unberührt.
