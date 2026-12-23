@@ -74,7 +74,7 @@
     state.selectedLine=id; state.drawing=false; state.draftPoints=[];
     const line=selected(); if(!line)return;
     fillLineForm(line);
-    $("network-direction").disabled=false; $("network-draw-route").disabled=false; $("network-clear-route").disabled=false; $("network-save-route").disabled=false;
+    $("network-direction").disabled=false; $("network-draw-route").disabled=false; $("network-clear-route").disabled=false; $("network-save-route").disabled=false;$("network-route-road").disabled=false;
     $("network-stop-picker").disabled=false; $("network-add-stop").disabled=false; $("network-auto-sort-stops").disabled=false;
     $("network-direction").value="1";
     renderLineList(); renderStopPicker();
@@ -322,6 +322,7 @@
     const geometry={...routeGeometry(line)};
     const results=[];
     for(const dir of dirs){
+      if(dir>dirs[0])await wait(1100);
       const {data,error}=await window.avgSupabase.from("avg_line_stops")
         .select("stop_id,stop_sequence,avg_stops(id,name,latitude,longitude)")
         .eq("line_id",line.id).eq("direction",dir).order("stop_sequence");
