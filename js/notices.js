@@ -18,8 +18,10 @@
   function simulationClock(){return $("simulation-clock")?.textContent||"05:00:00";}
   function simulationDate(){return $("operating-date")?.textContent||"22.12.2026";}
   function preview(){
-    const rawSim=simulationDate().split(".");const simNow=new Date((rawSim.length===3?rawSim[2]+"-"+rawSim[1]+"-"+rawSim[0]:new Date().toISOString().slice(0,10))+"T"+simulationClock());
-    const active=state.notices.filter(n=>n.status==="published"&&(!n.valid_until||new Date(n.valid_until)>simNow)&&new Date(n.valid_from)<=simNow);
+    // Fahrgastinformationen gelten nach Echtzeit-Zeitstempeln. Das Simulationsdatum
+    // des Demo-Fahrplans darf aktuelle Hinweise nicht versehentlich ausblenden.
+    const realNow=new Date();
+    const active=state.notices.filter(n=>n.status==="published"&&(!n.valid_until||new Date(n.valid_until)>realNow)&&(!n.valid_from||new Date(n.valid_from)<=realNow));
     const screen=$("passenger-board-screen");
     const now=simulationClock().slice(0,5);
     $("passenger-board-clock").textContent=now;
@@ -56,8 +58,14 @@
       return '<div class="station-departure-row'+(cancelled?' cancelled':'')+'"><strong class="station-line-number">'+safe(line?.line_number||"—")+'</strong><span class="station-destination">'+safe(destination)+'</span><span class="station-departure-time">'+safe(time)+'</span>'+stateLabel+'</div>';
     }).join(""):'<div class="station-empty">Derzeit keine weiteren Abfahrten angezeigt.</div>';
     const notice=active.find(n=>!n.stop_id||n.stop_id===stopId);
-    $("passenger-board-alert").className="station-alert"+(notice&&notice.severity!=="info"?" "+notice.severity:"");
-    $("passenger-board-alert").textContent=notice?(notice.title+" – "+notice.content):"Bitte beachten Sie die Hinweise an der Haltestelle.";
+    const alert=$("passenger-board-alert");
+    const alertText=notice?(notice.title+" – "+notice.content):"Bitte beachten Sie die Hinweise an der Haltestelle.";
+    alert.className="station-alert"+(notice&&notice.severity!=="info"?" "+notice.severity:"");
+    const marquee=alertText.length>68;
+    alert.classList.toggle("station-alert-marquee",marquee);
+    alert.innerHTML=marquee
+      ? '<div class="station-alert-track"><span>'+safe(alertText)+'</span><span aria-hidden="true">'+safe(alertText)+'</span></div>'
+      : safe(alertText);
     const top=$("passenger-board-stop-label");
     if(top)top.querySelector("select").setAttribute("aria-label",stop?.name||"Haltestelle auswählen");
   }
