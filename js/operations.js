@@ -18,14 +18,13 @@
   async function loadPagedTrips(){const rows=[];for(let from=0;;from+=1000){const {data,error}=await db().from("avg_trips").select("id,line_id,calendar_id,vehicle_id,trip_number,scheduled_departure_time,scheduled_arrival_time,status").eq("operator_id",operatorId).range(from,from+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;}return rows;}
   async function loadPagedTripStops(){const rows=[];for(let from=0;;from+=1000){const {data,error}=await db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence,scheduled_arrival_time,scheduled_departure_time,avg_stops(name)").order("trip_id").order("stop_sequence").range(from,from+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;}return rows;}
   function incidentLines(i){
-    if(i.line_id)return [i.line_id];
     const ids=new Set();
+    if(i.line_id)ids.add(i.line_id);
     if(i.affected_stop_id)state.lineStops.filter(x=>x.stop_id===i.affected_stop_id).forEach(x=>ids.add(x.line_id));
     if(i.vehicle_id)state.trips.filter(t=>t.vehicle_id===i.vehicle_id).forEach(t=>ids.add(t.line_id));
-    if(ids.size)return [...ids];
     const area=String(i.affected_area||"").toLocaleLowerCase("de-DE");
     const center=areaCenters.find(x=>area.includes(x[0]));
-    if(center){const p={latitude:center[1],longitude:center[2]};state.lineStops.forEach(x=>{const s=x.avg_stops;if(s?.latitude&&s?.longitude&&distKm(p,s)<=5)ids.add(x.line_id);});}
+    if(center){const p={latitude:center[1],longitude:center[2]};state.lineStops.forEach(x=>{const s=x.avg_stops;if(s?.latitude!=null&&s?.longitude!=null&&distKm(p,s)<=2.5)ids.add(x.line_id);});}
     return [...ids];
   }
   function stopName(id){return state.stops.find(s=>s.id===id)?.name||"Haltestelle";}
