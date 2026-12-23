@@ -39,9 +39,14 @@
   function tripsForIncident(i){
     const lineIds=incidentLines(i), stopIds=new Set();
     if(i.affected_stop_id)stopIds.add(i.affected_stop_id);
+    const rawClock=($("simulation-clock")?.textContent||"05:00:00").slice(0,5).split(":").map(Number);
+    const nowMinutes=(rawClock[0]||0)*60+(rawClock[1]||0);
     const matching=state.trips.filter(t=>lineIds.includes(t.line_id)&&calendarRuns(t)&&(t.status||"planned")!=="cancelled"&&(!i.vehicle_id||t.vehicle_id===i.vehicle_id));
-    return matching.filter(t=>{if(!stopIds.size)return true;return state.tripStops.some(s=>s.trip_id===t.id&&stopIds.has(s.stop_id));})
-      .sort((a,b)=>String(a.scheduled_departure_time||"").localeCompare(String(b.scheduled_departure_time||"")));
+    return matching.filter(t=>{
+      if(stopIds.size&&!state.tripStops.some(s=>s.trip_id===t.id&&stopIds.has(s.stop_id)))return false;
+      const p=String(t.scheduled_departure_time||"00:00").split(":").map(Number),dep=(p[0]||0)*60+(p[1]||0);
+      return t.status==="running"||(dep>=nowMinutes-15&&dep<=nowMinutes+180);
+    }).sort((a,b)=>String(a.scheduled_departure_time||"").localeCompare(String(b.scheduled_departure_time||"")));
   }
   function dispositionFor(incidentId,tripId){return state.dispositions.find(d=>d.incident_id===incidentId&&d.trip_id===tripId);}
   function tripStops(tripId){return state.tripStops.filter(s=>s.trip_id===tripId).sort((a,b)=>a.stop_sequence-b.stop_sequence);}
