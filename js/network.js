@@ -317,8 +317,23 @@
     if(usable.length>100)throw new Error("Zu viele Haltestellen für eine einzelne Routinganfrage.");
     const coords=usable.map(row=>Number(row.avg_stops.longitude).toFixed(6)+","+Number(row.avg_stops.latitude).toFixed(6)).join(";");
     const url=ROUTING_ENDPOINT+coords+"?overview=full&geometries=geojson&steps=false&continue_straight=true";
-    const response=await fetch(url,{headers:{Accept:"application/json"}});
-    if(!response.ok)throw new Error("Routingdienst antwortet mit HTTP "+response.status+".");
+    let response=null, lastError=null;
+    // Der öffentliche OSRM-Dienst begrenzt gelegentlich die Anfragerate.
+    // Deshalb bei temporären Netz-/Serverfehlern mit wachsendem Abstand erneut versuchen.
+    for(let attempt=0;attempt<4;attempt++){
+      try{
+        response=await fetch(url,{headers:{Accept:"application/json"}});
+        if(response.ok)break;
+        const status=response.status;
+        if(status!==429&&status<500)throw new Error("Routingdienst antwortet mit HTTP "+status+".");
+        lastError=new Error("Routingdienst antwortet mit HTTP "+status+".");
+      }catch(error){
+        lastError=error;
+        if(error.message?.includes("HTTP ")&&!error.message.includes("HTTP 429")&&!/HTTP 5\\d\\d/.test(error.message))throw error;
+      }
+      if(attempt<3)await wait([2500,5000,9000][attempt]);
+    }
+    if(!response?.ok)throw new Error(lastError?.message||"Routingdienst nach mehreren Versuchen nicht erreichbar.");
     const result=await response.json();
     if(result.code!=="Ok"||!result.routes?.[0]?.geometry?.coordinates?.length)throw new Error("Keine durchgehende Straßenroute: "+(result.code||"unbekannter Routingfehler")+".");
     const route=result.routes[0];
@@ -399,7 +414,7 @@
       for(let index=0;index<lines.length;index++){
         const line=lines[index];
         $("network-map-hint").textContent="Straßenrouting "+(index+1)+"/"+lines.length+" · Linie "+line.line_number;
-        if(index>0)await wait(1100);
+        if(index>0)await wait(2200);
         try{
           await routeLineOnRoad(line,[1,2],false);
           success++;
@@ -407,7 +422,7 @@
       }
       renderLineList();renderMap();
       window.dispatchEvent(new CustomEvent("avg:network-routes-updated"));
-      const message=success+" von "+lines.length+" Buslinien (aktiv und Entwurf) mit Straßengeometrie verarbeitet."+ (failed.length?" Nicht geroutet: "+failed.join(" | "):"");
+      const message=success+" von "+lines.length+" Buslinien (aktiv und Entwurf) geprüft und mit Straßengeometrie verarbeitet."+ (failed.length?" Nicht geroutet: "+failed.join(" | "):"");
       say("network-line-feedback",message,failed.length>0);
       $("network-map-hint").textContent=message;
     }finally{
