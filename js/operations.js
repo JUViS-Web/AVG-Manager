@@ -20,7 +20,11 @@
   function incidentLines(i){
     const ids=new Set();
     if(i.line_id)ids.add(i.line_id);
-    if(i.affected_stop_id)state.lineStops.filter(x=>x.stop_id===i.affected_stop_id).forEach(x=>ids.add(x.line_id));
+    if(i.affected_stop_id){
+      state.lineStops.filter(x=>x.stop_id===i.affected_stop_id).forEach(x=>ids.add(x.line_id));
+      const stop=state.stops.find(s=>s.id===i.affected_stop_id);
+      if(stop)state.lineStops.forEach(x=>{const s=x.avg_stops;if(s?.latitude!=null&&s?.longitude!=null&&distKm(stop,s)<=1.2)ids.add(x.line_id);});
+    }
     if(i.vehicle_id)state.trips.filter(t=>t.vehicle_id===i.vehicle_id).forEach(t=>ids.add(t.line_id));
     const area=String(i.affected_area||"").toLocaleLowerCase("de-DE");
     const center=areaCenters.find(x=>area.includes(x[0]));
@@ -36,13 +40,11 @@
     return duty?duty.avg_employees.first_name+" "+duty.avg_employees.last_name:"Nicht hinterlegt";
   }
   function tripsForIncident(i){
-    const lineIds=incidentLines(i), stopIds=new Set();
-    if(i.affected_stop_id)stopIds.add(i.affected_stop_id);
+    const lineIds=incidentLines(i);
     const rawClock=($("simulation-clock")?.textContent||"05:00:00").slice(0,5).split(":").map(Number);
     const nowMinutes=(rawClock[0]||0)*60+(rawClock[1]||0);
     const matching=state.trips.filter(t=>lineIds.includes(t.line_id)&&calendarRuns(t)&&(t.status||"planned")!=="cancelled"&&(t.status||"planned")!=="completed"&&(!i.vehicle_id||t.vehicle_id===i.vehicle_id));
     return matching.filter(t=>{
-      if(stopIds.size&&!state.tripStops.some(s=>s.trip_id===t.id&&stopIds.has(s.stop_id)))return false;
       const p=String(t.scheduled_departure_time||"00:00").split(":").map(Number),dep=(p[0]||0)*60+(p[1]||0);
       return t.status==="running"||(dep>=nowMinutes-15&&dep<=nowMinutes+180);
     }).sort((a,b)=>String(a.scheduled_departure_time||"").localeCompare(String(b.scheduled_departure_time||"")));
