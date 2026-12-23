@@ -16,7 +16,7 @@
   function calendarRuns(t){const c=state.calendars.find(x=>x.id===t.calendar_id);if(!c)return true;const type=c.service_type||"weekday";return type==="daily"||type===dayType();}
   function distKm(a,b){const r=Math.PI/180,dy=(a.latitude-b.latitude)*r,dx=(a.longitude-b.longitude)*r;return 6371*2*Math.asin(Math.sqrt(Math.sin(dy/2)**2+Math.cos(a.latitude*r)*Math.cos(b.latitude*r)*Math.sin(dx/2)**2));}
   async function loadPagedTrips(){const rows=[];for(let from=0;;from+=1000){const {data,error}=await db().from("avg_trips").select("id,line_id,calendar_id,vehicle_id,trip_number,scheduled_departure_time,scheduled_arrival_time,status").eq("operator_id",operatorId).range(from,from+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;}return rows;}
-  async function loadPagedTripStops(){const rows=[];for(let from=0;;from+=1000){const {data,error}=await db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence,scheduled_arrival_time,scheduled_departure_time,avg_stops(name)").order("trip_id").order("stop_sequence").range(from,from+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;}return rows;}
+  async function loadPagedTripStops(){const rows=[];for(let from=0;;from+=1000){const {data,error}=await db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence,scheduled_arrival_time,scheduled_departure_time,avg_stops(name,latitude,longitude)").order("trip_id").order("stop_sequence").range(from,from+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;}return rows;}
   function incidentLines(i){
     const ids=new Set();
     if(i.line_id)ids.add(i.line_id);
@@ -47,6 +47,38 @@
       return t.status==="running"||(dep>=nowMinutes-15&&dep<=nowMinutes+180);
     }).sort((a,b)=>String(a.scheduled_departure_time||"").localeCompare(String(b.scheduled_departure_time||"")));
   }
+  function incidentPoint(i){
+    if(i.affected_stop_id){const stop=state.stops.find(s=>s.id===i.affected_stop_id);if(stop&&Number.isFinite(Number(stop.latitude))&&Number.isFinite(Number(stop.longitude)))return {latitude:Number(stop.latitude),longitude:Number(stop.longitude),precision:"exact",label:stop.name};}
+    const area=String(i.affected_area||"").toLocaleLowerCase("de-DE");
+    const center=areaCenters.find(x=>area.includes(x[0]));
+    return center?{latitude:center[1],longitude:center[2],precision:"approximate",label:center[0]}:null;
+  }
+  function pointSegmentDistanceKm(point,a,b){
+    const latScale=111.32,lonScale=111.32*Math.cos(point.latitude*Math.PI/180);
+    const ax=(a.longitude-point.longitude)*lonScale,ay=(a.latitude-point.latitude)*latScale;
+    const bx=(b.longitude-point.longitude)*lonScale,by=(b.latitude-point.latitude)*latScale;
+    const dx=bx-ax,dy=by-ay,len=dx*dx+dy*dy;
+    const t=len?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/len)):0;
+    return Math.hypot(ax+t*dx,ay+t*dy);
+  }
+  function passageForIncident(incident,trip){
+    const point=incidentPoint(incident);
+    const route=tripStops(trip.id).map(row=>({id:row.stop_id,latitude:Number(row.avg_stops?.latitude),longitude:Number(row.avg_stops?.longitude),name:row.avg_stops?.name||stopName(row.stop_id)})).filter(p=>Number.isFinite(p.latitude)&&Number.isFinite(p.longitude));
+    if(incident.affected_stop_id&&route.some(p=>p.id===incident.affected_stop_id))
+      return {kind:"direct",label:"Fährt direkt an der betroffenen Haltestelle vorbei",detail:stopName(incident.affected_stop_id)};
+    if(!point||route.length<2)
+      return {kind:"unknown",label:"Streckenlage nicht eindeutig bestimmbar",detail:"Keine ausreichend genaue Orts- oder Streckenposition hinterlegt."};
+    let nearest=Infinity;
+    for(let i=0;i<route.length-1;i++)nearest=Math.min(nearest,pointSegmentDistanceKm(point,route[i],route[i+1]));
+    if(point.precision==="exact"){
+      if(nearest<=0.35)return {kind:"direct",label:"Fährt unmittelbar an der Störungsstelle vorbei",detail:"Abstand zur Streckenachse ca. "+Math.round(nearest*1000)+" m"};
+      if(nearest<=1)return {kind:"near",label:"Fährt in der Nähe der Störungsstelle",detail:"Abstand zur Streckenachse ca. "+Math.round(nearest*1000)+" m"};
+      return {kind:"none",label:"Fährt nicht an der Störungsstelle vorbei",detail:"Abstand zur Streckenachse ca. "+nearest.toFixed(1).replace(".",",")+" km"};
+    }
+    if(nearest<=0.75)return {kind:"near",label:"Fährt durch das ermittelte Ortsumfeld",detail:"Ortszentrum als Näherungsposition – keine exakte Unfallstelle."};
+    if(nearest<=1.8)return {kind:"near",label:"Fährt möglicherweise im weiteren Ortsumfeld",detail:"Ortszentrum als Näherungsposition – bitte Lage prüfen."};
+    return {kind:"none",label:"Fährt nach Streckenverlauf nicht durch das ermittelte Ortsumfeld",detail:"Nur eine ungefähre Ortsposition ist hinterlegt."};
+  }
   function dispositionFor(incidentId,tripId){return state.dispositions.find(d=>d.incident_id===incidentId&&d.trip_id===tripId);}
   function tripStops(tripId){return state.tripStops.filter(s=>s.trip_id===tripId).sort((a,b)=>a.stop_sequence-b.stop_sequence);}
   function renderTrip(i,t){
@@ -58,7 +90,8 @@
     const options=routeStops.map(s=>'<option value="'+s.id+'" '+(d.affected_stop_id===s.id?"selected":"")+'>'+safe(s.name)+'</option>').join("");
     const endOptions=routeStops.map(s=>'<option value="'+s.id+'" '+(d.end_stop_id===s.id?"selected":"")+'>'+safe(s.name)+'</option>').join("");
     const replacementOptions=state.stops.map(s=>'<option value="'+s.id+'" '+(d.replacement_stop_id===s.id?"selected":"")+'>'+safe(s.name)+'</option>').join("");
-    return '<article class="ops-trip-card" data-incident-id="'+i.id+'" data-trip-id="'+t.id+'"><div class="ops-trip-head"><div><strong>Linie '+safe(state.lines.find(l=>l.id===t.line_id)?.line_number||"?")+' · '+safe(t.trip_number||"Fahrt")+'</strong><span>'+safe(t.scheduled_departure_time||"—")+'–'+safe(t.scheduled_arrival_time||"—")+' · '+safe(first)+' → '+safe(last)+'</span></div><div><b>'+safe(vehicle)+'</b><small>Fahrer: '+safe(driver)+'</small></div></div><div class="ops-trip-controls"><label>Disposition<select name="action_type">'+Object.entries(actionLabels).map(([v,l])=>'<option value="'+v+'" '+((d.action_type||"continue")===v?"selected":"")+'>'+l+'</option>').join("")+'</select></label><label>Verspätung (Min.)<input name="delay_minutes" type="number" min="0" max="240" value="'+safe(d.delay_minutes??"")+'" placeholder="0"></label><label>Betroffene Haltestelle<select name="affected_stop_id"><option value="">Keine Auswahl</option>'+options+'</select></label><label>Ersatzhaltestelle (Umleitung)<select name="replacement_stop_id"><option value="">Keine Auswahl</option>'+replacementOptions+'</select></label><label>Neue Endhaltestelle<select name="end_stop_id"><option value="">Keine Auswahl</option>'+endOptions+'</select></label></div><details class="ops-trip-details"><summary>Umleitung und Fahrgastinformationen</summary><div class="ops-trip-detail-grid"><label>Umleitung / geänderter Fahrtweg<textarea name="detour_text" rows="2" placeholder="Neuen Fahrtweg oder Ersatzhalt beschreiben">'+safe(d.detour_text||"")+'</textarea></label><label>Hinweis für Fahrgäste<textarea name="passenger_text" rows="2" placeholder="Text für Haltestellenanzeigen">'+safe(d.passenger_text||"")+'</textarea></label><label>Barrierefreiheit<textarea name="accessibility_text" rows="2" placeholder="z. B. Keine Rollstuhlmitnahme möglich">'+safe(d.accessibility_text||"")+'</textarea></label></div></details><div class="ops-trip-footer"><span class="ops-disposition-state">'+(d.id?"Gespeicherte Maßnahme: "+safe(actionLabels[d.action_type]||d.action_type):"Noch keine individuelle Maßnahme")+'</span><button class="primary-button" type="button" data-save-disposition>Disposition speichern</button></div></article>';
+    const passage=passageForIncident(i,t);
+    return '<article class="ops-trip-card" data-incident-id="'+i.id+'" data-trip-id="'+t.id+'"><div class="ops-trip-head"><div><strong>Linie '+safe(state.lines.find(l=>l.id===t.line_id)?.line_number||"?")+' · '+safe(t.trip_number||"Fahrt")+'</strong><span>'+safe(t.scheduled_departure_time||"—")+'–'+safe(t.scheduled_arrival_time||"—")+' · '+safe(first)+' → '+safe(last)+'</span></div><div><b>'+safe(vehicle)+'</b><small>Fahrer: '+safe(driver)+'</small></div></div><div class="ops-passage '+passage.kind+'"><strong>'+safe(passage.label)+'</strong><span>'+safe(passage.detail)+'</span></div><div class="ops-trip-controls"><label>Disposition<select name="action_type">'+Object.entries(actionLabels).map(([v,l])=>'<option value="'+v+'" '+((d.action_type||"continue")===v?"selected":"")+'>'+l+'</option>').join("")+'</select></label><label>Verspätung (Min.)<input name="delay_minutes" type="number" min="0" max="240" value="'+safe(d.delay_minutes??"")+'" placeholder="0"></label><label>Betroffene Haltestelle<select name="affected_stop_id"><option value="">Keine Auswahl</option>'+options+'</select></label><label>Ersatzhaltestelle (Umleitung)<select name="replacement_stop_id"><option value="">Keine Auswahl</option>'+replacementOptions+'</select></label><label>Neue Endhaltestelle<select name="end_stop_id"><option value="">Keine Auswahl</option>'+endOptions+'</select></label></div><details class="ops-trip-details"><summary>Umleitung und Fahrgastinformationen</summary><div class="ops-trip-detail-grid"><label>Umleitung / geänderter Fahrtweg<textarea name="detour_text" rows="2" placeholder="Neuen Fahrtweg oder Ersatzhalt beschreiben">'+safe(d.detour_text||"")+'</textarea></label><label>Hinweis für Fahrgäste<textarea name="passenger_text" rows="2" placeholder="Text für Haltestellenanzeigen">'+safe(d.passenger_text||"")+'</textarea></label><label>Barrierefreiheit<textarea name="accessibility_text" rows="2" placeholder="z. B. Keine Rollstuhlmitnahme möglich">'+safe(d.accessibility_text||"")+'</textarea></label></div></details><div class="ops-trip-footer"><span class="ops-disposition-state">'+(d.id?"Gespeicherte Maßnahme: "+safe(actionLabels[d.action_type]||d.action_type):"Noch keine individuelle Maßnahme")+'</span><button class="primary-button" type="button" data-save-disposition>Disposition speichern</button></div></article>';
   }
   function render(){
     const root=$("ops-incident-list"); if(!root)return;
