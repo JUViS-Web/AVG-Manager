@@ -28,14 +28,16 @@
     const date=rawDate.length===3?new Date(Number(rawDate[2]),Number(rawDate[1])-1,Number(rawDate[0])):new Date();
     const day=date.getDay(),dayType=day===0?"sunday_holiday":day===6?"saturday":"weekday";
     const calendarIds=new Set(state.calendars.filter(c=>c.service_type==="daily"||c.service_type===dayType).map(c=>c.id));
-    const rows=state.departures.filter(d=>d.stop_id===stopId&&d.trip&&d.trip.status!=="cancelled"&&calendarIds.has(d.trip.calendar_id)&&d.departure>=now)
+    const rows=state.departures.filter(d=>d.stop_id===stopId&&d.trip&&calendarIds.has(d.trip.calendar_id)&&d.departure>=now)
       .sort((a,b)=>a.departure.localeCompare(b.departure)).slice(0,7);
     $("passenger-board-departures").innerHTML=rows.length?rows.map(d=>{
       const line=state.lines.find(l=>l.id===d.trip.line_id);
       const destination=d.trip.direction===2?(line?.direction_2_name||"Endhaltestelle"):(line?.direction_1_name||"Endhaltestelle");
       const time=d.departure.slice(0,5);
       const note=d.trip.service_note_code?'<small class="station-trip-note">'+safe(d.trip.service_note_code)+'</small>':"";
-      return '<div class="station-departure-row"><strong class="station-line-number">'+safe(line?.line_number||"—")+'</strong><span class="station-destination">'+safe(destination)+'</span><span class="station-departure-time">'+safe(time)+'</span>'+note+'</div>';
+      const cancelled=d.trip.status==="cancelled";
+      const stateLabel=cancelled?'<small class="station-trip-note station-trip-cancelled">FÄLLT AUS</small>':note;
+      return '<div class="station-departure-row'+(cancelled?' cancelled':'')+'"><strong class="station-line-number">'+safe(line?.line_number||"—")+'</strong><span class="station-destination">'+safe(destination)+'</span><span class="station-departure-time">'+safe(time)+'</span>'+stateLabel+'</div>';
     }).join(""):'<div class="station-empty">Derzeit keine weiteren Abfahrten angezeigt.</div>';
     const notice=active.find(n=>!n.stop_id||n.stop_id===stopId);
     $("passenger-board-alert").className="station-alert"+(notice&&notice.severity!=="info"?" "+notice.severity:"");
@@ -112,7 +114,7 @@
       ]);
       if(stops.error||notices.error)throw stops.error||notices.error;
       state.stops=stops.data||[];state.notices=notices.data||[];fillStops();render();await loadDepartures();
-      state.channel=db().channel("avg-passenger-notices").on("postgres_changes",{event:"*",schema:"public",table:"avg_passenger_notices",filter:"operator_id=eq."+operatorId},()=>loadDataOnly()).subscribe();
+      state.channel=db().channel("avg-passenger-notices").on("postgres_changes",{event:"*",schema:"public",table:"avg_passenger_notices",filter:"operator_id=eq."+operatorId},()=>{loadDataOnly().then(()=>loadDepartures()).catch(error=>console.warn("Fahrgastanzeige aktualisieren:",error.message));}).subscribe();
     }catch(error){feedback("Fahrgastinformationen konnten nicht geladen werden: "+error.message,true);}
   }
   async function loadDataOnly(){
