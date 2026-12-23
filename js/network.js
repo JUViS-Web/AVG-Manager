@@ -3,7 +3,7 @@
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
   const state = {
     lines: [], stops: [], selectedLine: null, routeStops: [],
-    map: null, routeLayer: null, stopLayer: null,
+    map: null, routeLayer: null, stopLayer: null, autoRoadRoutingStarted:false,
     draftPoints: [], draftActive: false, drawing: false, initialized: false, pendingPoint: null, routing:false
   };
   const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -34,6 +34,12 @@
     if(state.selectedLine && state.lines.some(x=>x.id===state.selectedLine)) await selectLine(state.selectedLine);
     else if(state.selectedLine) state.selectedLine=null;
     renderMap();
+    // Beim ersten Öffnen automatisch alle aktiven Buslinien auf das Straßennetz legen.
+    // Straßenbahnen werden bewusst ausgelassen: Dafür ist eine eigene Gleistrassierung nötig.
+    if(!state.autoRoadRoutingStarted){
+      state.autoRoadRoutingStarted=true;
+      window.setTimeout(()=>routeAllLinesOnRoad(true),700);
+    }
   }
 
   function renderLineList() {
@@ -319,6 +325,7 @@
     return {points:route.geometry.coordinates.map(c=>[Number(c[1]),Number(c[0])]),distance:route.distance,duration:route.duration};
   }
   async function routeLineOnRoad(line,dirs=[1,2]){
+    if(line.mode!=="bus")throw new Error("Straßenrouting ist nur für Buslinien vorgesehen. Straßenbahnlinien benötigen eine eigene Gleistrassierung.");
     const geometry={...routeGeometry(line)};
     const results=[];
     for(const dir of dirs){
@@ -365,12 +372,12 @@
     }catch(error){say("network-line-feedback","Straßenroute konnte nicht berechnet werden: "+error.message,true);}
     finally{state.routing=false;if(button){button.disabled=false;button.textContent="Straßenroute berechnen";}}
   }
-  async function routeAllLinesOnRoad(){
+  async function routeAllLinesOnRoad(automatic=false){
     if(state.routing)return;
-    const lines=state.lines.filter(line=>line.status!=="archived");
-    if(!lines.length)return;
+    const lines=state.lines.filter(line=>line.status==="active"&&line.mode==="bus");
+    if(!lines.length){if(!automatic)say("network-line-feedback","Keine aktiven Buslinien zum Routen vorhanden.");return;}
     state.routing=true;
-    const button=$("network-route-all-roads");if(button){button.disabled=true;button.textContent="Berechne alle Linien …";}
+    const button=$("network-route-all-roads");if(button){button.disabled=true;button.textContent="Berechne Buslinien …";}
     let success=0,failed=[];
     try{
       for(let index=0;index<lines.length;index++){
@@ -384,12 +391,12 @@
       }
       renderLineList();renderMap();
       window.dispatchEvent(new CustomEvent("avg:network-routes-updated"));
-      const message=success+" von "+lines.length+" Linien auf Straßenverläufe umgestellt."+ (failed.length?" Fehler: "+failed.join(" | "):"");
+      const message=success+" von "+lines.length+" aktiven Buslinien auf Straßenverläufe umgestellt."+ (failed.length?" Fehler: "+failed.join(" | "):"");
       say("network-line-feedback",message,failed.length>0);
       $("network-map-hint").textContent=message;
     }finally{
       state.routing=false;
-      if(button){button.disabled=false;button.textContent="Alle Linien auf Straßen routen";}
+      if(button){button.disabled=false;button.textContent="Alle Buslinien auf Straßen routen";}
     }
   }
 
