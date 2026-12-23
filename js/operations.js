@@ -97,7 +97,7 @@
     if(passengerContent){
       await db().from("avg_passenger_notices").update({status:"expired",updated_at:new Date().toISOString()}).eq("source_trip_id",tripId);
       const notices=stopRows.map(s=>({operator_id:operatorId,stop_id:s.stop_id,source_trip_id:tripId,title:"Änderung "+(line?"Linie "+line.line_number:"Ihrer Fahrt"),content:passengerContent,severity:action==="cancel"||action==="mass_cancel"?"critical":"warning",status:"published",valid_from:new Date(operatingDate()+"T"+($("simulation-clock")?.textContent||"05:00:00")).toISOString(),valid_until:null,updated_at:new Date().toISOString()}));
-      if(notices.length){const {error:noticeError}=await db().from("avg_passenger_notices").insert(notices);if(noticeError)feedback("Disposition gespeichert, Fahrgastinformation fehlgeschlagen: "+noticeError.message,true);}
+      if(notices.length){const {error:noticeError}=await db().from("avg_passenger_notices").upsert(notices,{onConflict:"source_trip_id,stop_id"});if(noticeError)feedback("Disposition gespeichert, Fahrgastinformation fehlgeschlagen: "+noticeError.message,true);}
     }
     card.querySelector(".ops-disposition-state").textContent="Gespeichert: "+summary;
     feedback("Fahrt-Disposition gespeichert. "+(vehicle&&action!=="continue"?"Fahrer wurde per Busfunk informiert. ":"")+(passengerContent?"Fahrgastinformation wurde veröffentlicht.":""));
@@ -118,6 +118,14 @@
     ]);
     for(const q of queries)if(q.error)throw q.error;
     [state.incidents,state.lines,state.lineStops,state.stops,state.trips,state.tripStops,state.calendars,state.vehicles,state.duties,state.dispositions]=queries.map(q=>q.data||[]);
+    const resolvedIds=new Set(state.incidents.filter(i=>i.status==="resolved").map(i=>i.id));
+    state.incidents=state.incidents.filter(i=>i.status!=="resolved");
+    const stale=state.dispositions.filter(d=>resolvedIds.has(d.incident_id));
+    for(const d of stale){
+      await db().from("avg_trip_dispositions").update({status:"resolved",updated_at:new Date().toISOString()}).eq("id",d.id);
+      await db().from("avg_passenger_notices").update({status:"expired",updated_at:new Date().toISOString()}).eq("source_trip_id",d.trip_id);
+    }
+    state.dispositions=state.dispositions.filter(d=>!resolvedIds.has(d.incident_id));
     render();
     if(!state.channels.length){
       state.channels.push(db().channel("avg-ops-incidents").on("postgres_changes",{event:"*",schema:"public",table:"avg_incidents",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
