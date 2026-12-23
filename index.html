@@ -29,16 +29,8 @@
       <button class="tab" data-view="vehicles">Fahrzeuge</button>
       <button class="tab" data-view="staff">Personal</button>
       <button class="tab" data-view="reports">Auswertung</button>
-      <button class="tab" data-view="settings">Verwaltung</button>
     </nav>
-    <nav class="subtabs control-subtabs" id="control-subtabs" aria-label="Leitstellen-Untermenü" hidden>
-      <button class="subtab active" data-control-target="control-map-section">Betriebskarte</button>
-      <button class="subtab" data-control-target="control-incident-section">Störungsmanagement</button>
-      <button class="subtab" data-control-target="control-passenger-section">Haltestellen-Fahrgastinformation</button>
-      <button class="subtab" data-control-target="control-radio-section">Busfunk</button>
-      <button class="subtab" data-control-target="control-departure-section">Abfahrtsmonitor</button>
-      <button class="subtab" data-control-target="control-fleet-section">Fahrzeugstatus</button>
-    </nav>
+    
 
     <main class="workspace">
       <section class="view active" id="view-dashboard">
@@ -66,6 +58,14 @@
     <div><p class="eyebrow">BETRIEBSFÜHRUNG</p><h1>Leitstelle</h1><p class="subheading">Zentrale Überwachung und Disposition des AVG-Betriebs</p></div>
     <div class="heading-actions"><span class="system-status"><i></i><span id="control-db-status">Verbindung wird geprüft …</span></span><button class="secondary-button" id="control-refresh">Aktualisieren</button></div>
   </div>
+<nav class="subtabs control-subtabs" id="control-subtabs" aria-label="Leitstellen-Untermenü">
+      <button class="subtab active" data-control-target="control-map-section">Betriebskarte</button>
+      <button class="subtab" data-control-target="control-incident-section">Störungsmanagement</button>
+      <button class="subtab" data-control-target="control-passenger-section">Haltestellen-Fahrgastinformation</button>
+      <button class="subtab" data-control-target="control-radio-section">Busfunk</button>
+      <button class="subtab" data-control-target="control-departure-section">Abfahrtsmonitor</button>
+      <button class="subtab" data-control-target="control-fleet-section">Fahrzeugstatus</button>
+    </nav>
   <div class="control-statusbar">
     <div><span>Betriebstag</span><strong id="control-operating-date">22.12.2026</strong></div>
     <div><span>Simulationszeit</span><strong id="control-clock">05:00:00</strong></div>
@@ -324,7 +324,7 @@
   </div>
   <p class="control-footnote">Die aktuelle Auswertung verwendet vorhandene Stammdaten und Statusmeldungen. Eine echte Pünktlichkeitsquote benötigt später erfasste Ist-Ankunftszeiten; sie wird deshalb noch nicht künstlich berechnet.</p>
 </section>
-      <section class="view" id="view-settings"><div class="page-heading"><div><p class="eyebrow">SYSTEM</p><h1>Verwaltung</h1><p class="subheading">Unternehmen, Betriebshöfe und Programmeinstellungen</p></div></div><div class="placeholder-page"><h2>AVG-Unternehmensdaten</h2><p>Hauptbetriebshof: Hochkamp 9, 26655 Westerstede. Weitere Standorte können später ergänzt werden.</p><span class="panel-tag">MODUL NOCH NICHT IMPLEMENTIERT</span></div></section>
+      
     </main>
     <footer class="statusbar"><span><i class="status-dot"></i> AVG Manager · Entwicklungsstand</span><span>AVG – Ammerländer Verkehrsgesellschaft</span><span>Version 0.1.0</span></footer>
   </div>
