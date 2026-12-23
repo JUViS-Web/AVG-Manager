@@ -26,9 +26,6 @@
       if(stop)state.lineStops.forEach(x=>{const s=x.avg_stops;if(s?.latitude!=null&&s?.longitude!=null&&distKm(stop,s)<=1.2)ids.add(x.line_id);});
     }
     if(i.vehicle_id)state.trips.filter(t=>t.vehicle_id===i.vehicle_id).forEach(t=>ids.add(t.line_id));
-    const area=String(i.affected_area||"").toLocaleLowerCase("de-DE");
-    const center=areaCenters.find(x=>area.includes(x[0]));
-    if(center){const p={latitude:center[1],longitude:center[2]};state.lineStops.forEach(x=>{const s=x.avg_stops;if(s?.latitude!=null&&s?.longitude!=null&&distKm(p,s)<=2.5)ids.add(x.line_id);});}
     return [...ids];
   }
   function stopName(id){return state.stops.find(s=>s.id===id)?.name||"Haltestelle";}
@@ -50,10 +47,11 @@
     }).sort((a,b)=>String(a.scheduled_departure_time||"").localeCompare(String(b.scheduled_departure_time||"")));
   }
   function incidentPoint(i){
+    const lat=Number(i.location_latitude),lng=Number(i.location_longitude);
+    if(i.location_precision==="exact"&&Number.isFinite(lat)&&Number.isFinite(lng))
+      return {latitude:lat,longitude:lng,precision:"exact",label:i.location_address||"Exakter Kartenpunkt"};
     if(i.affected_stop_id){const stop=state.stops.find(s=>s.id===i.affected_stop_id);if(stop&&Number.isFinite(Number(stop.latitude))&&Number.isFinite(Number(stop.longitude)))return {latitude:Number(stop.latitude),longitude:Number(stop.longitude),precision:"exact",label:stop.name};}
-    const area=String(i.affected_area||"").toLocaleLowerCase("de-DE");
-    const center=areaCenters.find(x=>area.includes(x[0]));
-    return center?{latitude:center[1],longitude:center[2],precision:"approximate",label:center[0]}:null;
+    return null;
   }
   function pointSegmentDistanceKm(point,a,b){
     const latScale=111.32,lonScale=111.32*Math.cos(point.latitude*Math.PI/180);
