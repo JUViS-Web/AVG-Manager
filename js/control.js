@@ -414,7 +414,7 @@
     const {error}=await db().from("avg_incidents").update({status,resolved_at:status==="resolved"?new Date().toISOString():null}).eq("id",id);
     if(error){say("control-incident-feedback","Status konnte nicht geändert werden: "+error.message,true);return;}
     const incident=state.incidents.find(i=>i.id===id);if(incident){incident.status=status;incident.resolved_at=status==="resolved"?new Date().toISOString():null;}
-    renderIncidents();renderMetrics();
+    renderIncidents();renderMetrics();renderMap();
   }
   function initMap(){
     if(state.map)return;
@@ -432,6 +432,7 @@
     state.map=window.L.map("control-map",{zoomControl:true}).setView([53.256,7.927],11);
     window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(state.map);
     state.layers=window.L.layerGroup().addTo(state.map);
+    state.incidentLayer=window.L.layerGroup().addTo(state.map);
     state.vehicleLayer=window.L.layerGroup().addTo(state.map);
     setTimeout(()=>state.map?.invalidateSize(),150);
   }
@@ -458,6 +459,7 @@
       const point=[impact.location.lat,impact.location.lng];
       const color=incident.severity==="critical"?"#c0392b":incident.severity==="warning"?"#d18b22":"#3976a8";
       L.circle(point,{radius:impact.radius,color,weight:2,opacity:.9,fillColor:color,fillOpacity:.13,dashArray:"7 6"}).addTo(state.incidentLayer);
+      impact.lines.forEach(line=>{const geometry=line.route_geometry||{};["1","2"].forEach(dir=>{const points=geometry[dir];if(Array.isArray(points)&&points.length>1)L.polyline(points,{color,weight:7,opacity:.55,dashArray:"5 7"}).addTo(state.incidentLayer);});});
       const icon=L.divIcon({className:"avg-incident-marker-wrap",html:'<div class="avg-incident-marker '+safe(incident.severity)+'">!</div>',iconSize:[30,30],iconAnchor:[15,15]});
       const lineText=impact.lines.map(x=>safe(x.line_number)).join(", ")||"noch nicht ermittelt";
       const popup='<div class="avg-incident-popup"><strong>'+safe(incident.title)+'</strong><span>'+safe(impact.location.label)+'</span><span>Betroffene Linien: '+lineText+'</span><span>Haltestellen im Umkreis: '+impact.stops.length+'</span><button type="button" onclick="window.dispatchEvent(new CustomEvent(\'avg:open-incident\',{detail:{id:\''+incident.id+'\'}}))">Störung öffnen</button></div>';
@@ -540,7 +542,7 @@
     for(const [vehicleId,marker] of state.vehicleMarkers){
       if(!activeMarkers.has(vehicleId)){state.vehicleLayer.removeLayer(marker);state.vehicleMarkers.delete(vehicleId);}
     }
-    $("control-map-state").textContent=activeCount+" Fahrzeuge aktuell unterwegs · Positionen nach Fahrplan";
+    $("control-map-state").textContent=activeCount+" Fahrzeuge unterwegs · "+state.incidents.filter(i=>i.status!=="resolved").length+" aktive Störungen";
   }
   function wire(){
     $("control-refresh").addEventListener("click",loadAll);
