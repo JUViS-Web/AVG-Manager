@@ -4,7 +4,7 @@
   const state = {
     lines: [], stops: [], selectedLine: null, routeStops: [],
     map: null, routeLayer: null, stopLayer: null,
-    draftPoints: [], draftActive: false, drawing: false, initialized: false, pendingPoint: null
+    draftPoints: [], draftActive: false, drawing: false, initialized: false, pendingPoint: null, routing:false
   };
   const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const lineStatus = {draft:"Entwurf",active:"Aktiv",archived:"Archiviert"};
@@ -302,6 +302,96 @@
     say("network-line-feedback","Haltestellen wurden anhand des Streckenverlaufs automatisch sortiert.");
   }
 
+  const ROUTING_ENDPOINT="https://router.project-osrm.org/route/v1/driving/";
+  const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  async function requestRoadGeometry(rows){
+    const usable=rows.filter(row=>Number.isFinite(Number(row.avg_stops?.latitude))&&Number.isFinite(Number(row.avg_stops?.longitude)));
+    if(usable.length<2)throw new Error("Mindestens zwei Haltestellen mit gültigen Koordinaten sind erforderlich.");
+    if(usable.length>100)throw new Error("Zu viele Haltestellen für eine einzelne Routinganfrage.");
+    const coords=usable.map(row=>Number(row.avg_stops.longitude).toFixed(6)+","+Number(row.avg_stops.latitude).toFixed(6)).join(";");
+    const response=await fetch(ROUTING_ENDPOINT+coords+"?overview=full&geometries=geojson&steps=false&continue_straight=true");
+    if(!response.ok)throw new Error("Routingdienst antwortet mit HTTP "+response.status+".");
+    const result=await response.json();
+    if(result.code!=="Ok"||!result.routes?.[0]?.geometry?.coordinates?.length)throw new Error("Für diese Haltestellenfolge konnte keine durchgehende Straßenroute berechnet werden ("+(result.code||"unbekannt")+").");
+    const route=result.routes[0];
+    const maxSnap=Math.max(0,...(result.waypoints||[]).map(w=>Number(w.distance)||0));
+    if(maxSnap>250)throw new Error("Mindestens eine Haltestelle liegt mehr als 250 m vom Straßennetz entfernt. Bitte Koordinaten prüfen (max. "+Math.round(maxSnap)+" m).");
+    return {points:route.geometry.coordinates.map(c=>[Number(c[1]),Number(c[0])]),distance:route.distance,duration:route.duration};
+  }
+  async function routeLineOnRoad(line,dirs=[1,2]){
+    const geometry={...routeGeometry(line)};
+    const results=[];
+    for(const dir of dirs){
+      const {data,error}=await window.avgSupabase.from("avg_line_stops")
+        .select("stop_id,stop_sequence,avg_stops(id,name,latitude,longitude)")
+        .eq("line_id",line.id).eq("direction",dir).order("stop_sequence");
+      if(error)throw error;
+      let rows=data||[];
+      if(rows.length<2){
+        if(dir===2){
+          const first=await window.avgSupabase.from("avg_line_stops").select("stop_id,stop_sequence,avg_stops(id,name,latitude,longitude)").eq("line_id",line.id).eq("direction",1).order("stop_sequence");
+          if(first.error)throw first.error;
+          rows=[...(first.data||[])].reverse();
+        }else if(dir===1){
+          const second=await window.avgSupabase.from("avg_line_stops").select("stop_id,stop_sequence,avg_stops(id,name,latitude,longitude)").eq("line_id",line.id).eq("direction",2).order("stop_sequence");
+          if(second.error)throw second.error;
+          rows=[...(second.data||[])].reverse();
+        }
+      }
+      if(rows.length<2){results.push({dir,skipped:true,reason:"Keine Haltestellenfolge hinterlegt"});continue;}
+      const routed=await requestRoadGeometry(rows);
+      geometry[String(dir)]=routed.points;
+      results.push({dir,distance:routed.distance,duration:routed.duration,points:routed.points.length});
+      if(dir===1&&!(data||[]).length&&rows.length>=2)geometry["1"]=routed.points;
+      if(dir===2&&!(data||[]).length&&rows.length>=2)geometry["2"]=routed.points;
+    }
+    if(!results.some(x=>!x.skipped))throw new Error("Für diese Linie ist keine routbare Haltestellenfolge vorhanden.");
+    const {error}=await window.avgSupabase.from("avg_lines").update({route_geometry:geometry,updated_at:new Date().toISOString()}).eq("id",line.id);
+    if(error)throw error;
+    line.route_geometry=geometry;
+    return results;
+  }
+  async function routeSelectedLineOnRoad(){
+    const line=selected();if(!line||state.routing)return;
+    state.routing=true;
+    const button=$("network-route-road");if(button){button.disabled=true;button.textContent="Berechne Straßenroute …";}
+    try{
+      const result=await routeLineOnRoad(line,[direction()]);
+      say("network-line-feedback","Straßenroute für Linie "+line.line_number+" berechnet und gespeichert ("+result.filter(x=>!x.skipped).map(x=>x.points+" Punkte").join(", ")+").");
+      $("network-map-hint").textContent="Straßenverlauf gespeichert. Die Linie folgt jetzt dem Straßennetz.";
+      renderMap();
+      window.dispatchEvent(new CustomEvent("avg:network-routes-updated"));
+    }catch(error){say("network-line-feedback","Straßenroute konnte nicht berechnet werden: "+error.message,true);}
+    finally{state.routing=false;if(button){button.disabled=false;button.textContent="Straßenroute berechnen";}}
+  }
+  async function routeAllLinesOnRoad(){
+    if(state.routing)return;
+    const lines=state.lines.filter(line=>line.status!=="archived");
+    if(!lines.length)return;
+    state.routing=true;
+    const button=$("network-route-all-roads");if(button){button.disabled=true;button.textContent="Berechne alle Linien …";}
+    let success=0,failed=[];
+    try{
+      for(let index=0;index<lines.length;index++){
+        const line=lines[index];
+        $("network-map-hint").textContent="Straßenrouting "+(index+1)+"/"+lines.length+" · Linie "+line.line_number;
+        if(index>0)await wait(1100);
+        try{
+          await routeLineOnRoad(line,[1,2]);
+          success++;
+        }catch(error){failed.push("Linie "+line.line_number+": "+error.message);}
+      }
+      renderLineList();renderMap();
+      window.dispatchEvent(new CustomEvent("avg:network-routes-updated"));
+      const message=success+" von "+lines.length+" Linien auf Straßenverläufe umgestellt."+ (failed.length?" Fehler: "+failed.join(" | "):"");
+      say("network-line-feedback",message,failed.length>0);
+      $("network-map-hint").textContent=message;
+    }finally{
+      state.routing=false;
+      if(button){button.disabled=false;button.textContent="Alle Linien auf Straßen routen";}
+    }
+  }
+
   async function saveRoute() {
     const line=selected();if(!line)return;
     const points=state.draftActive?state.draftPoints:(routeGeometry(line)[String(direction())]||[]);
@@ -343,6 +433,8 @@
     $("network-draw-route").addEventListener("click",toggleDrawing);
     $("network-clear-route").addEventListener("click",clearDraft);
     $("network-save-route").addEventListener("click",saveRoute);
+    $("network-route-road")?.addEventListener("click",routeSelectedLineOnRoad);
+    $("network-route-all-roads")?.addEventListener("click",routeAllLinesOnRoad);
   }
 
   document.querySelector('.tab[data-view="network"]')?.addEventListener("click",()=>{
