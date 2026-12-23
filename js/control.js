@@ -159,14 +159,22 @@
   }
   function renderDepartures(){
     const clock=currentClock().slice(0,5);
+    const toMinutes=value=>{
+      const parts=String(value||"").split(":").map(Number);
+      return parts.length>=2&&Number.isFinite(parts[0])&&Number.isFinite(parts[1])?parts[0]*60+parts[1]:-1;
+    };
+    const nowMinutes=toMinutes(clock),windowEnd=nowMinutes+60;
     const rows=state.trips.map(t=>{
       const line=state.lines.find(l=>l.id===t.line_id),cal=state.calendars.find(x=>x.id===t.calendar_id),vehicle=state.vehicles.find(v=>v.id===t.vehicle_id);
-      return {...t,line,cal,vehicle};
+      return {...t,line,cal,vehicle,departureMinutes:toMinutes(timeOnly(t.scheduled_departure_time))};
     }).filter(t=>t.line&&t.cal&&calendarRuns(t.cal)&&serviceNoteRuns(t))
-      .sort((a,b)=>String(a.scheduled_departure_time||"").localeCompare(String(b.scheduled_departure_time||"")));
-    const visible=rows.filter(t=>t.status==="cancelled"||t.status==="running"||timeOnly(t.scheduled_departure_time)>=clock).slice(0,14);
-    $("control-departure-count").textContent=rows.length+" FAHRTEN";
-    if(!visible.length){$("control-departure-table").innerHTML='<tr><td colspan="8" class="table-empty">Für die aktuelle Simulationszeit stehen keine weiteren Fahrten an.</td></tr>';}
+      .sort((a,b)=>a.departureMinutes-b.departureMinutes);
+    const visible=rows.filter(t=>
+      t.status==="running"||
+      (t.departureMinutes>=nowMinutes&&t.departureMinutes<=windowEnd&&t.status!=="completed")
+    );
+    $("control-departure-count").textContent=visible.length+" FAHRTEN · 60 MIN";
+    if(!visible.length){$("control-departure-table").innerHTML='<tr><td colspan="8" class="table-empty">In den nächsten 60 Minuten sind keine Abfahrten vorgesehen.</td></tr>';}
     else $("control-departure-table").innerHTML=visible.map(t=>{
       const dir=t.direction===1?(t.line.direction_1_name||"Richtung 1"):(t.line.direction_2_name||"Richtung 2");
       const status=tripStatusLabels[t.status]||t.status||"Geplant";
@@ -174,7 +182,7 @@
       const actions=t.status==="planned"?'<button class="control-action control-dispatch-button" data-assign-trip="'+t.id+'">Zuweisen</button><button class="control-action" data-trip-start="'+t.id+'">Start</button><button class="control-action control-cancel-trip" data-trip-cancel="'+t.id+'">Ausfall</button>':t.status==="running"?'<button class="control-action" data-trip-finish="'+t.id+'">Beenden</button>':t.status==="completed"?'<span class="control-action-done">Abgeschlossen</span>':'<button class="control-action" data-trip-restore="'+t.id+'">Wieder freigeben</button>';
       return '<tr><td class="fleet-number">'+timeOnly(t.scheduled_departure_time)+'</td><td><strong style="color:'+safe(t.line.color||"#416b98")+'">'+safe(t.line.line_number)+'</strong></td><td>'+safe(dir)+'</td><td>'+safe(t.trip_number||"—")+'</td><td>'+timeOnly(t.scheduled_arrival_time)+'</td><td><select class="control-vehicle-select" data-trip-vehicle="'+t.id+'" aria-label="Fahrzeug für Fahrt '+safe(t.trip_number||"")+'"><option value="">Nicht zugewiesen</option>'+options+'</select></td><td><span class="control-status '+safe(t.status||"planned")+'">'+safe(status)+'</span></td><td><div class="control-dispatch-actions">'+actions+'</div></td></tr>';
     }).join("");
-    $("control-service-note").textContent="S-/F-Fahrten werden anhand des eingestellten Betriebstags und des hinterlegten niedersächsischen Schulferienkalenders gefiltert. Fahrzeugzuweisungen gelten für die jeweilige wiederkehrende Fahrt; bei der Disposition werden 5 Minuten Wendezeit berücksichtigt.";
+    $("control-service-note").textContent="Anzeigezeitraum: aktuelle Simulationszeit bis 60 Minuten im Voraus. Laufende Fahrten bleiben sichtbar. S-/F-Fahrten werden anhand des eingestellten Betriebstags und des Schulferienkalenders gefiltert. Fahrzeugzuweisungen gelten für die jeweilige wiederkehrende Fahrt.";
   }
   async function assignVehicle(tripId){
     const trip=state.trips.find(t=>t.id===tripId),select=document.querySelector('[data-trip-vehicle="'+tripId+'"]');
