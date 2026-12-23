@@ -97,6 +97,20 @@
         <label>Linie<select name="line_id" id="control-incident-line"><option value="">Keine Zuordnung</option></select></label>
         <label>Betroffene Haltestelle<select name="affected_stop_id" id="control-incident-stop"><option value="">Keine Zuordnung</option></select></label>
         <label class="control-wide">Ort / Streckenabschnitt<input name="affected_area" maxlength="180" placeholder="z. B. Westerstede, Am Markt / L815"></label>
+        <div class="control-wide incident-location-editor">
+          <div class="incident-location-heading"><strong>Exakter Unfall- / Störungsstandort</strong><span>Pflicht für eine genaue räumliche Analyse</span></div>
+          <p>Setze den Punkt direkt auf der Straße. Der Straßenname und die Koordinaten werden übernommen. Du kannst den Marker anschließend verschieben.</p>
+          <div id="incident-location-map" class="incident-location-map"></div>
+          <div class="incident-location-fields">
+            <label>Straße / genauer Bereich<input name="location_address" maxlength="240" placeholder="Wird durch Kartenklick ermittelt – bei Bedarf ergänzen"></label>
+            <button type="button" class="secondary-button" id="incident-location-clear">Standort löschen</button>
+          </div>
+          <input type="hidden" name="location_latitude">
+          <input type="hidden" name="location_longitude">
+          <input type="hidden" name="location_precision" value="approximate">
+          <div id="incident-location-status" class="incident-location-status" role="status">Noch kein genauer Standort gesetzt.</div>
+        </div>
+
         <label class="control-wide">Beschreibung<textarea name="description" rows="2" maxlength="1200" placeholder="Sachverhalt, Auswirkungen und Hinweise"></textarea></label>
         <label>Direkt zugeordnetes Fahrzeug<select name="vehicle_id" id="control-incident-vehicle"><option value="">Kein Fahrzeug</option></select></label>
         <div class="control-form-actions"><button class="primary-button" type="submit">Meldung aufnehmen</button><button class="secondary-button" type="button" id="control-simulate-police">Polizeimeldung simulieren</button><span id="control-incident-feedback" role="status"></span></div>
