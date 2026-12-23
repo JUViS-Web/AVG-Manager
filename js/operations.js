@@ -96,7 +96,7 @@
     const passengerContent=[payload.passenger_text,payload.accessibility_text,action!=="continue"?"Fahrtmaßnahme: "+summary:null].filter(Boolean).join(" · ");
     if(passengerContent){
       await db().from("avg_passenger_notices").update({status:"expired",updated_at:new Date().toISOString()}).eq("source_trip_id",tripId);
-      const notices=stopRows.map(s=>({operator_id:operatorId,stop_id:s.stop_id,source_trip_id:tripId,title:"Änderung "+(line?"Linie "+line.line_number:"Ihrer Fahrt"),content:passengerContent,severity:action==="cancel"||action==="mass_cancel"?"critical":"warning",status:"published",valid_from:incident?.started_at||new Date().toISOString(),valid_until:null,updated_at:new Date().toISOString()}));
+      const notices=stopRows.map(s=>({operator_id:operatorId,stop_id:s.stop_id,source_trip_id:tripId,title:"Änderung "+(line?"Linie "+line.line_number:"Ihrer Fahrt"),content:passengerContent,severity:action==="cancel"||action==="mass_cancel"?"critical":"warning",status:"published",valid_from:new Date(operatingDate()+"T"+($("simulation-clock")?.textContent||"05:00:00")).toISOString(),valid_until:null,updated_at:new Date().toISOString()}));
       if(notices.length){const {error:noticeError}=await db().from("avg_passenger_notices").insert(notices);if(noticeError)feedback("Disposition gespeichert, Fahrgastinformation fehlgeschlagen: "+noticeError.message,true);}
     }
     card.querySelector(".ops-disposition-state").textContent="Gespeichert: "+summary;
