@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = {stops:[],notices:[],channel:null,departures:[],lines:[],trips:[],calendars:[]};
+  const state = {stops:[],notices:[],channel:null,departures:[],lines:[],trips:[],calendars:[],dispositions:[]};
   const safe = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const stopName = id => state.stops.find(s=>s.id===id)?.name || "Alle Haltestellen";
   const statusLabel = {draft:"Entwurf",published:"Veröffentlicht",expired:"Abgelaufen"};
@@ -36,10 +36,11 @@
       const destination=d.trip.direction===2?(line?.direction_2_name||"Endhaltestelle"):(line?.direction_1_name||"Endhaltestelle");
       const time=d.departure.slice(0,5);
       const note=d.trip.service_note_code?'<small class="station-trip-note">'+safe(d.trip.service_note_code)+'</small>':"";
-      const operational=(window.avgOperationalEvents||[]).filter(e=>(!e.line_ids?.length||e.line_ids.includes(d.trip.line_id))&&(!e.vehicle_ids?.length||e.vehicle_ids.includes(d.trip.vehicle_id)));
-      const cancelled=d.trip.status==="cancelled"||operational.some(e=>["cancel","mass_cancel"].includes(e.action_type));
-      const delay=operational.find(e=>e.action_type==="delay");
-      const stateLabel=cancelled?'<small class="station-trip-note station-trip-cancelled">FÄLLT AUS</small>':delay?'<small class="station-trip-note">+'+safe(delay.delay_minutes||0)+' MIN</small>':note;
+      const decision=state.dispositions.find(x=>x.trip_id===d.trip.id);
+      const cancelled=d.trip.status==="cancelled"||["cancel","mass_cancel"].includes(decision?.action_type);
+      const skipped=decision?.action_type==="skip_stop"&&decision.affected_stop_id===stopId;
+      const delay=decision?.action_type==="delay"?decision:null;
+      const stateLabel=cancelled?'<small class="station-trip-note station-trip-cancelled">FÄLLT AUS</small>':skipped?'<small class="station-trip-note station-trip-cancelled">HALT ENTFÄLLT</small>':delay?'<small class="station-trip-note">+'+safe(delay.delay_minutes||0)+' MIN</small>':decision?.action_type==="detour"?'<small class="station-trip-note">UMLEITUNG</small>':decision?.action_type==="short_turn"?'<small class="station-trip-note">KURZFÜHRUNG</small>':note;
       return '<div class="station-departure-row'+(cancelled?' cancelled':'')+'"><strong class="station-line-number">'+safe(line?.line_number||"—")+'</strong><span class="station-destination">'+safe(destination)+'</span><span class="station-departure-time">'+safe(time)+'</span>'+stateLabel+'</div>';
     }).join(""):'<div class="station-empty">Derzeit keine weiteren Abfahrten angezeigt.</div>';
     const notice=active.find(n=>!n.stop_id||n.stop_id===stopId);
@@ -55,12 +56,16 @@
       db().from("avg_trip_stops").select("trip_id,stop_id,scheduled_departure_time").eq("stop_id",stopId).not("scheduled_departure_time","is",null),
       db().from("avg_trips").select("id,line_id,direction,trip_number,status,calendar_id,service_note_code,service_note_rule,scheduled_departure_time").eq("operator_id",operatorId),
       db().from("avg_lines").select("id,line_number,direction_1_name,direction_2_name").eq("operator_id",operatorId),
-      db().from("avg_service_calendars").select("id,service_type").eq("operator_id",operatorId)
+      db().from("avg_service_calendars").select("id,service_type").eq("operator_id",operatorId),
+      db().from("avg_trip_dispositions").select("trip_id,action_type,delay_minutes,affected_stop_id,end_stop_id,detour_text,passenger_text,accessibility_text").eq("operator_id",operatorId).eq("status","active")
     ]);
     for(const result of [times,trips,lines,calendars])if(result.error)throw result.error;
     state.trips=trips.data||[];state.lines=lines.data||[];state.calendars=calendars.data||[];
     const tripMap=new Map(state.trips.map(t=>[t.id,t]));
     state.departures=(times.data||[]).filter(t=>tripMap.has(t.trip_id)).map(t=>({...t,departure:String(t.scheduled_departure_time||"").slice(0,5),trip:tripMap.get(t.trip_id)}));
+    const {data:dispositions,error:dispositionError}=await db().from("avg_trip_dispositions").select("trip_id,action_type,delay_minutes,affected_stop_id,end_stop_id,detour_text,passenger_text,accessibility_text").eq("operator_id",operatorId).eq("status","active");
+    if(dispositionError)throw dispositionError;
+    state.dispositions=dispositions||[];
     preview();
   }
   function render(){
