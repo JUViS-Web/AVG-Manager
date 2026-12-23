@@ -516,3 +516,38 @@
 #view-control [id^="control-"][id$="-section"]{scroll-margin-top:16px}
 #view-control #control-passenger-section,#view-control #control-radio-section{margin-top:16px}
 @media(max-width:700px){.subtabs{padding:6px 10px}.subtab{padding:8px 10px;font-size:11px}}
+
+
+/* Personal- und Dienstplanung */
+.staff-metrics,.reports-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}
+.staff-layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(290px,1fr);gap:14px;align-items:start}
+.staff-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;padding:14px}
+.staff-form>label{display:flex;flex-direction:column;gap:5px;color:#667487;font-size:11px;font-weight:600}
+.staff-form input,.staff-form select,.table-toolbar input,.table-toolbar select{min-width:0;border:1px solid #d5dde6;border-radius:5px;padding:8px 9px;background:#fff;color:#27384b;font:12px "Segoe UI",Arial}
+.staff-qualification{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border:1px solid #dbe1e8;border-radius:6px;padding:10px}
+.staff-qualification legend{padding:0 5px;color:#647286;font-size:11px;font-weight:650}
+.staff-qualification label{display:flex;align-items:center;gap:7px;color:#455469;font-size:11px}
+.staff-qualification input{accent-color:#536f91}
+.staff-form .control-form-actions{grid-column:1/-1;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.table-toolbar{display:flex;gap:8px;padding:10px 12px;border-bottom:1px solid #e0e5eb}
+.table-toolbar input{flex:1}
+.table-toolbar select{width:auto}
+.staff-duty-panel{margin-top:14px}
+.staff-duty-create{padding:10px;border-bottom:1px solid #e0e5eb;background:#f8f9fb}
+.staff-duty-form{grid-template-columns:repeat(7,minmax(0,1fr));align-items:end;padding:4px}
+.staff-duty-form>button{min-height:34px;white-space:nowrap}
+.staff-duty-form>label{min-width:0}
+.staff-duty-form input,.staff-duty-form select{width:100%}
+.staff-duty-select{max-width:230px;border:1px solid #d4dce5;border-radius:4px;padding:6px;background:#fff;color:#2c3b4e;font:11px "Segoe UI",Arial}
+.staff-qualification-tags{display:flex;gap:4px;flex-wrap:wrap}
+.staff-qualification-tags span{padding:3px 6px;border-radius:3px;background:#edf1f5;color:#536477;font-size:9px}
+.staff-status-select{border:0;background:transparent;color:#536477;font-size:11px}
+.reports-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.report-breakdown{padding:12px 15px;display:grid;gap:12px}
+.report-line{display:grid;grid-template-columns:minmax(110px,1fr) minmax(90px,2fr) 42px;gap:10px;align-items:center;color:#5e6d80;font-size:11px}
+.report-track{height:8px;background:#edf0f4;border-radius:5px;overflow:hidden}
+.report-fill{height:100%;background:#7890aa;border-radius:5px}
+.report-value{text-align:right;font-variant-numeric:tabular-nums;color:#34465b;font-weight:700}
+.report-empty{padding:15px;color:#778496;font-size:12px}
+@media(max-width:900px){.staff-layout{grid-template-columns:1fr}.staff-duty-form{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:650px){.staff-metrics,.reports-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.reports-grid{grid-template-columns:1fr}.staff-duty-form{grid-template-columns:repeat(2,minmax(0,1fr))}.staff-form{grid-template-columns:1fr}.staff-form>label,.staff-qualification,.staff-form .control-form-actions{grid-column:1}.table-toolbar{flex-wrap:wrap}}
