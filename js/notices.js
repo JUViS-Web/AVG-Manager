@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = {stops:[],notices:[],channel:null,departures:[],lines:[],trips:[],calendars:[],dispositions:[]};
+  const state = {stops:[],notices:[],channel:null,departures:[],lines:[],trips:[],calendars:[],dispositions:[],endStopSequences:new Map()};
   const safe = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const stopName = id => state.stops.find(s=>s.id===id)?.name || "Alle Haltestellen";
   const statusLabel = {draft:"Entwurf",published:"Veröffentlicht",expired:"Abgelaufen"};
@@ -42,10 +42,13 @@
       const time=d.displayTime;
       const note=d.trip.service_note_code?'<small class="station-trip-note">'+safe(d.trip.service_note_code)+'</small>':"";
       const decision=state.dispositions.find(x=>x.trip_id===d.trip.id);
-      const cancelled=d.trip.status==="cancelled"||["cancel","mass_cancel"].includes(decision?.action_type);
+      const endSequence=decision?.action_type==="short_turn"?state.endStopSequences.get(d.trip.id):null;
+      const beyondEnd=endSequence!=null&&d.stop_sequence>endSequence;
+      const atEnd=endSequence!=null&&d.stop_sequence===endSequence;
+      const cancelled=d.trip.status==="cancelled"||["cancel","mass_cancel"].includes(decision?.action_type)||beyondEnd;
       const skipped=decision?.action_type==="skip_stop"&&decision.affected_stop_id===stopId;
       const delay=decision?.action_type==="delay"?decision:null;
-      const stateLabel=cancelled?'<small class="station-trip-note station-trip-cancelled">FÄLLT AUS</small>':skipped?'<small class="station-trip-note station-trip-cancelled">HALT ENTFÄLLT</small>':delay?'<small class="station-trip-note">+'+safe(delay.delay_minutes||0)+' MIN</small>':decision?.action_type==="detour"?'<small class="station-trip-note">UMLEITUNG</small>':decision?.action_type==="short_turn"?'<small class="station-trip-note">KURZFÜHRUNG</small>':note;
+      const stateLabel=cancelled?'<small class="station-trip-note station-trip-cancelled">'+(beyondEnd?"FÄHRT NICHT BIS HIER":"FÄLLT AUS")+'</small>':skipped?'<small class="station-trip-note station-trip-cancelled">HALT ENTFÄLLT</small>':atEnd?'<small class="station-trip-note">ENDHALT</small>':delay?'<small class="station-trip-note">+'+safe(delay.delay_minutes||0)+' MIN</small>':decision?.action_type==="detour"?'<small class="station-trip-note">UMLEITUNG</small>':decision?.action_type==="short_turn"?'<small class="station-trip-note">KURZFÜHRUNG</small>':note;
       return '<div class="station-departure-row'+(cancelled?' cancelled':'')+'"><strong class="station-line-number">'+safe(line?.line_number||"—")+'</strong><span class="station-destination">'+safe(destination)+'</span><span class="station-departure-time">'+safe(time)+'</span>'+stateLabel+'</div>';
     }).join(""):'<div class="station-empty">Derzeit keine weiteren Abfahrten angezeigt.</div>';
     const notice=active.find(n=>!n.stop_id||n.stop_id===stopId);
@@ -58,7 +61,7 @@
     const stopId=$("passenger-board-stop")?.value;
     if(!stopId){state.departures=[];preview();return;}
     const [times,trips,lines,calendars]=await Promise.all([
-      db().from("avg_trip_stops").select("trip_id,stop_id,scheduled_departure_time").eq("stop_id",stopId).not("scheduled_departure_time","is",null),
+      db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence,scheduled_departure_time").eq("stop_id",stopId).not("scheduled_departure_time","is",null),
       db().from("avg_trips").select("id,line_id,direction,trip_number,status,calendar_id,service_note_code,service_note_rule,scheduled_departure_time").eq("operator_id",operatorId),
       db().from("avg_lines").select("id,line_number,direction_1_name,direction_2_name").eq("operator_id",operatorId),
       db().from("avg_service_calendars").select("id,service_type").eq("operator_id",operatorId)
@@ -70,6 +73,13 @@
     const {data:dispositions,error:dispositionError}=await db().from("avg_trip_dispositions").select("trip_id,action_type,delay_minutes,affected_stop_id,end_stop_id,detour_text,passenger_text,accessibility_text").eq("operator_id",operatorId).eq("status","active");
     if(dispositionError)throw dispositionError;
     state.dispositions=dispositions||[];
+    const endIds=[...new Set(state.dispositions.filter(x=>x.action_type==="short_turn"&&x.end_stop_id).map(x=>x.end_stop_id))];
+    state.endStopSequences=new Map();
+    if(endIds.length){
+      const {data:endRows,error:endError}=await db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence").in("stop_id",endIds);
+      if(endError)throw endError;
+      (endRows||[]).forEach(row=>state.endStopSequences.set(row.trip_id,row.stop_sequence));
+    }
     preview();
   }
   function render(){
