@@ -24,6 +24,7 @@
     <nav class="tabs" aria-label="Hauptnavigation">
       <button class="tab active" data-view="dashboard">Start</button>
       <button class="tab" data-view="control">Leitstelle</button>
+      <button class="tab" data-view="operations">Betriebsmanagement</button>
       <button class="tab" data-view="planning">Fahrplanung</button>
       <button class="tab" data-view="network">Linien &amp; Netz</button>
       <button class="tab" data-view="vehicles">Fahrzeuge</button>
@@ -160,6 +161,37 @@
     </section>
   </div>
 </section>
+      <section class="view" id="view-operations">
+ <div class="page-heading"><div><p class="eyebrow">BETRIEBSFÜHRUNG · DISPOSITION</p><h1>Betriebsablauf- und Betriebsstörungsmanagement</h1><p class="subheading">Meldungen aufnehmen, Auswirkungen planen und Maßnahmen netzweit ausspielen</p></div><div class="heading-actions"><span class="system-status"><i></i> Zentrale Maßnahmensteuerung</span></div></div>
+ <div class="ops-metrics"><article><span>Aktive Maßnahmen</span><strong id="ops-active-count">0</strong></article><article><span>Geplant</span><strong id="ops-planned-count">0</strong></article><article><span>Weitergabe</span><strong>Busfunk · Fahrgastanzeige</strong></article></div>
+ <div class="ops-layout">
+  <section class="panel ops-editor"><div class="panel-heading"><div><h2>Betriebsvorgang anlegen</h2><p>Eine Maßnahme kann mehrere Linien und Haltestellen betreffen</p></div><span class="panel-tag">NEUER VORGANG</span></div>
+   <form id="ops-form" class="ops-form">
+    <input type="hidden" name="id">
+    <label>Meldungsart<select name="event_type"><option value="construction">Baustelle</option><option value="traffic">Verkehrsstörung / Unfall</option><option value="police">Polizeieinsatz</option><option value="weather">Wetterwarnung</option><option value="school">Schulausfall</option><option value="technical">Technischer Defekt</option><option value="delay">Verspätungsmeldung</option><option value="other">Sonstiges</option></select></label>
+    <label>Quelle<select name="source_type"><option value="leitstelle">Leitstelle</option><option value="fahrer">Fahrer</option><option value="polizei">Polizei</option><option value="feuerwehr">Feuerwehr</option><option value="verkehr">Verkehrsbehörde</option><option value="wetter">Wetterdienst</option><option value="schule">Schule / Schulträger</option></select></label>
+    <label>Status<select name="status"><option value="planned">Geplant</option><option value="active">Aktiv</option></select></label>
+    <label>Priorität<select name="severity"><option value="info">Information</option><option value="warning" selected>Störung</option><option value="critical">Betriebsbehindernd</option></select></label>
+    <label class="ops-wide">Titel<input name="title" maxlength="160" required placeholder="z. B. Vollsperrung Ortsdurchfahrt"></label>
+    <label class="ops-wide">Ort / betroffener Bereich<input name="affected_area" maxlength="220" placeholder="z. B. Westerstede und umliegende Ortschaften"></label>
+    <label>Beginn<input name="starts_at" type="datetime-local" required></label><label>Ende (optional)<input name="ends_at" type="datetime-local"></label>
+    <label>Maßnahme<select name="action_type"><option value="information">Nur Information</option><option value="delay">Verspätung eintragen</option><option value="cancel">Fahrtausfall</option><option value="detour">Umleitung</option><option value="short_turn">Teilstrecke / vorzeitige Wende</option><option value="skip_stop">Haltestelle entfällt</option><option value="accessibility">Eingeschränkte Barrierefreiheit</option><option value="mass_cancel">Sammelausfall mehrerer Linien</option></select></label>
+    <label>Verspätung in Minuten<input name="delay_minutes" type="number" min="0" max="240" placeholder="z. B. 15"></label>
+    <div class="ops-wide"><strong>Betroffene Linien</strong><div id="ops-line-list" class="ops-line-list"></div><label class="ops-check"><input type="checkbox" name="all_lines"> Alle Linien (netzweiter Sammelausfall)</label></div>
+    <label class="ops-wide">Sachverhalt / interne Bemerkung<textarea name="description" rows="3" maxlength="1500" placeholder="Was ist passiert? Welche Bereiche sind betroffen?"></textarea></label>
+    <label class="ops-wide">Umleitung / geänderter Fahrtweg<textarea name="detour_text" rows="2" maxlength="1200" placeholder="z. B. Fahrt endet an Haltestelle 2; Haltestelle 4 wird ersatzweise angefahren."></textarea></label>
+    <label class="ops-wide">Hinweis für Fahrgäste<textarea name="passenger_text" rows="2" maxlength="1000" placeholder="Text, der auf den Haltestellenanzeigen erscheinen soll."></textarea></label>
+    <label class="ops-wide">Barrierefreiheit / Beförderung<textarea name="accessibility_text" rows="2" maxlength="600" placeholder="z. B. Heute keine Rollstuhlmitnahme möglich."></textarea></label>
+    <div class="ops-wide ops-check-row"><label class="ops-check"><input type="checkbox" name="notify_drivers" checked> Betroffene Fahrer automatisch per Busfunk informieren</label><label class="ops-check"><input type="checkbox" name="notify_passengers" checked> Haltestellen-Fahrgastinformation automatisch veröffentlichen</label></div>
+    <p id="ops-action-hint" class="ops-hint ops-wide">Die Maßnahme wird im angegebenen Zeitraum auf ausgewählte Linien angewendet.</p>
+    <div class="ops-wide ops-form-actions"><button class="primary-button" type="submit">Vorgang speichern und weitergeben</button><button class="secondary-button" type="button" id="ops-reset">Zurücksetzen</button><span id="ops-feedback" role="status"></span></div>
+   </form>
+  </section>
+  <section class="panel"><div class="panel-heading"><div><h2>Betriebslage und Maßnahmen</h2><p>Aktive, geplante und aufgehobene Vorgänge</p></div><span class="panel-tag">VORGANGSLISTE</span></div><div id="ops-event-list" class="ops-event-list"><div class="table-empty">Betriebsvorgänge werden geladen …</div></div></section>
+ </div>
+ <p class="ops-disclaimer">Hinweis: Die automatische Weitergabe an Fahrer und Haltestellen wird in dieser Ausbaustufe umgesetzt. Umleitungen und Teilstrecken werden als Dispositionsanweisung und Fahrgastinformation geführt; eine automatische Neuberechnung der geografischen Fahrwege und Fahrzeiten ist ein weiterer Ausbauschritt.</p>
+</section>
+
       <section class="view" id="view-planning">
   <div class="page-heading"><div><p class="eyebrow">FAHRPLANUNG</p><h1>Fahrplanung</h1><p class="subheading">Wiederkehrende Fahrten, Verkehrstage und Fahrt-Hinweise verwalten</p></div><div class="heading-actions"><span class="system-status"><i></i><span id="timetable-status">Datenbank wird geladen …</span></span></div></div>
   <div class="timetable-toolbar panel">
@@ -337,6 +369,7 @@
   <script src="./js/control.js"></script>
   <script src="./js/radio.js"></script>
   <script src="./js/notices.js"></script>
+  <script src="./js/operations.js"></script>
   <script src="./js/staff.js"></script>
   <script src="./js/reports.js"></script>
   <script src="./js/timetable.js"></script>
