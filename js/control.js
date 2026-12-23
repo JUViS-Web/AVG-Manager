@@ -290,6 +290,7 @@
     document.querySelector('[data-control-target="control-map-section"]')?.click();
     setTimeout(()=>{
       if(!state.map)return;
+      state.map.invalidateSize();
       state.map.setView([impact.location.lat,impact.location.lng],13);
       const marker=state.incidentLayer?.getLayers().find(layer=>layer.options?.incidentId===id);
       marker?.openPopup();
@@ -313,7 +314,7 @@
         '<div class="incident-impact-summary"><strong>Betroffenheitsanalyse</strong><span>'+(impact.location?safe(impact.location.label)+" · "+impact.location.precision:"Keine eindeutige Kartenposition")+'</span><span>Linien: '+safe(lineNames||"Noch nicht ermittelt")+'</span><span>Haltestellen im Umkreis: '+impact.stops.length+(stopNames?" · "+safe(stopNames):"")+'</span><span>Fahrzeuge im betroffenen Umlauf: '+targets.length+'</span></div>'+
         (i.description?'<p>'+safe(i.description)+'</p>':"")+
         '<div class="control-incident-actions"><span class="control-status '+(i.status==="resolved"?"resolved":"")+'">'+safe(incidentStatus[i.status]||i.status)+'</span><button class="control-action" data-incident-map="'+i.id+'">Auf Karte zeigen</button><button class="control-action" data-incident-edit="'+i.id+'">Bearbeiten</button>'+(i.status==="open"?'<button class="control-action" data-incident-progress="'+i.id+'">Übernehmen</button>':"")+(i.status!=="resolved"?'<button class="control-action" data-incident-resolve="'+i.id+'">Erledigen</button>':"")+(i.confirmation_status==="received"?'<button class="control-action" data-incident-check="'+i.id+'">Prüfung starten</button>':"")+(i.confirmation_status==="checking"?'<button class="control-action" data-incident-confirm="'+i.id+'">Als bestätigt markieren</button>':"")+'</div>'+
-        (i.status!=="resolved"?'<details class="incident-dispatch" open><summary>Betroffene Fahrzeuge informieren ('+assignments.length+' bereits zugeordnet)</summary><div class="incident-dispatch-list">'+targets.map(v=>'<label><input type="checkbox" data-incident-vehicle="'+i.id+'" value="'+v.id+'" '+(assignments.some(d=>d.vehicle_id===v.id)?'checked':"")+(impact.vehicles.some(x=>x.id===v.id)||!impact.vehicles.length?' checked':'')+'> '+(v.mode==="tram"?"Tram ":"Bus ")+fleetNo(v.fleet_number)+'</label>').join("")+'</div><button class="control-action incident-dispatch-send" data-dispatch-incident="'+i.id+'">Ausgewählte Fahrer per Busfunk informieren</button></details>':"")+
+        (i.status!=="resolved"?'<details class="incident-dispatch" open><summary>Betroffene Fahrzeuge informieren ('+assignments.length+' bereits zugeordnet)</summary><div class="incident-dispatch-list">'+targets.map(v=>'<label><input type="checkbox" data-incident-vehicle="'+i.id+'" value="'+v.id+'" '+(assignments.some(d=>d.vehicle_id===v.id)||impact.vehicles.some(x=>x.id===v.id)||!impact.vehicles.length?' checked':'')+'> '+(v.mode==="tram"?"Tram ":"Bus ")+fleetNo(v.fleet_number)+'</label>').join("")+'</div><button class="control-action incident-dispatch-send" data-dispatch-incident="'+i.id+'">Ausgewählte Fahrer per Busfunk informieren</button></details>':"")+
         '</article>';
     }).join("");
     list.querySelectorAll("[data-incident-map]").forEach(b=>b.addEventListener("click",()=>focusIncidentOnMap(b.dataset.incidentMap)));
