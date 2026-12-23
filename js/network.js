@@ -358,7 +358,7 @@
       if(dir===1&&!(data||[]).length&&rows.length>=2)geometry["1"]=routed.points;
       if(dir===2&&!(data||[]).length&&rows.length>=2)geometry["2"]=routed.points;
     }
-    if(!results.some(x=>!x.skipped))throw new Error("Für diese Linie ist keine routbare Haltestellenfolge vorhanden.");
+    if(!results.some(x=>!x.skipped)&&!results.some(x=>x.reason==="Straßenroute bereits vorhanden"))throw new Error("Für diese Linie ist keine routbare Haltestellenfolge vorhanden.");
     const {error}=await window.avgSupabase.from("avg_lines").update({route_geometry:geometry,updated_at:new Date().toISOString()}).eq("id",line.id);
     if(error)throw error;
     line.route_geometry=geometry;
