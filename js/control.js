@@ -175,7 +175,6 @@
       return {...t,line,cal,vehicle,decision,departureMinutes:toMinutes(timeOnly(t.scheduled_departure_time))+delay,arrivalMinutes:toMinutes(timeOnly(t.scheduled_arrival_time))+delay};
     }).filter(t=>t.line&&t.cal&&calendarRuns(t.cal)&&serviceNoteRuns(t))
       .sort((a,b)=>a.departureMinutes-b.departureMinutes);
-    const dispositions=window.avgTripDispositions||[];
     const visible=rows.filter(t=>
       t.status==="running"||
       (t.departureMinutes>=nowMinutes&&t.departureMinutes<=windowEnd&&t.status!=="completed")
