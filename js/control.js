@@ -169,6 +169,7 @@
       return {...t,line,cal,vehicle,departureMinutes:toMinutes(timeOnly(t.scheduled_departure_time))};
     }).filter(t=>t.line&&t.cal&&calendarRuns(t.cal)&&serviceNoteRuns(t))
       .sort((a,b)=>a.departureMinutes-b.departureMinutes);
+    const operationalEvents=(window.avgOperationalEvents||[]).filter(e=>e.action_type!=="information"&&e.action_type!=="accessibility");
     const visible=rows.filter(t=>
       t.status==="running"||
       (t.departureMinutes>=nowMinutes&&t.departureMinutes<=windowEnd&&t.status!=="completed")
@@ -177,10 +178,13 @@
     if(!visible.length){$("control-departure-table").innerHTML='<tr><td colspan="8" class="table-empty">In den nächsten 60 Minuten sind keine Abfahrten vorgesehen.</td></tr>';}
     else $("control-departure-table").innerHTML=visible.map(t=>{
       const dir=t.direction===1?(t.line.direction_1_name||"Richtung 1"):(t.line.direction_2_name||"Richtung 2");
-      const status=tripStatusLabels[t.status]||t.status||"Geplant";
+      const effects=operationalEvents.filter(e=>(!e.line_ids?.length||e.line_ids.includes(t.line_id))&&(!e.vehicle_ids?.length||e.vehicle_ids.includes(t.vehicle_id)));
+      const cancellation=effects.find(e=>["cancel","mass_cancel"].includes(e.action_type));
+      const delayEvent=effects.find(e=>e.action_type==="delay");
+      const status=cancellation?"Fällt aus":delayEvent?"+"+(delayEvent.delay_minutes||0)+" Min. Verspätung":tripStatusLabels[t.status]||t.status||"Geplant";
       const options=state.vehicles.filter(v=>vehicleCanRun(v,t.line)).map(v=>'<option value="'+v.id+'" '+(v.id===t.vehicle_id?"selected":"")+'>'+fleetNo(v.fleet_number)+' · '+(v.mode==="bus"?"Bus":"Straßenbahn")+'</option>').join("");
       const actions=t.status==="planned"?'<button class="control-action control-dispatch-button" data-assign-trip="'+t.id+'">Zuweisen</button><button class="control-action" data-trip-start="'+t.id+'">Start</button><button class="control-action control-cancel-trip" data-trip-cancel="'+t.id+'">Ausfall</button>':t.status==="running"?'<button class="control-action" data-trip-finish="'+t.id+'">Beenden</button>':t.status==="completed"?'<span class="control-action-done">Abgeschlossen</span>':'<button class="control-action" data-trip-restore="'+t.id+'">Wieder freigeben</button>';
-      return '<tr><td class="fleet-number">'+timeOnly(t.scheduled_departure_time)+'</td><td><strong style="color:'+safe(t.line.color||"#416b98")+'">'+safe(t.line.line_number)+'</strong></td><td>'+safe(dir)+'</td><td>'+safe(t.trip_number||"—")+'</td><td>'+timeOnly(t.scheduled_arrival_time)+'</td><td><select class="control-vehicle-select" data-trip-vehicle="'+t.id+'" aria-label="Fahrzeug für Fahrt '+safe(t.trip_number||"")+'"><option value="">Nicht zugewiesen</option>'+options+'</select></td><td><span class="control-status '+safe(t.status||"planned")+'">'+safe(status)+'</span></td><td><div class="control-dispatch-actions">'+actions+'</div></td></tr>';
+      return '<tr><td class="fleet-number">'+timeOnly(t.scheduled_departure_time)+'</td><td><strong style="color:'+safe(t.line.color||"#416b98")+'">'+safe(t.line.line_number)+'</strong></td><td>'+safe(dir)+'</td><td>'+safe(t.trip_number||"—")+'</td><td>'+timeOnly(t.scheduled_arrival_time)+'</td><td><select class="control-vehicle-select" data-trip-vehicle="'+t.id+'" aria-label="Fahrzeug für Fahrt '+safe(t.trip_number||"")+'"><option value="">Nicht zugewiesen</option>'+options+'</select></td><td><span class="control-status '+(cancellation?"cancelled":delayEvent?"delayed":safe(t.status||"planned"))+'">'+safe(status)+'</span>+(effects.some(e=>e.detour_text||e.accessibility_text)?'<small class="ops-inline-note">'+safe(effects.map(e=>[e.detour_text,e.accessibility_text].filter(Boolean).join(" · ")).filter(Boolean).join(" | "))+'</small>':"")</td><td><div class="control-dispatch-actions">'+actions+'</div></td></tr>';
     }).join("");
     $("control-service-note").textContent="Anzeigezeitraum: aktuelle Simulationszeit bis 60 Minuten im Voraus. Laufende Fahrten bleiben sichtbar. S-/F-Fahrten werden anhand des eingestellten Betriebstags und des Schulferienkalenders gefiltert. Fahrzeugzuweisungen gelten für die jeweilige wiederkehrende Fahrt.";
   }
@@ -597,6 +601,7 @@
   function wire(){
     $("control-refresh").addEventListener("click",loadAll);
     window.addEventListener("avg:incident-created",loadAll);
+    window.addEventListener("avg:operations-updated",renderDepartures);
     window.addEventListener("avg:open-incident",event=>{const target=event.detail?.id;if(target){document.querySelector('[data-control-target="control-incident-section"]')?.click();setTimeout(()=>editIncident(target),100);}});
     $("control-incident-form").addEventListener("submit",createIncident);
     $("control-simulate-police").addEventListener("click",simulatePoliceReport);
