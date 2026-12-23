@@ -56,8 +56,7 @@
       db().from("avg_trip_stops").select("trip_id,stop_id,scheduled_departure_time").eq("stop_id",stopId).not("scheduled_departure_time","is",null),
       db().from("avg_trips").select("id,line_id,direction,trip_number,status,calendar_id,service_note_code,service_note_rule,scheduled_departure_time").eq("operator_id",operatorId),
       db().from("avg_lines").select("id,line_number,direction_1_name,direction_2_name").eq("operator_id",operatorId),
-      db().from("avg_service_calendars").select("id,service_type").eq("operator_id",operatorId),
-      db().from("avg_trip_dispositions").select("trip_id,action_type,delay_minutes,affected_stop_id,end_stop_id,detour_text,passenger_text,accessibility_text").eq("operator_id",operatorId).eq("status","active")
+      db().from("avg_service_calendars").select("id,service_type").eq("operator_id",operatorId)
     ]);
     for(const result of [times,trips,lines,calendars])if(result.error)throw result.error;
     state.trips=trips.data||[];state.lines=lines.data||[];state.calendars=calendars.data||[];
