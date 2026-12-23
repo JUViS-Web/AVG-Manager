@@ -638,6 +638,11 @@
     state.initialized=true;
     initMap();
     loadAll();
+    window.addEventListener("avg:network-routes-updated",async()=>{
+      if(!db())return;
+      const {data,error}=await db().from("avg_lines").select("id,line_number,mode,name,color,status,route_geometry,direction_1_name,direction_2_name").neq("status","archived").order("line_number");
+      if(!error){state.lines=data||[];renderMap();}
+    });
     document.querySelector('.tab[data-view="control"]')?.addEventListener("click",()=>{
       initMap();setTimeout(()=>state.map?.invalidateSize(),100);loadAll();
     });
