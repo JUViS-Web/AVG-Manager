@@ -514,8 +514,16 @@
     try{
       const scenario=policeScenarios[Math.floor(Math.random()*policeScenarios.length)];
       const line=null;
+      // Simulationsmeldungen erhalten einen realen Netzpunkt: zufällig eine georeferenzierte AVG-Haltestelle.
+      // So können Linien- und Fahrtenauswirkungen räumlich wie bei einer manuell gesetzten Meldung geprüft werden.
+      const candidateStops=[...new Map(state.stops.filter(row=>row.avg_stops&&row.avg_stops.latitude!=null&&row.avg_stops.longitude!=null).map(row=>[row.stop_id,row])).values()];
+      if(!candidateStops.length)throw new Error("Keine georeferenzierte Haltestelle für den Simulationsstandort geladen.");
+      const selectedStop=candidateStops[Math.floor(Math.random()*candidateStops.length)];
+      const stop=selectedStop.avg_stops;
+      const latitude=Number(stop.latitude),longitude=Number(stop.longitude);
+      const simulatedAddress="Simulationspunkt an Haltestelle "+stop.name;
       const sourceKey="police-sim:"+operatorId+":"+Date.now();
-      const payload={operator_id:operatorId,title:scenario.title,description:scenario.description,severity:scenario.severity,status:"open",line_id:line?.id||null,source_type:"polizei",source_name:"Polizeileitstelle (Simulation)",confirmation_status:"received",affected_area:scenario.area,source_key:sourceKey};
+      const payload={operator_id:operatorId,title:scenario.title,description:scenario.description,severity:scenario.severity,status:"open",line_id:line?.id||null,source_type:"polizei",source_name:"Polizeileitstelle (Simulation)",confirmation_status:"received",affected_area:scenario.area,location_latitude:latitude,location_longitude:longitude,location_address:simulatedAddress,location_precision:"exact",affected_stop_id:selectedStop.stop_id,source_key:sourceKey};
       const {data,error}=await db().from("avg_incidents").insert(payload).select().single();
       if(error)throw error;
       await db().from("avg_radio_messages").insert({operator_id:operatorId,direction:"system_to_control",sender_type:"system",sender_label:"Polizeileitstelle (Simulation)",line_id:line?.id||null,message_type:"traffic",content:"Neue simulierte Polizeimeldung: "+scenario.title+". "+scenario.area+". "+scenario.description,source_key:sourceKey});
