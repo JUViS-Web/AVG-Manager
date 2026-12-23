@@ -521,7 +521,19 @@
       const selectedStop=candidateStops[Math.floor(Math.random()*candidateStops.length)];
       const stop=selectedStop.avg_stops;
       const latitude=Number(stop.latitude),longitude=Number(stop.longitude);
-      const simulatedAddress="Simulationspunkt an Haltestelle "+stop.name;
+      let simulatedAddress="Simulationspunkt an Haltestelle "+stop.name;
+      // Straßenadresse ergänzen, wenn der kostenlose OSM-Geocoder erreichbar ist.
+      try{
+        const response=await fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat="+encodeURIComponent(latitude)+"&lon="+encodeURIComponent(longitude)+"&zoom=18&addressdetails=1&accept-language=de");
+        if(response.ok){
+          const geo=await response.json(),a=geo.address||{};
+          const road=a.road||a.pedestrian||a.path||"";
+          const number=a.house_number?" "+a.house_number:"";
+          const area=a.suburb||a.neighbourhood||a.village||a.town||a.city||"";
+          const address=[road+number,area].filter(Boolean).join(", ");
+          if(address)simulatedAddress=address+" (Simulationspunkt nahe "+stop.name+")";
+        }
+      }catch(_){}
       const sourceKey="police-sim:"+operatorId+":"+Date.now();
       const payload={operator_id:operatorId,title:scenario.title,description:scenario.description,severity:scenario.severity,status:"open",line_id:line?.id||null,source_type:"polizei",source_name:"Polizeileitstelle (Simulation)",confirmation_status:"received",affected_area:scenario.area,location_latitude:latitude,location_longitude:longitude,location_address:simulatedAddress,location_precision:"exact",affected_stop_id:selectedStop.stop_id,source_key:sourceKey};
       const {data,error}=await db().from("avg_incidents").insert(payload).select().single();
