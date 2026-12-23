@@ -100,11 +100,13 @@
       const {error:radioError}=await db().from("avg_radio_messages").insert(msg);
       if(radioError)feedback("Disposition gespeichert, Busfunk-Weitergabe fehlgeschlagen: "+radioError.message,true);
     }
-    const stopRows=tripStops(tripId);
+    const allStopRows=tripStops(tripId);
+    const endIndex=payload.end_stop_id?allStopRows.findIndex(s=>s.stop_id===payload.end_stop_id):-1;
+    const targetStopRows=action==="skip_stop"&&payload.affected_stop_id?allStopRows.filter(s=>s.stop_id===payload.affected_stop_id):action==="short_turn"&&endIndex>=0?allStopRows.filter(s=>s.stop_sequence>endIndex):allStopRows;
     const passengerContent=[payload.passenger_text,payload.accessibility_text,action!=="continue"?"Fahrtmaßnahme: "+summary:null].filter(Boolean).join(" · ");
     if(passengerContent){
       await db().from("avg_passenger_notices").update({status:"expired",updated_at:new Date().toISOString()}).eq("source_trip_id",tripId);
-      const notices=stopRows.map(s=>({operator_id:operatorId,stop_id:s.stop_id,source_trip_id:tripId,title:"Änderung "+(line?"Linie "+line.line_number:"Ihrer Fahrt"),content:passengerContent,severity:action==="cancel"||action==="mass_cancel"?"critical":"warning",status:"published",valid_from:new Date(operatingDate()+"T"+($("simulation-clock")?.textContent||"05:00:00")).toISOString(),valid_until:null,updated_at:new Date().toISOString()}));
+      const notices=targetStopRows.map(s=>({operator_id:operatorId,stop_id:s.stop_id,source_trip_id:tripId,title:"Änderung "+(line?"Linie "+line.line_number:"Ihrer Fahrt"),content:passengerContent,severity:action==="cancel"||action==="mass_cancel"?"critical":"warning",status:"published",valid_from:new Date(operatingDate()+"T"+($("simulation-clock")?.textContent||"05:00:00")).toISOString(),valid_until:null,updated_at:new Date().toISOString()}));
       if(notices.length){const {error:noticeError}=await db().from("avg_passenger_notices").upsert(notices,{onConflict:"source_trip_id,stop_id"});if(noticeError)feedback("Disposition gespeichert, Fahrgastinformation fehlgeschlagen: "+noticeError.message,true);}
     }
     card.querySelector(".ops-disposition-state").textContent="Gespeichert: "+summary;
