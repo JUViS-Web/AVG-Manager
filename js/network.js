@@ -382,14 +382,20 @@
       }
       const routed=await requestRoadGeometry(rows);
       geometry[String(dir)]=routed.points;
-      results.push({dir,distance:routed.distance,duration:routed.duration,points:routed.points.length});
       if(dir===1&&!(data||[]).length&&rows.length>=2)geometry["1"]=routed.points;
       if(dir===2&&!(data||[]).length&&rows.length>=2)geometry["2"]=routed.points;
+
+      // Jede Fahrtrichtung sofort sichern. Wenn die zweite Routinganfrage scheitert,
+      // bleibt die bereits berechnete erste Richtung trotzdem erhalten.
+      const {error:saveError}=await window.avgSupabase.from("avg_lines")
+        .update({route_geometry:geometry,updated_at:new Date().toISOString()})
+        .eq("id",line.id);
+      if(saveError)throw saveError;
+      line.route_geometry={...geometry};
+      results.push({dir,distance:routed.distance,duration:routed.duration,points:routed.points.length});
     }
     if(!results.some(x=>!x.skipped)&&!results.some(x=>x.reason==="Straßenroute bereits vorhanden"))throw new Error("Für diese Linie ist keine routbare Haltestellenfolge vorhanden.");
-    const {error}=await window.avgSupabase.from("avg_lines").update({route_geometry:geometry,updated_at:new Date().toISOString()}).eq("id",line.id);
-    if(error)throw error;
-    line.route_geometry=geometry;
+    line.route_geometry={...geometry};
     return results;
   }
   async function routeSelectedLineOnRoad(){
