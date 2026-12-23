@@ -89,16 +89,16 @@
     if(action==="short_turn"&&!endStop){feedback("Für eine Kurzführung bitte eine neue Endhaltestelle auswählen.",true);return;}
     if(action==="delay"&&(!delay||Number(delay)<1)){feedback("Bitte eine Verspätung in Minuten eintragen.",true);return;}
     const payload={operator_id:operatorId,incident_id:incidentId,trip_id:tripId,action_type:action,delay_minutes:delay?Number(delay):null,detour_text:val("detour_text").trim()||null,affected_stop_id:stop||null,end_stop_id:endStop||null,passenger_text:val("passenger_text").trim()||null,accessibility_text:val("accessibility_text").trim()||null,status:"active",updated_at:new Date().toISOString()};
+    const previous=dispositionFor(incidentId,tripId);
     const {data,error}=await db().from("avg_trip_dispositions").upsert(payload,{onConflict:"incident_id,trip_id"}).select().single();
     if(error){feedback("Disposition konnte nicht gespeichert werden: "+error.message,true);return;}
     state.dispositions=state.dispositions.filter(d=>!(d.incident_id===incidentId&&d.trip_id===tripId));state.dispositions.push(data);
     const trip=state.trips.find(t=>t.id===tripId), incident=state.incidents.find(i=>i.id===incidentId), line=state.lines.find(l=>l.id===trip?.line_id);
     const vehicle=state.vehicles.find(v=>v.id===trip?.vehicle_id);
     const summary=actionLabels[action]+(delay?" · "+delay+" Minuten":"")+(payload.detour_text?" · "+payload.detour_text:"");
-    if(vehicle&&action!=="continue"){
-      const msg={operator_id:operatorId,direction:"control_to_driver",sender_type:"control",sender_label:"AVG-Leitstelle",target_vehicle_id:vehicle.id,line_id:trip.line_id,message_type:action==="delay"?"delay":"traffic",content:"Disposition zu "+(incident?.title||"einer Störung")+": "+summary+". Bitte Anweisung bestätigen."};
-      const {error:radioError}=await db().from("avg_radio_messages").insert(msg);
-      if(radioError)feedback("Disposition gespeichert, Busfunk-Weitergabe fehlgeschlagen: "+radioError.message,true);
+    if(vehicle&&(action!=="continue"||(previous&&previous.action_type!=="continue"))){
+      const message=action==="continue"?"Aktualisierung zur Störung "+(incident?.title||""): "Disposition zu "+(incident?.title||"einer Störung")+": "+summary;
+      window.dispatchEvent(new CustomEvent("avg:dispatch-incident",{detail:{incident:{line_id:trip.line_id,title:incident?.title||"Betriebsmaßnahme"},vehicleIds:[vehicle.id],content:message+". Bitte Anweisung bestätigen."}}));
     }
     const allStopRows=tripStops(tripId);
     const endIndex=payload.end_stop_id?allStopRows.findIndex(s=>s.stop_id===payload.end_stop_id):-1;
