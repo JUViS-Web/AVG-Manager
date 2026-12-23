@@ -13,7 +13,7 @@
 
 ## Bestand in AVG
 
-Aktuell sind 44 Haltestellen und 13 Buslinien in der Datenbank vorhanden. Die Bestandslinien sind:
+Der Ausgangsbestand umfasste 44 Haltestellen und 13 Buslinien. Für die Erweiterung wurden inzwischen 13 zusätzliche Haltestellen mit recherchierten Koordinaten und externen Kennungen in Supabase angelegt; der aktuelle Bestand beträgt 57 Haltestellen. Die Bestandslinien sind:
 
 | Linie | Aktueller Korridor |
 |---|---|
@@ -37,15 +37,15 @@ Die Datenbank enthält außerdem drei Tramlinien. Diese sind ausdrücklich nicht
 
 | Linie | Planungskorridor | Status |
 |---|---|---|
-| 102 | Verlängerung über Augustfehn nach Barßel ZOB | zu prüfen/planen |
+| 102 | Verlängerung über Augustfehn nach Barßel ZOB | Haltestelle angelegt; Linienzuordnung und Straßenroute offen |
 | 105 | Verlängerung bis Oldenburg ZOB | zu prüfen/planen |
 | 106 | Verlängerung bis Oldenburg ZOB | zu prüfen/planen |
 | 116 | Endpunkt/Anbindung Oldenburg ZOB prüfen | zu prüfen/planen |
-| 117 | Oldenburg ZOB – Rastede – Wiefelstede – Westerstede | Konzept |
-| 118 | Leer ZOB – Nortmoor – Filsum – Detern – Augustfehn | Konzept |
-| 119 | Leer ZOB – Nüttermoor – Veenhusen – FCSO | Konzept |
-| 120 | Leer ZOB – Holtland – Hesel – Bagband – Ostgroßefehn – Wiesmoor Markt | Konzept |
-| 121 | Filsum – Nortmoor – Veenhusen – FCSO | Konzept |
+| 117 | Oldenburg ZOB – Rastede – Wiefelstede – Westerstede | als Entwurf in Supabase angelegt; Straßenroute/Fahrplan offen |
+| 118 | Leer ZOB – Nortmoor – Filsum – Detern – Augustfehn | als Entwurf in Supabase angelegt; Straßenroute/Fahrplan offen |
+| 119 | Leer ZOB – Nüttermoor – Veenhusen – FCSO | als Entwurf in Supabase angelegt; Straßenroute/Fahrplan offen |
+| 120 | Leer ZOB – Holtland – Hesel – Bagband – Ostgroßefehn – Wiesmoor Markt | als Entwurf in Supabase angelegt; Straßenroute/Fahrplan offen |
+| 121 | Filsum – Nortmoor – Veenhusen – FCSO | als Entwurf in Supabase angelegt; Straßenroute/Fahrplan offen |
 
 Die Korridore sind keine freigegebenen Fahrwege. Vor der Linienfestlegung sind Zwischenhalte, Straßenzugänglichkeit, Fahrzeiten, Wendepunkte und Anschlüsse zu prüfen.
 
@@ -93,5 +93,7 @@ Hinweis: Der VBN-GTFS-Datenzugang kann eine gesonderte Datenbereitstellung/Anmel
 
 - Bestandsprüfung in AVG-Supabase durchgeführt: 13 Buslinien, 44 Haltestellen.
 - Planungsregeln und Ausbaukorridore dokumentiert.
-- Noch keine neuen Haltestellen, Linien oder Fahrten in der Produktivdatenbank angelegt.
-- Nächster konkreter Schritt: vollständigen externen Haltestellenexport beschaffen, räumlich filtern und gegen die 44 vorhandenen AVG-Haltestellen abgleichen.
+- 13 zusätzliche Haltestellen mit Koordinaten und externen Kennungen in Supabase angelegt: Leer ZOB, Oldenburg ZOB, Barßel ZOB, Wiesmoor Markt, Veenhusen Gesamtschule FCSO, Filsum Schule sowie Nüttermoor, Nortmoor, Detern Schule, Holtland, Hesel, Bagband und Ostgroßefehn.
+- Buslinien 117–121 als Entwürfe mit Haltestellenfolgen in beiden Richtungen in Supabase angelegt. Sie sind bewusst noch nicht aktiv: Straßenrouting und vollständige Fahrpläne fehlen.
+- Linie 102 ist noch nicht bis Barßel verlängert; dafür fehlen noch die vollständige Streckenführung und die dazugehörige Fahrplananpassung.
+- Nächster Schritt: Straßenrouting der fünf neuen Linien und Linie 102 prüfen, danach Fahrten je Verkehrskalender erzeugen und Mindestbedienung aller übernommenen Haltestellen validieren.
