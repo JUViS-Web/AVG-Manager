@@ -508,7 +508,7 @@
 
 
 /* Sekundärnavigation innerhalb der Leitstelle */
-.subtabs{display:flex;align-items:center;gap:4px;padding:7px 18px;background:#f7f8fa;border-bottom:1px solid #d8dee6;overflow-x:auto;scrollbar-width:thin}
+.subtabs{display:flex;align-items:center;gap:4px;padding:7px 18px;margin:0 0 16px;background:#f7f8fa;border:1px solid #d8dee6;border-radius:5px;overflow-x:auto;scrollbar-width:thin}
 .subtabs[hidden]{display:none}
 .subtab{flex:0 0 auto;border:0;border-radius:5px;padding:8px 12px;background:transparent;color:#596779;font:600 12px "Segoe UI",Arial;white-space:nowrap;cursor:pointer}
 .subtab:hover{background:#e9edf2;color:#25364a}
