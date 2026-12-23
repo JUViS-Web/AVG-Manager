@@ -485,3 +485,23 @@
 .passenger-notice-actions{display:flex;gap:6px;flex-wrap:wrap}
 .passenger-notice-actions button{border:1px solid #dce2e9;background:#f7f8fa;border-radius:4px;padding:5px 8px;color:#52657a;font-size:9px;cursor:pointer}
 @media(max-width:850px){.passenger-board-layout{grid-template-columns:1fr}.passenger-notice-form{border-right:0;border-bottom:1px solid #e8edf2}.incident-dispatch-list{grid-template-columns:1fr 1fr}}
+
+
+/* Digitale AVG-Haltestellenanzeige – Fahrgastdisplay */
+.passenger-board-stop-label{display:flex;align-items:center;gap:10px;margin:12px 0 0;color:#6b798b;font-size:10px}
+.passenger-board-stop-label select{min-width:180px;border:1px solid #d6dee7;border-radius:4px;padding:7px 9px;background:#fff;color:#34465b;font:11px "Segoe UI",Arial}
+.passenger-board-screen{min-height:290px;padding:0!important;overflow:hidden;background:#101820!important;border:7px solid #27333d!important;border-radius:3px!important;box-shadow:inset 0 0 0 1px #52606a,0 4px 12px #17253624!important;display:flex;flex-direction:column;justify-content:flex-start!important;gap:0!important;color:#f5f2df}
+.station-display-heading{display:flex;justify-content:space-between;align-items:center;padding:11px 15px;background:#202c36;border-bottom:1px solid #52606a;color:#f3c96a;font:700 12px "Segoe UI",Arial;letter-spacing:1.2px}
+.station-display-heading span:last-child{font-variant-numeric:tabular-nums;color:#f7f2dc}
+.station-departure-list{display:grid;min-height:180px}
+.station-departure-row{display:grid;grid-template-columns:52px minmax(0,1fr) 62px auto;align-items:center;gap:10px;min-height:47px;padding:6px 13px;border-bottom:1px solid #39454d;color:#f3f0dd;font-family:"Segoe UI",Arial}
+.station-line-number{display:grid;place-items:center;min-height:29px;padding:0 4px;border-radius:2px;background:#f0d26c;color:#17212a;font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}
+.station-destination{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:600}
+.station-departure-time{color:#f4d77d;text-align:right;font-size:17px;font-weight:750;font-variant-numeric:tabular-nums;letter-spacing:.5px}
+.station-trip-note{color:#b9c9d5;font-size:9px}
+.station-empty{padding:22px 14px;color:#c5d0d7;font-size:12px;text-align:center}
+.station-alert{margin-top:auto;min-height:35px;padding:9px 13px;background:#263743;color:#e8d89e;font-size:10px;line-height:1.4;border-top:1px solid #4b5b66}
+.station-alert.warning{background:#5a4523;color:#fff0c8}
+.station-alert.critical{background:#6b2929;color:#fff0ed}
+.passenger-board-top{align-items:center}
+@media(max-width:560px){.station-departure-row{grid-template-columns:43px minmax(0,1fr) 52px auto;gap:6px;padding:6px 8px}.station-destination{font-size:11px}.station-departure-time{font-size:15px}.passenger-board-stop-label{align-items:flex-start;flex-direction:column}}
