@@ -606,3 +606,11 @@
 .incident-location-fields label{min-width:0}
 .incident-location-status{font-size:12px;font-weight:600;color:var(--muted,#68717d)}
 @media(max-width:650px){.incident-location-fields{grid-template-columns:1fr}}
+
+/* Laufband für längere Fahrgastinformationen auf der Demo-Haltestellenanzeige */
+.station-alert.station-alert-marquee{overflow:hidden;white-space:nowrap;display:flex;align-items:center;padding:0 13px}
+.station-alert-track{display:flex;width:max-content;min-width:100%;align-items:center;gap:4rem;animation:avgPassengerMarquee 24s linear infinite}
+.station-alert-track span{flex:0 0 auto;color:inherit;font-size:inherit;letter-spacing:normal;font-weight:600}
+.station-alert-marquee:hover .station-alert-track{animation-play-state:paused}
+@keyframes avgPassengerMarquee{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media(prefers-reduced-motion:reduce){.station-alert-track{animation:none}.station-alert-track span:nth-child(2){display:none}}
