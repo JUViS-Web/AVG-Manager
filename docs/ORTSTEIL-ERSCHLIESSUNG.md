@@ -190,3 +190,27 @@ Die Fahrten wurden für Werktage, Samstage sowie Sonn- und Feiertage angelegt. A
 - Die Zielpunkte der Krankenhäuser müssen beim Straßenrouting auf nahegelegene befahrbare Straßenpunkte geprüft werden. Der Routingdienst darf keine Luftlinienverbindungen erzeugen.
 - Erst nach erfolgreichem Routing und Sichtprüfung werden die neuen Linien auf aktiv gesetzt.
 - Die Straßenbahnlinien bleiben von dieser Erweiterung unberührt.
+
+
+## Fahrplanvervollständigung und Routing-Wegpunkte vom 23.12.2026
+
+Die zuvor fehlenden Fahrpläne der Linien 117, 119, 120 und 121 wurden ergänzt. Die Haltestellen jeder Linie werden in ihrer festgelegten Reihenfolge als verbindliche Routing-Wegpunkte an den Straßenroutingdienst übergeben. Damit muss die berechnete Straßenroute jeden Haltepunkt in der richtigen Reihenfolge passieren; eine direkte Luftlinienverbindung ist nicht als fertige Route zulässig.
+
+| Linie | Werktag | Samstag | Sonn-/Feiertag | Besonderheit |
+|---|---:|---:|---:|---|
+| 117 | 20 | 12 | 8 | Oldenburg – Rastede – Wiefelstede – Westerstede |
+| 118 | vorhanden | vorhanden | vorhanden | inklusive Klinikum Leer |
+| 119 | 22 | 10 | 8 | zwei zusätzliche FCSO-Fahrten an Schultagen |
+| 120 | 18 | 10 | 8 | Leer – Wiesmoor |
+| 121 | 10 | – | – | Schulzubringer Filsum – Nortmoor – Veenhusen, nur an Schultagen |
+| 122 | vorhanden | vorhanden | vorhanden | zusätzliche Schultagsfahrten |
+| 123 | vorhanden | vorhanden | vorhanden | Klinik- und Rostrup-Anbindung |
+| 124 | vorhanden | vorhanden | vorhanden | Westersteder Ortsteile |
+| 125 | vorhanden | vorhanden | vorhanden | Apen-/Ocholt-Verbindung, zusätzliche Schultagsfahrten |
+| 126 | vorhanden | vorhanden | vorhanden | Rastede-/Wiefelstede-Verbindung, zusätzliche Schultagsfahrten |
+| 127 | vorhanden | vorhanden | vorhanden | Oldenburger Kliniken |
+| 128 | vorhanden | vorhanden | vorhanden | Bad Zwischenahn – Ofen – Oldenburg |
+
+Die vier neu vervollständigten Linien haben zusammen 126 Fahrten und 526 Haltestellenzeit-Datensätze erhalten. Linie 121 ist bewusst als Schultagsangebot angelegt; deshalb gibt es für sie keine Wochenendfahrten.
+
+**Veröffentlichungsstatus:** Alle Linien 117–128 bleiben bis zum erfolgreichen Straßenrouting im Status Entwurf. Die Fahrplandaten sind angelegt; die Veröffentlichung wird erst nach erfolgreicher Geometrieprüfung freigegeben.
