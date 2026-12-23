@@ -73,7 +73,7 @@ Quelle: https://wiefelstede.de/wp-content/uploads/2025/09/Laermaktionsplan-Runde
 ## Datenabgleich und Prioritäten
 
 - Der aktuelle AVG-Datenbestand wurde auf 57 Haltestellen erweitert.
-- In der aktuellen Datenbankabfrage haben zwei Haltestellen noch keine Linienzuordnung: Barßel ZOB (für die geplante Verlängerung der Linie 102) und Hollwege Luks.
+- Aktueller Datenbankabgleich vom 23.12.2026: 57 Haltestellen, 200 Linien-Haltestellen-Zuordnungen, 2.254 Fahrten und 11.054 Fahrten-Haltestellen-Datensätze. Nur **Hollwege Luks** hat derzeit keine Linienzuordnung. Barßel ZOB ist inzwischen der Linie 102 zugeordnet.
 - Die DELFI/OSM-Abgleichliste für den Landkreis Ammerland führt viele weitere reale Haltestellen und nennt teilweise auch Haltestellen ohne OSM-Match bzw. ohne erkannte Bedienung. Sie eignet sich als Prüfquelle, ersetzt aber nicht die Koordinaten- und Straßenprüfung.
 - Besonders sorgfältig zu prüfen sind kleinere Bereiche in Apen, die ländlichen Bauerschaften rund um Bad Zwischenahn und Edewecht sowie die nördlichen und östlichen Ortsteile von Rastede, Westerstede und Wiefelstede.
 
@@ -98,7 +98,7 @@ Die Netzansicht verwendet die gespeicherte Straßen-Geometrie aus `avg_lines.rou
 - Tramlinien bleiben in dieser Ausbauphase unverändert,
 - die neue Service-Worker-Version ist v64, damit die aktualisierte Routinglogik im PWA-Cache ankommt.
 
-Der Straßenverlauf wird beim Laden des Netzbereichs über den konfigurierten freien OSRM-Dienst angefordert und in Supabase gespeichert. Die Verfügbarkeit des öffentlichen Routingdienstes ist nicht garantiert; es wird kein kostenpflichtiger Ersatzdienst verwendet.
+Der Straßenverlauf wird beim Laden des Netzbereichs über den konfigurierten freien OSRM-Dienst angefordert und in Supabase gespeichert. Bereits vorhandene detaillierte Straßengeometrien werden dabei übersprungen; neu angelegte bzw. noch nicht geroutete Buslinien werden verarbeitet. Die Verfügbarkeit des öffentlichen Routingdienstes ist nicht garantiert; es wird kein kostenpflichtiger Ersatzdienst verwendet.
 
 ## Abnahmekriterien
 
@@ -110,3 +110,20 @@ Der Straßenverlauf wird beim Laden des Netzbereichs über den konfigurierten fr
 - [ ] Fahrzeiten und Anschlüsse sind plausibel.
 - [ ] Die Busflotte reicht für den geplanten Betrieb aus.
 - [ ] Straßenbahnlinien bleiben bis zur gesonderten Tram-Ausbauphase unverändert.
+
+
+## Technischer Bestandscheck vom 23.12.2026
+
+| Bereich | Ergebnis | Einordnung |
+|---|---:|---|
+| Haltestellen | 57 | 1 Haltestelle ohne Linienzuordnung: Hollwege Luks |
+| Linien-Haltestellen-Zuordnungen | 200 | Zuordnungen sind noch kein Nachweis für tatsächliche Fahrten |
+| Fahrten | 2.254 | Bestehender Fahrplanbestand |
+| Fahrten-Haltestellen-Datensätze | 11.054 | Tatsächliche Halte in den vorhandenen Fahrten |
+| Buslinien 102–116 | 13 aktiv | Für beide Richtungen liegt bereits detaillierte Straßengeometrie vor |
+| Buslinien 117–121 | 5 Entwürfe | Haltestellen zugeordnet, aber noch 0 Fahrten und noch keine Straßengeometrie |
+
+**Wichtige offene Punkte:**
+- Linie 102 führt in der Linien-Haltestellen-Tabelle bereits bis Barßel ZOB. Die vorhandenen 164 Fahrten bedienen laut Fahrten-Haltestellen-Daten jedoch weiterhin nur fünf Haltestellen. Barßel ist damit noch nicht Bestandteil des tatsächlichen Fahrplans.
+- Die Linien 117–121 dürfen erst nach Straßenrouting und vollständiger Fahrplananlage aktiviert werden.
+- Die 57 vorhandenen Haltestellen reichen nicht aus, um die flächendeckende Erschließung aller Ortsteile nachzuweisen. Die Ortsmatrix muss deshalb schrittweise mit realen Haltestellen und tatsächlichen Fahrten vervollständigt werden.
