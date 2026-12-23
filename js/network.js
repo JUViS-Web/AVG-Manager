@@ -401,7 +401,7 @@
         $("network-map-hint").textContent="Straßenrouting "+(index+1)+"/"+lines.length+" · Linie "+line.line_number;
         if(index>0)await wait(1100);
         try{
-          await routeLineOnRoad(line,[1,2],true);
+          await routeLineOnRoad(line,[1,2],false);
           success++;
         }catch(error){failed.push("Linie "+line.line_number+": "+error.message);}
       }
