@@ -1,22 +1,37 @@
 const tabs = document.querySelectorAll(".tab");
 const views = document.querySelectorAll(".view");
 const controlSubtabs = document.getElementById("control-subtabs");
+const controlTargets = [...document.querySelectorAll("[data-control-target]")];
+
+function showControlSection(id) {
+  const valid = controlTargets.some(button => button.dataset.controlTarget === id);
+  if (!valid) return;
+  controlTargets.forEach(button => {
+    const active = button.dataset.controlTarget === id;
+    button.classList.toggle("active", active);
+    const section = document.getElementById(button.dataset.controlTarget);
+    if (section) section.hidden = !active;
+  });
+  const mainGrid = document.querySelector("#view-control .control-main-grid");
+  const lowerGrid = document.querySelector("#view-control .control-lower-grid");
+  if (mainGrid) mainGrid.style.display = ["control-map-section", "control-incident-section"].includes(id) ? "block" : "none";
+  if (lowerGrid) lowerGrid.style.display = ["control-departure-section", "control-fleet-section"].includes(id) ? "block" : "none";
+  const activeSection = document.getElementById(id);
+  if (activeSection && id === "control-map-section" && window.controlMap) {
+    window.setTimeout(() => window.controlMap.invalidateSize?.(), 50);
+  }
+}
+
 function openView(name) {
   tabs.forEach(tab => tab.classList.toggle("active", tab.dataset.view === name));
   views.forEach(view => view.classList.toggle("active", view.id === "view-" + name));
   if (controlSubtabs) controlSubtabs.hidden = name !== "control";
+  if (name === "control") showControlSection(document.querySelector(".subtab.active")?.dataset.controlTarget || "control-map-section");
   if (name === "vehicles" && typeof loadVehicles === "function") loadVehicles();
 }
 tabs.forEach(tab => tab.addEventListener("click", () => openView(tab.dataset.view)));
 document.querySelectorAll("[data-open]").forEach(button => button.addEventListener("click", () => openView(button.dataset.open)));
-document.querySelectorAll("[data-control-target]").forEach(button => {
-  button.addEventListener("click", () => {
-    const target = document.getElementById(button.dataset.controlTarget);
-    if (!target) return;
-    document.querySelectorAll("[data-control-target]").forEach(item => item.classList.toggle("active", item === button));
-    target.scrollIntoView({ behavior: "smooth", block: "start" });
-  });
-});
+controlTargets.forEach(button => button.addEventListener("click", () => showControlSection(button.dataset.controlTarget)));
 let running = false, simulationSeconds = 18000, timer = null;
 const clock = document.getElementById("simulation-clock");
 const state = document.getElementById("simulation-state");
@@ -178,11 +193,4 @@ $("vehicle-status-filter").addEventListener("change",renderRows);
 if(window.avgSupabase){loadVehicles();}
 if("serviceWorker" in navigator&&location.protocol!=="file:")window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}));
 
-document.querySelectorAll("[data-control-target]").forEach(button=>{
-  button.addEventListener("click",()=>{
-    const target=document.getElementById(button.dataset.controlTarget);
-    if(!target)return;
-    document.querySelectorAll("[data-control-target]").forEach(item=>item.classList.toggle("active",item===button));
-    target.scrollIntoView({behavior:"smooth",block:"start"});
-  });
-});
+
