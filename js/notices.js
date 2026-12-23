@@ -71,7 +71,7 @@
     state.trips=trips.data||[];state.lines=lines.data||[];state.calendars=calendars.data||[];
     const tripMap=new Map(state.trips.map(t=>[t.id,t]));
     state.departures=(times.data||[]).filter(t=>tripMap.has(t.trip_id)).map(t=>({...t,departure:String(t.scheduled_departure_time||"").slice(0,5),trip:tripMap.get(t.trip_id)}));
-    const {data:dispositions,error:dispositionError}=await db().from("avg_trip_dispositions").select("trip_id,action_type,delay_minutes,affected_stop_id,end_stop_id,replacement_stop_id,detour_text,passenger_text,accessibility_text").eq("operator_id",operatorId).eq("status","active");
+    const {data:dispositions,error:dispositionError}=await db().from("avg_trip_dispositions").select("trip_id,action_type,delay_minutes,affected_stop_id,end_stop_id,replacement_stop_id,detour_text,passenger_text,accessibility_text").eq("operator_id",operatorId).eq("status","active").order("updated_at",{ascending:false});
     if(dispositionError)throw dispositionError;
     state.dispositions=dispositions||[];
     const endTripIds=[...new Set(state.dispositions.filter(x=>x.action_type==="short_turn"&&x.end_stop_id).map(x=>x.trip_id))];
