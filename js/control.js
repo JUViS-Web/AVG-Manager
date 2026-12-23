@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = { initialized:false, loading:false, map:null, layers:null, vehicleLayer:null, vehicleMarkers:new Map(), tripStopsByTrip:new Map(), lines:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], incidents:[], dispatches:[], incidentChannel:null };
+  const state = { initialized:false, loading:false, map:null, layers:null, vehicleLayer:null, vehicleMarkers:new Map(), tripStopsByTrip:new Map(), lines:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], incidents:[], dispatches:[], incidentChannel:null, policeNextMinute:null, policeSending:false };
   const safe = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const vehicleStatus = {available:"Einsatzbereit",in_service:"Im Einsatz",maintenance:"In Wartung",out_of_service:"Außer Betrieb",retired:"Ausgemustert"};
   const severityLabels = {info:"INFORMATION",warning:"STÖRUNG",critical:"BETRIEBSBEHINDERND"};
@@ -281,6 +281,38 @@
     window.dispatchEvent(new CustomEvent("avg:dispatch-incident",{detail:{incident,vehicleIds,content:dispatchText}}));
     renderIncidents();say("control-incident-feedback",vehicleIds.length+" Fahrzeug(e) wurden disponiert und per Busfunk informiert.");
   }
+  const policeScenarios=[
+    {title:"Verkehrsunfall – Polizeimeldung",area:"Westerstede – Ammerlandallee",severity:"critical",description:"Simulierte Eingangsmeldung der Polizei: Verkehrsunfall mit zeitweiser Behinderung. Lage und Dauer sind noch nicht bestätigt. Betroffene AVG-Fahrten bitte prüfen."},
+    {title:"Fahrbahn teilweise gesperrt – Polizeimeldung",area:"Bad Zwischenahn – Ortsdurchfahrt",severity:"warning",description:"Simulierte Polizeimeldung: Eine Fahrspur ist nach einem Verkehrsvorfall vorübergehend gesperrt. Umfang und Dauer der Maßnahme sind noch unklar."},
+    {title:"Gefahrenstelle auf der Fahrbahn – Polizeimeldung",area:"Edewecht – Hauptstraße",severity:"warning",description:"Simulierte Polizeimeldung: Gegenstände auf der Fahrbahn stellen eine mögliche Gefahrenstelle dar. Verkehrsteilnehmer werden um erhöhte Aufmerksamkeit gebeten."},
+    {title:"Vollsperrung nach Verkehrsunfall – Polizeimeldung",area:"Apen – Hauptstraße",severity:"critical",description:"Simulierte Polizeimeldung: Der betroffene Straßenabschnitt ist vorübergehend voll gesperrt. Dauer und Umleitung sind noch nicht bestätigt."},
+    {title:"Verkehrsbehinderung durch Einsatzmaßnahme – Polizeimeldung",area:"Rastede – Oldenburger Straße",severity:"warning",description:"Simulierte Polizeimeldung: Aufgrund einer polizeilichen Einsatzmaßnahme kommt es zu Verkehrsbehinderungen. Bitte Auswirkungen auf den Linienverkehr prüfen."}
+  ];
+  function simulationMinute(){
+    const value=currentClock().slice(0,5).split(":").map(Number);
+    return value[0]*60+value[1];
+  }
+  async function maybeCreatePoliceReport(){
+    if(state.policeSending||$("simulation-state")?.textContent!=="Läuft")return;
+    const now=simulationMinute();
+    if(state.policeNextMinute===null){state.policeNextMinute=now+8+Math.floor(Math.random()*7);return;}
+    if(now<state.policeNextMinute)return;
+    state.policeSending=true;
+    try{
+      const scenario=policeScenarios[Math.floor(Math.random()*policeScenarios.length)];
+      const line=state.lines.length&&Math.random()<.65?state.lines[Math.floor(Math.random()*state.lines.length)]:null;
+      const sourceKey="police-sim:"+operatorId+":"+Date.now();
+      const payload={operator_id:operatorId,title:scenario.title,description:scenario.description,severity:scenario.severity,status:"open",line_id:line?.id||null,source_type:"polizei",source_name:"Polizeileitstelle (Simulation)",confirmation_status:"received",affected_area:scenario.area,source_key:sourceKey};
+      const {data,error}=await db().from("avg_incidents").insert(payload).select().single();
+      if(error)throw error;
+      await db().from("avg_radio_messages").insert({operator_id:operatorId,direction:"system_to_control",sender_type:"system",sender_label:"Polizeileitstelle (Simulation)",line_id:line?.id||null,message_type:"traffic",content:"Neue simulierte Polizeimeldung: "+scenario.title+". "+scenario.area+". "+scenario.description,source_key:sourceKey});
+      if(data){state.incidents.unshift(data);state.incidents=state.incidents.slice(0,100);renderIncidents();renderMetrics();}
+      window.dispatchEvent(new CustomEvent("avg:incident-created"));
+      say("control-incident-feedback","Neue automatische Polizeimeldung ist eingegangen.");
+      state.policeNextMinute=now+12+Math.floor(Math.random()*14);
+    }catch(error){console.warn("Polizeisimulation:",error.message);state.policeNextMinute=now+5;}
+    finally{state.policeSending=false;}
+  }
   async function simulatePoliceReport(){
     const form=$("control-incident-form");
     form.elements.title.value="Verkehrsunfall – Polizeimeldung (Simulation)";
@@ -426,7 +458,7 @@
       if(!state.initialized){state.initialized=true;initMap();loadAll();}
       else{initMap();setTimeout(()=>state.map?.invalidateSize(),100);loadAll();}
     });
-    updateClock();window.setInterval(()=>{updateClock();renderDepartures();renderVehiclePositions();},1000);
+    updateClock();window.setInterval(()=>{updateClock();renderDepartures();renderVehiclePositions();maybeCreatePoliceReport();},1000);
   }
   wire();
 })();
