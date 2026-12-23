@@ -172,7 +172,12 @@
       const line=state.lines.find(l=>l.id===t.line_id),cal=state.calendars.find(x=>x.id===t.calendar_id),vehicle=state.vehicles.find(v=>v.id===t.vehicle_id);
       const decision=dispositions.find(d=>d.trip_id===t.id);
       const delay=decision?.action_type==="delay"?Number(decision.delay_minutes||0):0;
-      return {...t,line,cal,vehicle,decision,departureMinutes:toMinutes(timeOnly(t.scheduled_departure_time))+delay,arrivalMinutes:toMinutes(timeOnly(t.scheduled_arrival_time))+delay};
+      let arrivalTime=t.scheduled_arrival_time;
+      if(decision?.action_type==="short_turn"&&decision.end_stop_id){
+        const endpoint=(state.tripStopsByTrip.get(t.id)||[]).find(stop=>stop.stop_id===decision.end_stop_id);
+        if(endpoint?.scheduled_arrival_time)arrivalTime=endpoint.scheduled_arrival_time;
+      }
+      return {...t,line,cal,vehicle,decision,departureMinutes:toMinutes(timeOnly(t.scheduled_departure_time))+delay,arrivalMinutes:toMinutes(timeOnly(arrivalTime))+delay};
     }).filter(t=>t.line&&t.cal&&calendarRuns(t.cal)&&serviceNoteRuns(t))
       .sort((a,b)=>a.departureMinutes-b.departureMinutes);
     const visible=rows.filter(t=>
@@ -187,7 +192,7 @@
       const cancellation=decision&&["cancel","mass_cancel"].includes(decision.action_type);
       const delayEvent=decision?.action_type==="delay"?decision:null;
       const decisionLabel=decision?({detour:"Umleitung",short_turn:"Kurzführung",skip_stop:"Halt entfällt",cancel:"Fällt aus",mass_cancel:"Fällt aus",continue:"Regulär"}[decision.action_type]||"Maßnahme"):"";
-      const status=cancellation?"Fällt aus":delayEvent?"+"+(delayEvent.delay_minutes||0)+" Min. Verspätung":decisionLabel||tripStatusLabels[t.status]||t.status||"Geplant";
+      const status=cancellation?(decision.action_type==="cancel"?"Fahrt abgebrochen":"Fällt aus"):delayEvent?"+"+(delayEvent.delay_minutes||0)+" Min. Verspätung":decisionLabel||tripStatusLabels[t.status]||t.status||"Geplant";
       const options=state.vehicles.filter(v=>vehicleCanRun(v,t.line)).map(v=>'<option value="'+v.id+'" '+(v.id===t.vehicle_id?"selected":"")+'>'+fleetNo(v.fleet_number)+' · '+(v.mode==="bus"?"Bus":"Straßenbahn")+'</option>').join("");
       const actions=cancellation?'<span class="control-action-done">Durch Betriebsmanagement aufgehoben</span>':t.status==="planned"?'<button class="control-action control-dispatch-button" data-assign-trip="'+t.id+'">Zuweisen</button><button class="control-action" data-trip-start="'+t.id+'">Start</button><button class="control-action control-cancel-trip" data-trip-cancel="'+t.id+'">Ausfall</button>':t.status==="running"?'<button class="control-action" data-trip-finish="'+t.id+'">Beenden</button>':t.status==="completed"?'<span class="control-action-done">Abgeschlossen</span>':'<button class="control-action" data-trip-restore="'+t.id+'">Wieder freigeben</button>';
       const detail=decision?.detour_text||decision?.passenger_text||decision?.accessibility_text||"";
