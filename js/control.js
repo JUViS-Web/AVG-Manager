@@ -167,9 +167,12 @@
       return parts.length>=2&&Number.isFinite(parts[0])&&Number.isFinite(parts[1])?parts[0]*60+parts[1]:-1;
     };
     const nowMinutes=toMinutes(clock),windowEnd=nowMinutes+60;
+    const dispositions=window.avgTripDispositions||[];
     const rows=state.trips.map(t=>{
       const line=state.lines.find(l=>l.id===t.line_id),cal=state.calendars.find(x=>x.id===t.calendar_id),vehicle=state.vehicles.find(v=>v.id===t.vehicle_id);
-      return {...t,line,cal,vehicle,departureMinutes:toMinutes(timeOnly(t.scheduled_departure_time))};
+      const decision=dispositions.find(d=>d.trip_id===t.id);
+      const delay=decision?.action_type==="delay"?Number(decision.delay_minutes||0):0;
+      return {...t,line,cal,vehicle,decision,departureMinutes:toMinutes(timeOnly(t.scheduled_departure_time))+delay,arrivalMinutes:toMinutes(timeOnly(t.scheduled_arrival_time))+delay};
     }).filter(t=>t.line&&t.cal&&calendarRuns(t.cal)&&serviceNoteRuns(t))
       .sort((a,b)=>a.departureMinutes-b.departureMinutes);
     const dispositions=window.avgTripDispositions||[];
@@ -181,7 +184,7 @@
     if(!visible.length){$("control-departure-table").innerHTML='<tr><td colspan="8" class="table-empty">In den nächsten 60 Minuten sind keine Abfahrten vorgesehen.</td></tr>';}
     else $("control-departure-table").innerHTML=visible.map(t=>{
       const dir=t.direction===1?(t.line.direction_1_name||"Richtung 1"):(t.line.direction_2_name||"Richtung 2");
-      const decision=dispositions.find(d=>d.trip_id===t.id);
+      const decision=t.decision;
       const cancellation=decision&&["cancel","mass_cancel"].includes(decision.action_type);
       const delayEvent=decision?.action_type==="delay"?decision:null;
       const decisionLabel=decision?({detour:"Umleitung",short_turn:"Kurzführung",skip_stop:"Halt entfällt",cancel:"Fällt aus",mass_cancel:"Fällt aus",continue:"Regulär"}[decision.action_type]||"Maßnahme"):"";
@@ -189,7 +192,8 @@
       const options=state.vehicles.filter(v=>vehicleCanRun(v,t.line)).map(v=>'<option value="'+v.id+'" '+(v.id===t.vehicle_id?"selected":"")+'>'+fleetNo(v.fleet_number)+' · '+(v.mode==="bus"?"Bus":"Straßenbahn")+'</option>').join("");
       const actions=cancellation?'<span class="control-action-done">Durch Betriebsmanagement aufgehoben</span>':t.status==="planned"?'<button class="control-action control-dispatch-button" data-assign-trip="'+t.id+'">Zuweisen</button><button class="control-action" data-trip-start="'+t.id+'">Start</button><button class="control-action control-cancel-trip" data-trip-cancel="'+t.id+'">Ausfall</button>':t.status==="running"?'<button class="control-action" data-trip-finish="'+t.id+'">Beenden</button>':t.status==="completed"?'<span class="control-action-done">Abgeschlossen</span>':'<button class="control-action" data-trip-restore="'+t.id+'">Wieder freigeben</button>';
       const detail=decision?.detour_text||decision?.passenger_text||decision?.accessibility_text||"";
-      return `<tr><td class="fleet-number">${timeOnly(t.scheduled_departure_time)}</td><td><strong style="color:${safe(t.line.color||"#416b98")}">${safe(t.line.line_number)}</strong></td><td>${safe(dir)}</td><td>${safe(t.trip_number||"—")}${detail?'<small class="ops-inline-note">'+safe(detail)+'</small>':""}</td><td>${timeOnly(t.scheduled_arrival_time)}</td><td><select class="control-vehicle-select" data-trip-vehicle="${t.id}" aria-label="Fahrzeug für Fahrt ${safe(t.trip_number||"")}"><option value="">Nicht zugewiesen</option>${options}</select></td><td><span class="control-status ${cancellation?"cancelled":delayEvent?"delayed":safe(t.status||"planned")}">${safe(status)}</span></td><td><div class="control-dispatch-actions">${actions}</div></td></tr>`;
+      const displayTime=n=>{const x=((n%1440)+1440)%1440;return String(Math.floor(x/60)).padStart(2,"0")+":"+String(x%60).padStart(2,"0");};
+      return `<tr><td class="fleet-number">${displayTime(t.departureMinutes)}</td><td><strong style="color:${safe(t.line.color||"#416b98")}">${safe(t.line.line_number)}</strong></td><td>${safe(dir)}</td><td>${safe(t.trip_number||"—")}${detail?'<small class="ops-inline-note">'+safe(detail)+'</small>':""}</td><td>${displayTime(t.arrivalMinutes)}</td><td><select class="control-vehicle-select" data-trip-vehicle="${t.id}" aria-label="Fahrzeug für Fahrt ${safe(t.trip_number||"")}"><option value="">Nicht zugewiesen</option>${options}</select></td><td><span class="control-status ${cancellation?"cancelled":delayEvent?"delayed":safe(t.status||"planned")}">${safe(status)}</span></td><td><div class="control-dispatch-actions">${actions}</div></td></tr>`;
     }).join("");
     $("control-service-note").textContent="Anzeigezeitraum: aktuelle Simulationszeit bis 60 Minuten im Voraus. Laufende Fahrten bleiben sichtbar. S-/F-Fahrten werden anhand des eingestellten Betriebstags und des Schulferienkalenders gefiltert. Fahrzeugzuweisungen gelten für die jeweilige wiederkehrende Fahrt.";
   }
@@ -576,7 +580,13 @@
       if(!trip.vehicle_id||trip.status==="cancelled")return;
       const calendar=state.calendars.find(c=>c.id===trip.calendar_id);
       if(!calendar||!calendarRuns(calendar)||!serviceNoteRuns(trip))return;
-      const position=positionOnTrip(trip,stopsByTrip.get(trip.id),current);
+      const disposition=(window.avgTripDispositions||[]).find(d=>d.trip_id===trip.id);
+      if(disposition&&["cancel","mass_cancel"].includes(disposition.action_type))return;
+      let routeStops=stopsByTrip.get(trip.id)||[];
+      if(disposition?.action_type==="skip_stop"&&disposition.affected_stop_id)routeStops=routeStops.filter(s=>s.stop_id!==disposition.affected_stop_id);
+      if(disposition?.action_type==="short_turn"&&disposition.end_stop_id){const endIndex=routeStops.findIndex(s=>s.stop_id===disposition.end_stop_id);if(endIndex>=0)routeStops=routeStops.slice(0,endIndex+1);}
+      const delay=disposition?.action_type==="delay"?Number(disposition.delay_minutes||0):0;
+      const position=positionOnTrip(trip,routeStops,current-delay);
       if(!position)return;
       const vehicle=state.vehicles.find(v=>v.id===trip.vehicle_id);
       const line=state.lines.find(l=>l.id===trip.line_id);
