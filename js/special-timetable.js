@@ -1,106 +1,77 @@
-(() => {
-  const $ = id => document.getElementById(id);
-  const db = () => window.avgSupabase;
-  const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = {lines:[], trips:[], stops:[], entries:[], selectedLine:""};
-  const safe = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  const actionLabels = {cancel:"Fahrt fällt aus",change_time:"Abfahrtszeit geändert",extra:"Zusatzfahrt",shorten:"Kurzführung"};
-  const dateInput = $("special-date");
-  const selectedDate = () => dateInput.value;
-  const lineLabel = line => "Linie "+line.line_number+" · "+(line.name||(line.mode==="tram"?"Straßenbahn":"Bus"));
-  function say(message,error=false){const el=$("special-feedback");el.textContent=message;el.className=error?"feedback-error":"";}
-  function fillLines(){
-    $("special-line").innerHTML='<option value="">Linie auswählen …</option>'+state.lines.map(l=>'<option value="'+l.id+'">'+safe(lineLabel(l))+'</option>').join("");
-    if(state.selectedLine)$("special-line").value=state.selectedLine;
-  }
-  async function loadTrips(){
-    const lineId=$("special-line").value;
-    const direction=Number($("special-direction").value||1);
-    state.selectedLine=lineId;
-    if(!lineId){state.trips=[];$("special-trip").innerHTML='<option value="">Zuerst Linie wählen</option>';return;}
-    const {data,error}=await db().from("avg_trips").select("id,trip_number,direction,scheduled_departure_time,status").eq("operator_id",operatorId).eq("line_id",lineId).eq("direction",direction).neq("status","cancelled").order("scheduled_departure_time");
-    if(error)throw error;
-    state.trips=data||[];
-    $("special-trip").innerHTML='<option value="">Fahrt auswählen …</option>'+state.trips.map(t=>'<option value="'+t.id+'">'+safe(t.trip_number||"Ohne Nummer")+' · '+String(t.scheduled_departure_time||"").slice(0,5)+'</option>').join("");
-    const {data:route,error:routeError}=await db().from("avg_line_stops").select("stop_id,stop_sequence").eq("line_id",lineId).eq("direction",direction).order("stop_sequence");
-    if(routeError)throw routeError;
-    const ids=(route||[]).map(x=>x.stop_id);
-    const {data:stops,error:stopError}=ids.length?await db().from("avg_stops").select("id,name").in("id",ids):{data:[],error:null};
-    if(stopError)throw stopError;
-    const stopMap=new Map((stops||[]).map(s=>[s.id,s]));
-    state.stops=(route||[]).map(x=>({...stopMap.get(x.stop_id),stop_sequence:x.stop_sequence})).filter(s=>s.id);
-    $("special-end-stop").innerHTML='<option value="">Endhaltestelle auswählen …</option>'+state.stops.map(s=>'<option value="'+s.id+'">'+safe(s.name)+'</option>').join("");
-  }
-  function updateFields(){
-    const action=$("special-action").value;
-    $("special-trip-field").hidden=action==="extra";
-    $("special-time-field").hidden=!["change_time","extra"].includes(action);
-    $("special-end-field").hidden=action!=="shorten";
-    $("special-trip").required=action!=="extra";
-    $("special-time").required=["change_time","extra"].includes(action);
-    $("special-end-stop").required=action==="shorten";
-    $("special-trip-help").textContent=action==="extra"?"Für eine Zusatzfahrt wird keine bestehende Fahrt ausgewählt.":"Wähle die reguläre Fahrt aus, die an diesem Tag geändert wird.";
-    $("special-save").textContent=action==="extra"?"Zusatzfahrt vormerken":"Sonderfahrplan speichern";
-  }
-  function renderEntries(){
-    const rows=state.entries;
-    $("special-count").textContent=rows.length+" EINTRÄGE";
-    $("special-list").innerHTML=rows.length?rows.map(e=>{
-      const line=state.lines.find(l=>l.id===e.line_id);
-      const trip=state.trips.find(t=>t.id===e.trip_id);
-      const detail=e.action_type==="extra"?"Zusatzfahrt "+String(e.departure_time||"").slice(0,5):e.action_type==="change_time"?"Neue Abfahrt "+String(e.departure_time||"").slice(0,5):e.action_type==="shorten"?"Endet in "+(state.stops.find(s=>s.id===e.end_stop_id)?.name||"ausgewählter Haltestelle"):"Reguläre Fahrt entfällt";
-      return '<article class="special-entry"><div class="special-entry-main"><strong>'+safe(e.title||actionLabels[e.action_type])+'</strong><span>'+safe(line?lineLabel(line):"Linie")+' · '+(e.direction===1?"Richtung 1":"Richtung 2")+'</span><small>'+safe(detail)+(trip?" · Fahrt "+safe(trip.trip_number||"—"):"")+'</small>'+(e.notes?'<p>'+safe(e.notes)+'</p>':"")+'</div><div class="special-entry-actions"><span class="special-status">'+(e.status==="published"?"Freigegeben":"Vorgemerkt")+'</span><button type="button" data-special-delete="'+e.id+'" class="text-button">Entfernen</button></div></article>';
-    }).join(""):'<div class="table-empty">Für diesen Tag sind noch keine Sonderfahrten eingetragen.</div>';
-    $("special-list").querySelectorAll("[data-special-delete]").forEach(b=>b.addEventListener("click",()=>removeEntry(b.dataset.specialDelete)));
-  }
-  async function loadEntries(){
-    const date=selectedDate();
-    if(!date)return;
-    const {data,error}=await db().from("avg_special_timetable").select("*").eq("operator_id",operatorId).eq("service_date",date).neq("status","cancelled").order("created_at");
-    if(error)throw error;
-    state.entries=data||[];
-    renderEntries();
-  }
-  async function loadAll(){
-    try{
-      const {data,error}=await db().from("avg_lines").select("id,line_number,mode,name,direction_1_name,direction_2_name").eq("operator_id",operatorId).neq("status","archived").order("line_number");
-      if(error)throw error;
-      state.lines=data||[];fillLines();await loadTrips();await loadEntries();
-      $("special-db-status").textContent="Datenbank verbunden";
-    }catch(error){$("special-db-status").textContent="Ladefehler";say("Sonderfahrplan konnte nicht geladen werden: "+error.message,true);}
-  }
-  async function saveEntry(event){
-    event.preventDefault();
-    const action=$("special-action").value,lineId=$("special-line").value,date=selectedDate(),direction=Number($("special-direction").value);
-    const tripId=$("special-trip").value||null,time=$("special-time").value||null,endStopId=$("special-end-stop").value||null;
-    if(!date||!lineId){say("Bitte Datum und Linie auswählen.",true);return;}
-    if(action!=="extra"&&!tripId){say("Bitte eine bestehende Fahrt auswählen.",true);return;}
-    const line=state.lines.find(l=>l.id===lineId);
-    const trip=state.trips.find(t=>t.id===tripId);
-    const payload={operator_id:operatorId,service_date:date,line_id:lineId,trip_id:tripId,action_type:action,direction,departure_time:time,end_stop_id:endStopId,title:$("special-title").value.trim()||actionLabels[action],notes:$("special-notes").value.trim()||null,route_snapshot:state.stops.map(s=>({stop_id:s.id,name:s.name,sequence:s.stop_sequence})),status:"planned",updated_at:new Date().toISOString()};
-    const {error}=await db().from("avg_special_timetable").insert(payload);
-    if(error){say("Eintrag konnte nicht gespeichert werden: "+error.message,true);return;}
-    say("Sonderfahrplan für "+new Date(date+"T12:00:00").toLocaleDateString("de-DE")+" wurde vorgemerkt. Der Regelfahrplan bleibt unverändert.");
-    $("special-title").value="";$("special-notes").value="";
-    await loadEntries();
-    window.dispatchEvent(new CustomEvent("avg:special-timetable-updated",{detail:{date}}));
-  }
-  async function removeEntry(id){
-    const {error}=await db().from("avg_special_timetable").delete().eq("id",id);
-    if(error){say("Eintrag konnte nicht entfernt werden: "+error.message,true);return;}
-    say("Sonderfahrplaneintrag entfernt.");await loadEntries();
-  }
-  function init(){
-    if(!db())return;
-    const today=new Date();dateInput.value=today.getFullYear()+"-"+String(today.getMonth()+1).padStart(2,"0")+"-"+String(today.getDate()).padStart(2,"0");
-    $("special-form").addEventListener("submit",saveEntry);
-    $("special-date").addEventListener("change",()=>loadEntries().catch(e=>say(e.message,true)));
-    $("special-line").addEventListener("change",()=>loadTrips().catch(e=>say(e.message,true)));
-    $("special-direction").addEventListener("change",()=>loadTrips().catch(e=>say(e.message,true)));
-    $("special-action").addEventListener("change",updateFields);
-    document.querySelector('.tab[data-view="special"]').addEventListener("click",loadAll);
-    updateFields();
-    if(window.avgDatabaseReady)window.avgDatabaseReady.then(ready=>{if(ready)loadAll();});
-  }
-  init();
+(()=>{
+const $=id=>document.getElementById(id),db=()=>window.avgSupabase,op="c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
+const cal={weekday:"32e4a4e3-ce15-40ca-b7ae-c77032aad519",saturday:"e484be88-c8c4-4cb9-8d8c-fbc6328240b7",sunday_holiday:"76a92237-6c93-4c29-8e2b-550186bd25e9"};
+const names={weekday:"Werktagsfahrplan",saturday:"Samstagsfahrplan",sunday_holiday:"Sonn- und Feiertagsfahrplan"};
+const s={lines:[],trips:[],entries:[],stops:[],busy:false};
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const tm=v=>String(v||"").slice(0,5),day=()=>$("special-date").value,base=()=>cal[$("special-base-calendar").value]||cal.weekday;
+const line=id=>s.lines.find(x=>x.id===id),trip=id=>s.trips.find(x=>x.id===id),ln=l=>"Linie "+l.line_number+" · "+(l.mode==="tram"?"Straßenbahn":"Bus");
+const msg=(v,err=false)=>{$("special-feedback").textContent=v;$("special-feedback").classList.toggle("error",err)};
+function overrides(){const m=new Map();s.entries.filter(e=>e.trip_id).forEach(e=>{const p=m.get(e.trip_id);if(!p||new Date(e.created_at)>=new Date(p.created_at))m.set(e.trip_id,e)});return m}
+function baseTrips(){return s.trips.filter(t=>t.calendar_id===base())}
+function status(t,m){const e=m.get(t.id);return e?.action_type==="cancel"?"cancelled":["change_time","shorten"].includes(e?.action_type)?"changed":"running"}
+async function load(){
+ if(s.busy||!db())return;s.busy=true;$("special-db-status").textContent="Lädt …";
+ try{
+ const rs=await Promise.all([
+ db().from("avg_lines").select("id,line_number,mode,name,direction_1_name,direction_2_name").eq("operator_id",op).neq("status","archived").order("line_number"),
+ db().from("avg_trips").select("id,line_id,calendar_id,trip_number,direction,scheduled_departure_time,scheduled_arrival_time,status,service_note_code,service_note_text").eq("operator_id",op).neq("status","cancelled").order("scheduled_departure_time"),
+ db().from("avg_special_timetable").select("*").eq("operator_id",op).eq("service_date",day()).neq("status","cancelled").order("created_at"),
+ db().from("avg_stops").select("id,name").eq("operator_id",op).order("name")
+ ]);
+ rs.forEach(r=>{if(r.error)throw r.error});
+ [s.lines,s.trips,s.entries,s.stops]=rs.map(r=>r.data||[]);
+ $("special-extra-line").innerHTML='<option value="">Linie auswählen …</option>'+s.lines.map(l=>'<option value="'+l.id+'">'+esc(ln(l))+'</option>').join("");
+ draw();$("special-db-status").textContent="Datenbank verbunden";
+ }catch(e){$("special-db-status").textContent="Ladefehler";msg("Tagesfahrplan konnte nicht geladen werden: "+e.message,true)}
+ finally{s.busy=false}
+}
+function draw(){
+ const all=baseTrips(),m=overrides(),cancel=all.filter(t=>status(t,m)==="cancelled").length,changed=all.filter(t=>status(t,m)==="changed").length;
+ const extras=s.entries.filter(e=>e.action_type==="extra"||(e.action_type==="restore"&&trip(e.trip_id)?.calendar_id!==base()));
+ $("special-summary-total").textContent=all.length.toLocaleString("de-DE");$("special-summary-regular").textContent=all.length.toLocaleString("de-DE");
+ $("special-summary-cancelled").textContent=cancel;$("special-summary-changed").textContent=changed;$("special-summary-extra").textContent=extras.length;
+ $("special-count").textContent=all.length+" FAHRTEN";drawBoard(all,m,extras);drawImport();
+}
+function drawBoard(all,m,extras){
+ const q=$("special-search").value.trim().toLowerCase(),f=$("special-filter").value;
+ const rows=all.filter(t=>{const l=line(t.line_id),e=m.get(t.id),st=status(t,m),hay=[l?.line_number,t.trip_number,t.direction,e?.title,tm(t.scheduled_departure_time)].join(" ").toLowerCase();return(!q||hay.includes(q))&&(f==="all"||f===st)});
+ const groups=new Map();rows.forEach(t=>{if(!groups.has(t.line_id))groups.set(t.line_id,[]);groups.get(t.line_id).push(t)});
+ let out="";
+ [...groups].sort((a,b)=>String(line(a[0])?.line_number).localeCompare(String(line(b[0])?.line_number),undefined,{numeric:true})).forEach(([lid,list])=>{
+ const l=line(lid);out+='<section class="special-line-group"><div class="special-line-heading"><strong>'+esc(ln(l||{line_number:"?",mode:"bus"}))+'</strong><span>'+list.length+' Fahrten</span></div><div class="table-wrap"><table class="special-trip-table"><thead><tr><th>Abfahrt</th><th>Fahrt</th><th>Richtung</th><th>Status</th><th>Bearbeitung</th></tr></thead><tbody>';
+ list.sort((a,b)=>String(a.scheduled_departure_time).localeCompare(String(b.scheduled_departure_time))).forEach(t=>{
+ const e=m.get(t.id),st=status(t,m),cancel=st==="cancelled",changed=st==="changed",depart=e?.action_type==="change_time"?tm(e.departure_time):tm(t.scheduled_departure_time);
+ out+='<tr class="'+(cancel?"trip-cancelled":"")+'"><td class="special-time-cell">'+esc(depart)+'</td><td>'+esc(t.trip_number||"—")+'</td><td>'+esc(t.direction===1?(l.direction_1_name||"Richtung 1"):(l.direction_2_name||"Richtung 2"))+'</td><td><span class="special-trip-status '+st+'">'+(cancel?"Fällt aus":changed?(e.action_type==="shorten"?"Kurzführung":"Zeit geändert"):"Fährt")+'</span></td><td class="special-row-actions">'+(cancel?'<button data-uncancel="'+t.id+'" class="text-button">Wieder fahren lassen</button>':'<button data-cancel="'+t.id+'" class="text-button danger-text">Ausfallen lassen</button>')+'<button data-edit="'+t.id+'" class="text-button">Bearbeiten</button>'+(e?'<button data-undo="'+e.id+'" class="text-button">Zurücksetzen</button>':"")+'</td></tr>';
+ if(e?.action_type==="shorten")out+='<tr class="special-detail-row"><td colspan="5">Kurzführung: endet an '+esc(s.stops.find(x=>x.id===e.end_stop_id)?.name||"ausgewählter Haltestelle")+'</td></tr>';
+ });
+ out+='</tbody></table></div></section>';
+ });
+ const extra=extras.filter(e=>!q||[line(e.line_id)?.line_number,e.title,e.departure_time].join(" ").toLowerCase().includes(q));
+ if(extra.length){out+='<section class="special-line-group"><div class="special-line-heading"><strong>Zusatz- und übernommene Fahrten</strong><span>'+extra.length+' Fahrten</span></div><div class="table-wrap"><table class="special-trip-table"><thead><tr><th>Abfahrt</th><th>Linie</th><th>Bezeichnung</th><th>Status</th><th></th></tr></thead><tbody>'+extra.map(e=>'<tr><td class="special-time-cell">'+esc(tm(e.departure_time||trip(e.trip_id)?.scheduled_departure_time))+'</td><td>'+esc(line(e.line_id)?ln(line(e.line_id)):"Linie")+'</td><td>'+esc(e.title||"Übernommene Fahrt")+'</td><td><span class="special-trip-status running">Fährt</span></td><td><button data-undo="'+e.id+'" class="text-button danger-text">Entfernen</button></td></tr>').join("")+'</tbody></table></div></section>'}
+ $("special-board").innerHTML=out||'<div class="table-empty">Keine passenden Fahrten vorhanden.</div>';
+ $("special-board").querySelectorAll("[data-cancel]").forEach(b=>b.onclick=()=>cancelTrip(b.dataset.cancel));
+ $("special-board").querySelectorAll("[data-uncancel]").forEach(b=>b.onclick=()=>undoCancellation(b.dataset.uncancel));
+ $("special-board").querySelectorAll("[data-undo]").forEach(b=>b.onclick=()=>remove(b.dataset.undo));
+ $("special-board").querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>edit(b.dataset.edit));
+}
+function drawImport(){
+ const other=s.trips.filter(t=>t.calendar_id!==base());
+ $("special-import-trip").innerHTML='<option value="">Fahrt aus anderem Grundfahrplan auswählen …</option>'+other.map(t=>{const l=line(t.line_id),calName=names[Object.keys(cal).find(k=>cal[k]===t.calendar_id)]||"anderer Fahrplan";return '<option value="'+t.id+'">'+esc(tm(t.scheduled_departure_time)+" · "+(l?ln(l):"Linie")+" · "+(t.trip_number||"Fahrt")+" · "+calName)+'</option>'}).join("");
+ $("special-import-button").disabled=!other.length;
+}
+async function cancelTrip(id){const t=trip(id);if(!t)return;const {error}=await db().from("avg_special_timetable").insert({operator_id:op,service_date:day(),line_id:t.line_id,trip_id:id,action_type:"cancel",direction:t.direction,title:"Fahrt fällt an diesem Tag aus",status:"planned"});if(error){msg(error.message,true);return}msg("Fahrt wurde für diesen Tag gestrichen.");await load()}
+async function undoCancellation(id){const e=overrides().get(id);if(e)await remove(e.id)}
+async function remove(id){const {error}=await db().from("avg_special_timetable").delete().eq("id",id);if(error){msg(error.message,true);return}msg("Änderung zurückgesetzt.");await load()}
+async function edit(id){
+ const t=trip(id);if(!t)return;const {data:r,error}=await db().from("avg_line_stops").select("stop_id,stop_sequence").eq("line_id",t.line_id).eq("direction",t.direction).order("stop_sequence");if(error){msg(error.message,true);return}
+ const map=new Map(s.stops.map(x=>[x.id,x])),opts=(r||[]).map(x=>map.get(x.stop_id)).filter(Boolean).map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join("");
+ const row=$("special-board").querySelector('[data-edit="'+id+'"]')?.closest("tr");if(!row)return;let next=row.nextElementSibling;if(next?.classList.contains("special-editor-row")){next.remove();return}
+ next=document.createElement("tr");next.className="special-editor-row";next.innerHTML='<td colspan="5"><div class="special-inline-editor"><label>Neue Abfahrtszeit<input type="time" data-time value="'+esc(tm(t.scheduled_departure_time))+'"></label><label>Neue Endhaltestelle<select data-end><option value="">Keine Änderung</option>'+opts+'</select></label><button class="primary-button" data-save>Speichern</button></div></td>';row.after(next);
+ next.querySelector("[data-save]").onclick=async()=>{const v=next.querySelector("[data-time]").value,end=next.querySelector("[data-end]").value;if(!v&&!end){msg("Bitte eine Abfahrtszeit oder Endhaltestelle ändern.",true);return}const action=end?"shorten":"change_time";const {error}=await db().from("avg_special_timetable").insert({operator_id:op,service_date:day(),line_id:t.line_id,trip_id:id,action_type:action,direction:t.direction,departure_time:action==="change_time"?v:null,end_stop_id:end||null,title:end?"Kurzführung":"Abfahrtszeit geändert",status:"planned"});if(error){msg(error.message,true);return}msg("Fahrt wurde angepasst.");await load()}
+}
+$("special-import-button").onclick=async()=>{const t=trip($("special-import-trip").value);if(!t){msg("Bitte zuerst eine Fahrt auswählen.",true);return}const {error}=await db().from("avg_special_timetable").insert({operator_id:op,service_date:day(),line_id:t.line_id,trip_id:t.id,action_type:"restore",direction:t.direction,departure_time:t.scheduled_departure_time,title:"Aus anderem Grundfahrplan übernommen",status:"planned"});if(error){msg(error.message,true);return}msg("Fahrt wurde in den Tagesfahrplan übernommen.");await load()};
+$("special-extra-save").onclick=async()=>{const id=$("special-extra-line").value,t=$("special-extra-time").value,d=Number($("special-extra-direction").value);if(!id||!t){msg("Bitte Linie und Abfahrtszeit angeben.",true);return}const {data:r,error:re}=await db().from("avg_line_stops").select("stop_id,stop_sequence").eq("line_id",id).eq("direction",d).order("stop_sequence");if(re){msg(re.message,true);return}const sm=new Map(s.stops.map(x=>[x.id,x]));const snap=(r||[]).map(x=>({stop_id:x.stop_id,name:sm.get(x.stop_id)?.name||"",sequence:x.stop_sequence}));const {error}=await db().from("avg_special_timetable").insert({operator_id:op,service_date:day(),line_id:id,action_type:"extra",direction:d,departure_time:t,title:$("special-extra-title").value.trim()||"Zusatzfahrt",route_snapshot:snap,status:"planned"});if(error){msg(error.message,true);return}$("special-extra-time").value="";$("special-extra-title").value="";msg("Zusatzfahrt wurde vorgemerkt.");await load()};
+function init(){const n=new Date();$("special-date").value=n.getFullYear()+"-"+String(n.getMonth()+1).padStart(2,"0")+"-"+String(n.getDate()).padStart(2,"0");$("special-base-calendar").value=n.getDay()===0?"sunday_holiday":n.getDay()===6?"saturday":"weekday";$("special-date").onchange=()=>{const d=new Date(day()+"T12:00:00").getDay();$("special-base-calendar").value=d===0?"sunday_holiday":d===6?"saturday":"weekday";load()};$("special-base-calendar").onchange=draw;$("special-search").oninput=draw;$("special-filter").onchange=draw;$("special-reload").onclick=load;document.querySelector('.tab[data-view="special"]').addEventListener("click",load);if(window.avgDatabaseReady)window.avgDatabaseReady.then(ok=>{if(ok)load()})}
+init();
 })();
