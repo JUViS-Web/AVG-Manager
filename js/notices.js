@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = {stops:[],notices:[],channel:null};
+  const state = {stops:[],notices:[],channel:null,departures:[],lines:[],trips:[],calendars:[]};
   const safe = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const stopName = id => state.stops.find(s=>s.id===id)?.name || "Alle Haltestellen";
   const statusLabel = {draft:"Entwurf",published:"Veröffentlicht",expired:"Abgelaufen"};
@@ -24,7 +24,11 @@
     $("passenger-board-clock").textContent=now;
     const stopId=$("passenger-board-stop")?.value||"";
     const stop=state.stops.find(s=>s.id===stopId);
-    const rows=state.departures.filter(d=>d.stop_id===stopId&&d.trip&&d.trip.status!=="cancelled"&&d.departure>=now)
+    const rawDate=simulationDate().split(".");
+    const date=rawDate.length===3?new Date(Number(rawDate[2]),Number(rawDate[1])-1,Number(rawDate[0])):new Date();
+    const day=date.getDay(),dayType=day===0?"sunday_holiday":day===6?"saturday":"weekday";
+    const calendarIds=new Set(state.calendars.filter(c=>c.service_type==="daily"||c.service_type===dayType).map(c=>c.id));
+    const rows=state.departures.filter(d=>d.stop_id===stopId&&d.trip&&d.trip.status!=="cancelled"&&calendarIds.has(d.trip.calendar_id)&&d.departure>=now)
       .sort((a,b)=>a.departure.localeCompare(b.departure)).slice(0,7);
     $("passenger-board-departures").innerHTML=rows.length?rows.map(d=>{
       const line=state.lines.find(l=>l.id===d.trip.line_id);
