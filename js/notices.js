@@ -42,7 +42,7 @@
       const time=d.displayTime;
       const note=d.trip.service_note_code?'<small class="station-trip-note">'+safe(d.trip.service_note_code)+'</small>':"";
       const decision=state.dispositions.find(x=>x.trip_id===d.trip.id);
-      const endSequence=decision?.action_type==="short_turn"?state.endStopSequences.get(d.trip.id):null;
+      const endSequence=decision?.action_type==="short_turn"?state.endStopSequences.get(d.trip.id+":"+decision.end_stop_id):null;
       const beyondEnd=endSequence!=null&&d.stop_sequence>endSequence;
       const atEnd=endSequence!=null&&d.stop_sequence===endSequence;
       const cancelled=d.trip.status==="cancelled"||["cancel","mass_cancel"].includes(decision?.action_type)||beyondEnd;
@@ -73,12 +73,12 @@
     const {data:dispositions,error:dispositionError}=await db().from("avg_trip_dispositions").select("trip_id,action_type,delay_minutes,affected_stop_id,end_stop_id,detour_text,passenger_text,accessibility_text").eq("operator_id",operatorId).eq("status","active");
     if(dispositionError)throw dispositionError;
     state.dispositions=dispositions||[];
-    const endIds=[...new Set(state.dispositions.filter(x=>x.action_type==="short_turn"&&x.end_stop_id).map(x=>x.end_stop_id))];
+    const endTripIds=[...new Set(state.dispositions.filter(x=>x.action_type==="short_turn"&&x.end_stop_id).map(x=>x.trip_id))];
     state.endStopSequences=new Map();
-    if(endIds.length){
-      const {data:endRows,error:endError}=await db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence").in("stop_id",endIds);
+    if(endTripIds.length){
+      const {data:endRows,error:endError}=await db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence").in("trip_id",endTripIds);
       if(endError)throw endError;
-      (endRows||[]).forEach(row=>state.endStopSequences.set(row.trip_id,row.stop_sequence));
+      (endRows||[]).forEach(row=>state.endStopSequences.set(row.trip_id+":"+row.stop_id,row.stop_sequence));
     }
     preview();
   }
