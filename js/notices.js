@@ -36,8 +36,10 @@
       const destination=d.trip.direction===2?(line?.direction_2_name||"Endhaltestelle"):(line?.direction_1_name||"Endhaltestelle");
       const time=d.departure.slice(0,5);
       const note=d.trip.service_note_code?'<small class="station-trip-note">'+safe(d.trip.service_note_code)+'</small>':"";
-      const cancelled=d.trip.status==="cancelled";
-      const stateLabel=cancelled?'<small class="station-trip-note station-trip-cancelled">FÄLLT AUS</small>':note;
+      const operational=(window.avgOperationalEvents||[]).filter(e=>(!e.line_ids?.length||e.line_ids.includes(d.trip.line_id))&&(!e.vehicle_ids?.length||e.vehicle_ids.includes(d.trip.vehicle_id)));
+      const cancelled=d.trip.status==="cancelled"||operational.some(e=>["cancel","mass_cancel"].includes(e.action_type));
+      const delay=operational.find(e=>e.action_type==="delay");
+      const stateLabel=cancelled?'<small class="station-trip-note station-trip-cancelled">FÄLLT AUS</small>':delay?'<small class="station-trip-note">+'+safe(delay.delay_minutes||0)+' MIN</small>':note;
       return '<div class="station-departure-row'+(cancelled?' cancelled':'')+'"><strong class="station-line-number">'+safe(line?.line_number||"—")+'</strong><span class="station-destination">'+safe(destination)+'</span><span class="station-departure-time">'+safe(time)+'</span>'+stateLabel+'</div>';
     }).join(""):'<div class="station-empty">Derzeit keine weiteren Abfahrten angezeigt.</div>';
     const notice=active.find(n=>!n.stop_id||n.stop_id===stopId);
