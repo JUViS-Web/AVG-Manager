@@ -104,7 +104,7 @@
     const allStopRows=tripStops(tripId);
     const endIndex=payload.end_stop_id?allStopRows.findIndex(s=>s.stop_id===payload.end_stop_id):-1;
     const endSequence=endIndex>=0?allStopRows[endIndex].stop_sequence:null;
-    const targetStopRows=action==="skip_stop"&&payload.affected_stop_id?allStopRows.filter(s=>s.stop_id===payload.affected_stop_id):action==="short_turn"&&endSequence!==null?allStopRows.filter(s=>s.stop_sequence>endSequence):allStopRows;
+    const targetStopRows=action==="skip_stop"&&payload.affected_stop_id?allStopRows.filter(s=>s.stop_id===payload.affected_stop_id):action==="short_turn"&&endSequence!==null?allStopRows.filter(s=>s.stop_sequence>endSequence):action==="detour"&&payload.replacement_stop_id?[...allStopRows,{stop_id:payload.replacement_stop_id}]:allStopRows;
     await db().from("avg_passenger_notices").update({status:"expired",updated_at:new Date().toISOString()}).eq("source_trip_id",tripId);
     const passengerContent=[payload.passenger_text,payload.accessibility_text,action!=="continue"?"Fahrtmaßnahme: "+summary:null].filter(Boolean).join(" · ");
     if(passengerContent){
