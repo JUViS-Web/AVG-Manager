@@ -151,7 +151,7 @@
   }
   async function load(){
     const queries=await Promise.all([
-      db().from("avg_incidents").select("id,title,description,severity,status,started_at,line_id,vehicle_id,source_type,source_name,affected_area,affected_stop_id").eq("operator_id",operatorId).order("started_at",{ascending:false}).limit(150),
+      db().from("avg_incidents").select("id,title,description,severity,status,started_at,line_id,vehicle_id,source_type,source_name,affected_area,affected_stop_id,location_latitude,location_longitude,location_address,location_precision").eq("operator_id",operatorId).order("started_at",{ascending:false}).limit(150),
       db().from("avg_lines").select("id,line_number,name,mode").eq("operator_id",operatorId).neq("status","archived"),
       db().from("avg_line_stops").select("line_id,stop_id,stop_sequence,avg_stops(id,name,latitude,longitude)").order("stop_sequence"),
       db().from("avg_stops").select("id,name,latitude,longitude").eq("operator_id",operatorId).order("name"),
