@@ -138,7 +138,7 @@
       await db().from("avg_trip_dispositions").update({status:"resolved",updated_at:new Date().toISOString()}).eq("id",d.id);
       await db().from("avg_passenger_notices").update({status:"expired",updated_at:new Date().toISOString()}).eq("source_trip_id",d.trip_id);
     }
-    state.dispositions=state.dispositions.filter(d=>!resolvedIds.has(d.incident_id));
+    state.dispositions=state.dispositions.filter(d=>!resolvedIds.has(d.incident_id)).sort((a,b)=>new Date(b.updated_at)-new Date(a.updated_at));
     render();
     if(!state.channels.length){
       state.channels.push(db().channel("avg-ops-incidents").on("postgres_changes",{event:"*",schema:"public",table:"avg_incidents",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
