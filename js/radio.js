@@ -65,7 +65,17 @@
     button.disabled=false;
     if(error){feedback("Funkmeldung konnte nicht gesendet werden: "+error.message,true);return;}
     state.messages.push(data);state.messages=state.messages.slice(-100);render();form.elements.content.value="";
-    feedback(driver?"Fahrer-Funkmeldung an die Leitstelle gesendet.":"Funkmeldung an "+vehicleLabel(vehicleId)+" gesendet.");
+    if(driver && ["delay","technical","traffic","emergency"].includes(payload.message_type)){
+      const type=payload.message_type==="delay"?"delay":payload.message_type==="technical"?"technical":payload.message_type==="traffic"?"traffic":"other";
+      const title=payload.message_type==="delay"?"Verspätungsmeldung von "+vehicleLabel(vehicleId):payload.message_type==="technical"?"Technische Störung gemeldet von "+vehicleLabel(vehicleId):"Verkehrs-/Betriebsmeldung von "+vehicleLabel(vehicleId);
+      const operating=($("operating-date")?.textContent||"22.12.2026").split(".");
+      const date=operating.length===3?operating[2]+"-"+operating[1]+"-"+operating[0]:new Date().toISOString().slice(0,10);
+      const start=date+"T"+(($("simulation-clock")?.textContent||"05:00:00").slice(0,8));
+      const op=await db().from("avg_operational_events").insert({operator_id:operatorId,event_type:type,source_type:"fahrer",status:"active",severity:payload.message_type==="emergency"?"critical":"warning",title,description:content,vehicle_ids:[vehicleId],action_type:"information",starts_at:new Date(start).toISOString(),notify_drivers:false,notify_passengers:false}).select().single();
+      if(op.error)feedback("Funkmeldung gesendet, aber Übernahme ins Betriebsmanagement fehlgeschlagen: "+op.error.message,true);
+      else window.dispatchEvent(new CustomEvent("avg:operations-updated"));
+    }
+    feedback(driver?"Fahrer-Funkmeldung an die Leitstelle gesendet und im Betriebsmanagement erfasst.":"Funkmeldung an "+vehicleLabel(vehicleId)+" gesendet.");
     if(!driver) simulateDriverReply(data,vehicle);
   }
   function buildDriverReply(message,vehicle){
