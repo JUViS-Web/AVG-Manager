@@ -1,7 +1,7 @@
 (() => {
  const $=id=>document.getElementById(id), db=()=>window.avgSupabase;
  const operatorId="c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
- const state={events:[],lines:[],stops:[],vehicles:[],trips:[]};
+ const state={events:[],lines:[],stops:[],vehicles:[],trips:[],channel:null};
  const safe=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const labels={construction:"Baustelle",traffic:"Verkehrsstörung",police:"Polizeieinsatz",weather:"Wetter",school:"Schulausfall",technical:"Technischer Defekt",delay:"Verspätung",other:"Sonstiges"};
  const actions={information:"Nur Information",delay:"Verspätung eintragen",cancel:"Ausfall",detour:"Umleitung",short_turn:"Teilstrecke / vorzeitige Wende",skip_stop:"Haltestelle entfällt",accessibility:"Eingeschränkte Barrierefreiheit",mass_cancel:"Sammelausfall"};
@@ -27,6 +27,9 @@
   const stopRows=lineIds.length?state.stops.filter(s=>lineIds.includes(s.line_id)):state.stops;
   const stopIds=[...new Set(stopRows.map(s=>s.stop_id))];
   const text=[e.title,e.description,e.detour_text,e.passenger_text,e.accessibility_text].filter(Boolean).join(" – ");
+  if(e.notify_passengers){
+   await db().from("avg_passenger_notices").update({status:"expired",updated_at:new Date().toISOString()}).eq("source_event_id",e.id);
+  }
   if(e.notify_passengers&&stopIds.length){
    const payload=stopIds.map(stop_id=>({operator_id:operatorId,stop_id,source_event_id:e.id,title:e.title,content:text,severity:e.severity==="critical"?"critical":"warning",status:"published",valid_from:e.starts_at,valid_until:e.ends_at,updated_at:new Date().toISOString()}));
    const r=await db().from("avg_passenger_notices").upsert(payload,{onConflict:"source_event_id,stop_id"});if(r.error)throw r.error;
@@ -68,7 +71,7 @@
   for(const x of [lines,stops,vehicles,trips,events])if(x.error)throw x.error;
   state.lines=lines.data||[];state.stops=stops.data||[];state.vehicles=vehicles.data||[];state.trips=trips.data||[];state.events=events.data||[];
   $("ops-line-list").innerHTML=lineOptions();render();reset();
-  db().channel("avg-operational-events").on("postgres_changes",{event:"*",schema:"public",table:"avg_operational_events",filter:"operator_id=eq."+operatorId},()=>load().catch(err=>feedback(err.message,true))).subscribe();
+  if(!state.channel)state.channel=db().channel("avg-operational-events").on("postgres_changes",{event:"*",schema:"public",table:"avg_operational_events",filter:"operator_id=eq."+operatorId},()=>load().catch(err=>feedback(err.message,true))).subscribe();
  }
  function init(){if(!db())return;$("ops-form").addEventListener("submit",save);$("ops-reset").addEventListener("click",reset);$("ops-form").elements.action_type.addEventListener("change",()=>{const v=$("ops-form").elements.action_type.value;$("ops-action-hint").textContent=v==="mass_cancel"?"Sammelausfall: Wähle die betroffenen Linien oder aktiviere „Alle Linien“. Alle ausgewählten Linien werden im Zeitraum als ausgefallen markiert.":v==="detour"?"Umleitung: Streckenführung und Ersatzhalte im Bemerkungsfeld beschreiben.":v==="short_turn"?"Teilstrecke: Endpunkt der Fahrt und vorzeitige Wende im Bemerkungsfeld angeben.":"Die Maßnahme wird im angegebenen Zeitraum auf ausgewählte Linien angewendet.";});load().catch(e=>feedback("Betriebsmanagement konnte nicht geladen werden: "+e.message,true));window.setInterval(render,5000);}
  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
