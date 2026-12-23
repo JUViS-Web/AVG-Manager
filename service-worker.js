@@ -1,4 +1,4 @@
-const CACHE_NAME = "avg-manager-shell-v75";
+const CACHE_NAME = "avg-manager-shell-v76";
 const APP_FILES = [
   "./",
   "./index.html",
