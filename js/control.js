@@ -711,6 +711,7 @@
     window.addEventListener("avg:incident-created",loadAll);
     window.addEventListener("avg:operations-updated",renderDepartures);
     window.addEventListener("avg:trip-dispositions-updated",renderDepartures);
+    window.addEventListener("avg:service-day-changed",()=>{renderMetrics();renderDepartures();renderMap();});
     window.addEventListener("avg:open-incident",event=>{const target=event.detail?.id;if(target){document.querySelector('[data-control-target="control-incident-section"]')?.click();setTimeout(()=>editIncident(target),100);}});
     $("control-incident-form").addEventListener("submit",createIncident);
     $("incident-location-clear").addEventListener("click",clearIncidentLocation);
