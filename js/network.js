@@ -413,7 +413,7 @@
   }
   async function routeAllLinesOnRoad(automatic=false){
     if(state.routing)return;
-    const lines=state.lines.filter(line=>line.mode==="bus"&&(line.status==="active"||line.status==="draft"));
+    const lines=state.lines.filter(line=>(line.mode==="bus"||line.mode==="tram")&&(line.status==="active"||line.status==="draft"));
     if(!lines.length){if(!automatic)say("network-line-feedback","Keine aktiven Linien zum Routen vorhanden.");return;}
     state.routing=true;
     const button=$("network-route-all-roads");if(button){button.disabled=true;button.textContent="Berechne Linien …";}
@@ -430,7 +430,7 @@
       }
       renderLineList();renderMap();
       window.dispatchEvent(new CustomEvent("avg:network-routes-updated"));
-      const message=success+" von "+lines.length+" Buslinien (aktiv und Entwurf) geprüft und mit Straßengeometrie verarbeitet."+ (failed.length?" Nicht geroutet: "+failed.join(" | "):"");
+      const message=success+" von "+lines.length+" Bus- und Tramlinien (aktiv und Entwurf) geprüft und mit Straßengeometrie verarbeitet."+ (failed.length?" Nicht geroutet: "+failed.join(" | "):"");
       say("network-line-feedback",message,failed.length>0);
       $("network-map-hint").textContent=message;
     }finally{
