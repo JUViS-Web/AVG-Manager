@@ -324,7 +324,7 @@
     if(maxSnap>250)throw new Error("Mindestens eine Haltestelle liegt mehr als 250 m vom Straßennetz entfernt. Bitte Koordinaten prüfen (max. "+Math.round(maxSnap)+" m).");
     return {points:route.geometry.coordinates.map(c=>[Number(c[1]),Number(c[0])]),distance:route.distance,duration:route.duration};
   }
-  async function routeLineOnRoad(line,dirs=[1,2]){
+  async function routeLineOnRoad(line,dirs=[1,2],force=false){
     if(line.mode!=="bus")throw new Error("Straßenrouting ist nur für Buslinien vorgesehen. Straßenbahnlinien benötigen eine eigene Gleistrassierung.");
     const geometry={...routeGeometry(line)};
     const results=[];
@@ -347,6 +347,11 @@
         }
       }
       if(rows.length<2){results.push({dir,skipped:true,reason:"Keine Haltestellenfolge hinterlegt"});continue;}
+      const existing=geometry[String(dir)];
+      if(!force&&Array.isArray(existing)&&existing.length>rows.length+2){
+        results.push({dir,skipped:true,reason:"Straßenroute bereits vorhanden"});
+        continue;
+      }
       const routed=await requestRoadGeometry(rows);
       geometry[String(dir)]=routed.points;
       results.push({dir,distance:routed.distance,duration:routed.duration,points:routed.points.length});
@@ -364,7 +369,7 @@
     state.routing=true;
     const button=$("network-route-road");if(button){button.disabled=true;button.textContent="Berechne Straßenroute …";}
     try{
-      const result=await routeLineOnRoad(line,[direction()]);
+      const result=await routeLineOnRoad(line,[direction()],true);
       say("network-line-feedback","Straßenroute für Linie "+line.line_number+" berechnet und gespeichert ("+result.filter(x=>!x.skipped).map(x=>x.points+" Punkte").join(", ")+").");
       $("network-map-hint").textContent="Straßenverlauf gespeichert. Die Linie folgt jetzt dem Straßennetz.";
       renderMap();
@@ -385,7 +390,7 @@
         $("network-map-hint").textContent="Straßenrouting "+(index+1)+"/"+lines.length+" · Linie "+line.line_number;
         if(index>0)await wait(1100);
         try{
-          await routeLineOnRoad(line,[1,2]);
+          await routeLineOnRoad(line,[1,2],!automatic);
           success++;
         }catch(error){failed.push("Linie "+line.line_number+": "+error.message);}
       }
