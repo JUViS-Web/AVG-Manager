@@ -499,6 +499,7 @@
 .station-destination{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:600}
 .station-departure-time{color:#f4d77d;text-align:right;font-size:17px;font-weight:750;font-variant-numeric:tabular-nums;letter-spacing:.5px}
 .station-trip-note{color:#b9c9d5;font-size:9px}
+.station-departure-row.cancelled{background:#402b2b;border-left:3px solid #e26b62}.station-departure-row.cancelled .station-line-number{background:#d96b61;color:#fff}.station-departure-row.cancelled .station-departure-time{text-decoration:line-through;color:#e9a29b}.station-trip-cancelled{color:#ffb1a9;font-weight:800;letter-spacing:.35px}
 .station-empty{padding:22px 14px;color:#c5d0d7;font-size:12px;text-align:center}
 .station-alert{margin-top:auto;min-height:35px;padding:9px 13px;background:#263743;color:#e8d89e;font-size:10px;line-height:1.4;border-top:1px solid #4b5b66}
 .station-alert.warning{background:#5a4523;color:#fff0c8}
