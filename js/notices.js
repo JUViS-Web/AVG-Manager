@@ -174,6 +174,7 @@
     $("passenger-notice-form").addEventListener("submit",saveNotice);
     $("passenger-notice-reset").addEventListener("click",resetForm);
     $("passenger-board-stop").addEventListener("change",()=>loadDepartures().catch(error=>console.warn("Haltestellenanzeige:",error.message)));
+    window.addEventListener("avg:service-day-changed",()=>preview());
     window.setInterval(preview,1000);
     load();
   }
