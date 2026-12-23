@@ -17,15 +17,31 @@
   function distKm(a,b){const r=Math.PI/180,dy=(a.latitude-b.latitude)*r,dx=(a.longitude-b.longitude)*r;return 6371*2*Math.asin(Math.sqrt(Math.sin(dy/2)**2+Math.cos(a.latitude*r)*Math.cos(b.latitude*r)*Math.sin(dx/2)**2));}
   async function loadPagedTrips(){const rows=[];for(let from=0;;from+=1000){const {data,error}=await db().from("avg_trips").select("id,line_id,calendar_id,vehicle_id,trip_number,scheduled_departure_time,scheduled_arrival_time,status").eq("operator_id",operatorId).range(from,from+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;}return rows;}
   async function loadPagedTripStops(){const rows=[];for(let from=0;;from+=1000){const {data,error}=await db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence,scheduled_arrival_time,scheduled_departure_time,avg_stops(name,latitude,longitude)").order("trip_id").order("stop_sequence").range(from,from+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;}return rows;}
+  const INCIDENT_RADIUS_KM=0.5;
+  function routeDistanceKm(point,rows){
+    const pts=rows.map(row=>({latitude:Number(row.avg_stops?.latitude),longitude:Number(row.avg_stops?.longitude)})).filter(p=>Number.isFinite(p.latitude)&&Number.isFinite(p.longitude));
+    if(!pts.length)return Infinity;
+    if(pts.length===1)return distKm(point,pts[0]);
+    let nearest=Infinity;
+    for(let n=0;n<pts.length-1;n++)nearest=Math.min(nearest,pointSegmentDistanceKm(point,pts[n],pts[n+1]));
+    return nearest;
+  }
   function incidentLines(i){
     const ids=new Set();
     if(i.line_id)ids.add(i.line_id);
-    if(i.affected_stop_id){
-      state.lineStops.filter(x=>x.stop_id===i.affected_stop_id).forEach(x=>ids.add(x.line_id));
-      const stop=state.stops.find(s=>s.id===i.affected_stop_id);
-      if(stop)state.lineStops.forEach(x=>{const s=x.avg_stops;if(s?.latitude!=null&&s?.longitude!=null&&distKm(stop,s)<=1.2)ids.add(x.line_id);});
-    }
     if(i.vehicle_id)state.trips.filter(t=>t.vehicle_id===i.vehicle_id).forEach(t=>ids.add(t.line_id));
+    const point=incidentPoint(i);
+    if(!point)return [...ids];
+    const byLineDirection=new Map();
+    state.lineStops.forEach(row=>{
+      const key=row.line_id+"|"+row.direction;
+      if(!byLineDirection.has(key))byLineDirection.set(key,[]);
+      byLineDirection.get(key).push(row);
+    });
+    for(const [key,rows] of byLineDirection){
+      rows.sort((a,b)=>a.stop_sequence-b.stop_sequence);
+      if(routeDistanceKm(point,rows)<=INCIDENT_RADIUS_KM)ids.add(key.split("|")[0]);
+    }
     return [...ids];
   }
   function stopName(id){return state.stops.find(s=>s.id===id)?.name||"Haltestelle";}
@@ -38,12 +54,17 @@
   }
   function tripsForIncident(i){
     const lineIds=incidentLines(i);
+    const point=incidentPoint(i);
     const rawClock=($("simulation-clock")?.textContent||"05:00:00").slice(0,5).split(":").map(Number);
     const nowMinutes=(rawClock[0]||0)*60+(rawClock[1]||0);
     const matching=state.trips.filter(t=>lineIds.includes(t.line_id)&&calendarRuns(t)&&(t.status||"planned")!=="cancelled"&&(t.status||"planned")!=="completed"&&(!i.vehicle_id||t.vehicle_id===i.vehicle_id));
     return matching.filter(t=>{
       const p=String(t.scheduled_departure_time||"00:00").split(":").map(Number),dep=(p[0]||0)*60+(p[1]||0);
-      return t.status==="running"||(dep>=nowMinutes-15&&dep<=nowMinutes+180);
+      const inTimeWindow=t.status==="running"||(dep>=nowMinutes-15&&dep<=nowMinutes+180);
+      if(!inTimeWindow)return false;
+      if(!point)return Boolean(i.line_id||i.affected_stop_id||i.vehicle_id);
+      const rows=tripStops(t.id);
+      return routeDistanceKm(point,rows)<=INCIDENT_RADIUS_KM;
     }).sort((a,b)=>String(a.scheduled_departure_time||"").localeCompare(String(b.scheduled_departure_time||"")));
   }
   function incidentPoint(i){
@@ -71,9 +92,8 @@
     let nearest=Infinity;
     for(let i=0;i<route.length-1;i++)nearest=Math.min(nearest,pointSegmentDistanceKm(point,route[i],route[i+1]));
     if(point.precision==="exact"){
-      if(nearest<=0.35)return {kind:"direct",label:"Fährt unmittelbar an der Störungsstelle vorbei",detail:"Abstand zur Streckenachse ca. "+Math.round(nearest*1000)+" m"};
-      if(nearest<=1)return {kind:"near",label:"Fährt in der Nähe der Störungsstelle",detail:"Abstand zur Streckenachse ca. "+Math.round(nearest*1000)+" m"};
-      return {kind:"none",label:"Fährt nicht an der Störungsstelle vorbei",detail:"Abstand zur Streckenachse ca. "+nearest.toFixed(1).replace(".",",")+" km"};
+      if(nearest<=0.35)return {kind:"direct",label:"Fahrt liegt im 500-m-Umkreis",detail:"Abstand zur Strecke ca. "+Math.round(nearest*1000)+" m"};
+      return {kind:"none",label:"Liegt außerhalb des 500-m-Umkreises",detail:"Abstand zur Streckenachse ca. "+nearest.toFixed(1).replace(".",",")+" km"};
     }
     if(nearest<=0.75)return {kind:"near",label:"Fährt durch das ermittelte Ortsumfeld",detail:"Ortszentrum als Näherungsposition – keine exakte Unfallstelle."};
     if(nearest<=1.8)return {kind:"near",label:"Fährt möglicherweise im weiteren Ortsumfeld",detail:"Ortszentrum als Näherungsposition – bitte Lage prüfen."};
@@ -105,7 +125,7 @@
       const lineNames=lineIds.map(id=>state.lines.find(l=>l.id===id)?.line_number).filter(Boolean).join(", ");
       const area=i.affected_area||"Bereich nicht angegeben";
       const stop=i.affected_stop_id?stopName(i.affected_stop_id):"";
-      return '<section class="ops-incident-block"><header class="ops-incident-head"><div><span class="ops-incident-kicker">'+safe(i.source_name||i.source_type||"Leitstelle")+' · '+safe(i.severity||"warning")+'</span><h2>'+safe(i.title)+'</h2><p>'+safe(area)+(stop?" · Haltestelle: "+safe(stop):"")+'</p><small>'+safe(i.description||"")+'</small></div><div class="ops-incident-count"><strong>'+trips.length+'</strong><span>betroffene Fahrten</span></div></header><div class="ops-impact-line"><b>Ermittelte Linien:</b> '+(lineNames?"Linie "+safe(lineNames):"Keine Linie automatisch ermittelt – Störung in der Leitstelle genauer zuordnen.")+'</div>'+(trips.length?'<div class="ops-trip-list">'+trips.map(t=>renderTrip(i,t)).join("")+'</div>':'<div class="ops-no-trips">Für diese Störung konnten anhand von Linie, Haltestelle, Fahrzeug oder Ortsbereich keine Fahrten ermittelt werden.</div>')+'</section>';
+      return '<section class="ops-incident-block"><header class="ops-incident-head"><div><span class="ops-incident-kicker">'+safe(i.source_name||i.source_type||"Leitstelle")+' · '+safe(i.severity||"warning")+'</span><h2>'+safe(i.title)+'</h2><p>'+safe(area)+(stop?" · Haltestelle: "+safe(stop):"")+'</p><small>'+safe(i.description||"")+'</small></div><div class="ops-incident-count"><strong>'+trips.length+'</strong><span>Fahrten im 500-m-Umkreis</span></div></header><div class="ops-impact-line"><b>Ermittelte Linien im 500-m-Umkreis:</b> '+(lineNames?"Linie "+safe(lineNames):"Keine Linie automatisch ermittelt – Störung in der Leitstelle genauer zuordnen.")+'</div>'+(trips.length?'<div class="ops-trip-list">'+trips.map(t=>renderTrip(i,t)).join("")+'</div>':'<div class="ops-no-trips">Für diese Störung konnten anhand von Linie, Haltestelle, Fahrzeug oder Ortsbereich keine Fahrten ermittelt werden.</div>')+'</section>';
     }).join(""):'<div class="table-empty">Keine offenen Störungen aus der Leitstelle vorhanden. Neue Meldungen erscheinen hier automatisch.</div>';
     root.querySelectorAll("[data-save-disposition]").forEach(b=>b.addEventListener("click",()=>saveDisposition(b.closest("[data-trip-id]"))));
     window.avgTripDispositions=state.dispositions.filter(d=>d.status==="active");
