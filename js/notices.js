@@ -29,12 +29,17 @@
     const date=rawDate.length===3?new Date(Number(rawDate[2]),Number(rawDate[1])-1,Number(rawDate[0])):new Date();
     const day=date.getDay(),dayType=day===0?"sunday_holiday":day===6?"saturday":"weekday";
     const calendarIds=new Set(state.calendars.filter(c=>c.service_type==="daily"||c.service_type===dayType).map(c=>c.id));
-    const rows=state.departures.filter(d=>d.stop_id===stopId&&d.trip&&calendarIds.has(d.trip.calendar_id)&&d.departure>=now)
-      .sort((a,b)=>a.departure.localeCompare(b.departure)).slice(0,7);
+    const rows=state.departures.map(d=>{
+      const decision=state.dispositions.find(x=>x.trip_id===d.trip?.id);
+      const parts=String(d.departure||"00:00").split(":").map(Number);
+      const minutes=(parts[0]||0)*60+(parts[1]||0)+(decision?.action_type==="delay"?Number(decision.delay_minutes||0):0);
+      return {...d,decision,displayMinutes:minutes,displayTime:String(Math.floor((minutes%1440)/60)).padStart(2,"0")+":"+String(minutes%60).padStart(2,"0")};
+    }).filter(d=>d.stop_id===stopId&&d.trip&&calendarIds.has(d.trip.calendar_id)&&d.displayTime>=now)
+      .sort((a,b)=>a.displayMinutes-b.displayMinutes).slice(0,7);
     $("passenger-board-departures").innerHTML=rows.length?rows.map(d=>{
       const line=state.lines.find(l=>l.id===d.trip.line_id);
       const destination=d.trip.direction===2?(line?.direction_2_name||"Endhaltestelle"):(line?.direction_1_name||"Endhaltestelle");
-      const time=d.departure.slice(0,5);
+      const time=d.displayTime;
       const note=d.trip.service_note_code?'<small class="station-trip-note">'+safe(d.trip.service_note_code)+'</small>':"";
       const decision=state.dispositions.find(x=>x.trip_id===d.trip.id);
       const cancelled=d.trip.status==="cancelled"||["cancel","mass_cancel"].includes(decision?.action_type);
