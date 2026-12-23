@@ -15,6 +15,8 @@
   function dayType(){const d=new Date(operatingDate()+"T12:00:00").getDay();return d===0?"sunday_holiday":d===6?"saturday":"weekday";}
   function calendarRuns(t){const c=state.calendars.find(x=>x.id===t.calendar_id);if(!c)return true;const type=c.service_type||"weekday";return type==="daily"||type===dayType();}
   function distKm(a,b){const r=Math.PI/180,dy=(a.latitude-b.latitude)*r,dx=(a.longitude-b.longitude)*r;return 6371*2*Math.asin(Math.sqrt(Math.sin(dy/2)**2+Math.cos(a.latitude*r)*Math.cos(b.latitude*r)*Math.sin(dx/2)**2));}
+  async function loadPagedTrips(){const rows=[];for(let from=0;;from+=1000){const {data,error}=await db().from("avg_trips").select("id,line_id,calendar_id,vehicle_id,trip_number,scheduled_departure_time,scheduled_arrival_time,status").eq("operator_id",operatorId).range(from,from+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;}return rows;}
+  async function loadPagedTripStops(){const rows=[];for(let from=0;;from+=1000){const {data,error}=await db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence,scheduled_arrival_time,scheduled_departure_time,avg_stops(name)").order("trip_id").order("stop_sequence").range(from,from+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;}return rows;}
   function incidentLines(i){
     if(i.line_id)return [i.line_id];
     const ids=new Set();
@@ -48,8 +50,9 @@
     const stops=tripStops(t.id), first=stops[0]?.avg_stops?.name||"—", last=stops[stops.length-1]?.avg_stops?.name||"—";
     const vehicle=t.vehicle_id?vehicleName(t.vehicle_id):"Nicht zugewiesen";
     const driver=driverName(t.vehicle_id,t.scheduled_departure_time);
-    const options=state.stops.map(s=>'<option value="'+s.id+'" '+(d.affected_stop_id===s.id?"selected":"")+'>'+safe(s.name)+'</option>').join("");
-    const endOptions=state.stops.map(s=>'<option value="'+s.id+'" '+(d.end_stop_id===s.id?"selected":"")+'>'+safe(s.name)+'</option>').join("");
+    const routeStops=stops.map(row=>state.stops.find(s=>s.id===row.stop_id)).filter(Boolean);
+    const options=routeStops.map(s=>'<option value="'+s.id+'" '+(d.affected_stop_id===s.id?"selected":"")+'>'+safe(s.name)+'</option>').join("");
+    const endOptions=routeStops.map(s=>'<option value="'+s.id+'" '+(d.end_stop_id===s.id?"selected":"")+'>'+safe(s.name)+'</option>').join("");
     return '<article class="ops-trip-card" data-incident-id="'+i.id+'" data-trip-id="'+t.id+'"><div class="ops-trip-head"><div><strong>Linie '+safe(state.lines.find(l=>l.id===t.line_id)?.line_number||"?")+' · '+safe(t.trip_number||"Fahrt")+'</strong><span>'+safe(t.scheduled_departure_time||"—")+'–'+safe(t.scheduled_arrival_time||"—")+' · '+safe(first)+' → '+safe(last)+'</span></div><div><b>'+safe(vehicle)+'</b><small>Fahrer: '+safe(driver)+'</small></div></div><div class="ops-trip-controls"><label>Disposition<select name="action_type">'+Object.entries(actionLabels).map(([v,l])=>'<option value="'+v+'" '+((d.action_type||"continue")===v?"selected":"")+'>'+l+'</option>').join("")+'</select></label><label>Verspätung (Min.)<input name="delay_minutes" type="number" min="0" max="240" value="'+safe(d.delay_minutes??"")+'" placeholder="0"></label><label>Haltestelle auslassen<select name="affected_stop_id"><option value="">Keine Auswahl</option>'+options+'</select></label><label>Neue Endhaltestelle<select name="end_stop_id"><option value="">Keine Auswahl</option>'+endOptions+'</select></label></div><details class="ops-trip-details"><summary>Umleitung und Fahrgastinformationen</summary><div class="ops-trip-detail-grid"><label>Umleitung / geänderter Fahrtweg<textarea name="detour_text" rows="2" placeholder="Neuen Fahrtweg oder Ersatzhalt beschreiben">'+safe(d.detour_text||"")+'</textarea></label><label>Hinweis für Fahrgäste<textarea name="passenger_text" rows="2" placeholder="Text für Haltestellenanzeigen">'+safe(d.passenger_text||"")+'</textarea></label><label>Barrierefreiheit<textarea name="accessibility_text" rows="2" placeholder="z. B. Keine Rollstuhlmitnahme möglich">'+safe(d.accessibility_text||"")+'</textarea></label></div></details><div class="ops-trip-footer"><span class="ops-disposition-state">'+(d.id?"Gespeicherte Maßnahme: "+safe(actionLabels[d.action_type]||d.action_type):"Noch keine individuelle Maßnahme")+'</span><button class="primary-button" type="button" data-save-disposition>Disposition speichern</button></div></article>';
   }
   function render(){
@@ -105,19 +108,19 @@
   }
   async function load(){
     const queries=await Promise.all([
-      db().from("avg_incidents").select("id,title,description,severity,status,started_at,line_id,vehicle_id,source_type,source_name,affected_area,affected_stop_id").eq("operator_id",operatorId).neq("status","resolved").order("started_at",{ascending:false}).limit(150),
+      db().from("avg_incidents").select("id,title,description,severity,status,started_at,line_id,vehicle_id,source_type,source_name,affected_area,affected_stop_id").eq("operator_id",operatorId).order("started_at",{ascending:false}).limit(150),
       db().from("avg_lines").select("id,line_number,name,mode").eq("operator_id",operatorId).neq("status","archived"),
       db().from("avg_line_stops").select("line_id,stop_id,stop_sequence,avg_stops(id,name,latitude,longitude)").order("stop_sequence"),
       db().from("avg_stops").select("id,name,latitude,longitude").eq("operator_id",operatorId).order("name"),
-      db().from("avg_trips").select("id,line_id,calendar_id,vehicle_id,trip_number,scheduled_departure_time,scheduled_arrival_time,status").eq("operator_id",operatorId),
-      db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence,scheduled_arrival_time,scheduled_departure_time,avg_stops(name)").order("trip_id").order("stop_sequence"),
+      loadPagedTrips(),
+      loadPagedTripStops(),
       db().from("avg_service_calendars").select("id,service_type,weekdays").eq("operator_id",operatorId),
       db().from("avg_vehicles").select("id,fleet_number,mode,status").eq("operator_id",operatorId),
       db().from("avg_duties").select("vehicle_id,employee_id,start_time,end_time,status,avg_employees(first_name,last_name)").eq("operator_id",operatorId),
       db().from("avg_trip_dispositions").select("*").eq("operator_id",operatorId).eq("status","active")
     ]);
     for(const q of queries)if(q.error)throw q.error;
-    [state.incidents,state.lines,state.lineStops,state.stops,state.trips,state.tripStops,state.calendars,state.vehicles,state.duties,state.dispositions]=queries.map(q=>q.data||[]);
+    [state.incidents,state.lines,state.lineStops,state.stops,state.trips,state.tripStops,state.calendars,state.vehicles,state.duties,state.dispositions]=queries.map((q,index)=>index===4||index===5?q:(q.data||[]));
     const resolvedIds=new Set(state.incidents.filter(i=>i.status==="resolved").map(i=>i.id));
     state.incidents=state.incidents.filter(i=>i.status!=="resolved");
     const stale=state.dispositions.filter(d=>resolvedIds.has(d.incident_id));
