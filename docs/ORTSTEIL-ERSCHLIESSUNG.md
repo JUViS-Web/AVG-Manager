@@ -120,7 +120,7 @@ Der Straßenverlauf wird beim Laden des Netzbereichs über den konfigurierten fr
 | Linien-Haltestellen-Zuordnungen | 200 | Zuordnungen sind noch kein Nachweis für tatsächliche Fahrten |
 | Fahrten | 2.254 | Bestehender Fahrplanbestand |
 | Fahrten-Haltestellen-Datensätze | 11.150 | Nach Integration von Hollwege Luks; tatsächliche Halte in den vorhandenen Fahrten |
-| Buslinien 102–116 | 13 aktiv | 11 Linien haben gespeicherte Straßengeometrie; Linien 114 und 115 werden nach geänderter Haltestellenfolge neu geroutet |
+| Buslinien 102–116 | 13 aktiv | 10 Linien haben gespeicherte Straßengeometrie; Linien 102, 114 und 115 werden nach geänderter Haltestellenfolge neu geroutet |
 | Buslinien 117–121 | 5 Entwürfe | Haltestellen zugeordnet, aber noch 0 Fahrten und noch keine Straßengeometrie |
 
 **Wichtige offene Punkte:**
@@ -128,4 +128,4 @@ Der Straßenverlauf wird beim Laden des Netzbereichs über den konfigurierten fr
 - Die Linien 117–121 dürfen erst nach Straßenrouting und vollständiger Fahrplananlage aktiviert werden.
 - Die 57 vorhandenen Haltestellen reichen nicht aus, um die flächendeckende Erschließung aller Ortsteile nachzuweisen. Die Ortsmatrix muss deshalb schrittweise mit realen Haltestellen und tatsächlichen Fahrten vervollständigt werden.
 - Hollwege Luks wurde in Linie 114 zwischen Hollwege Heinemann und Hollwege Dorfplatz eingeordnet. Alle 96 Fahrten (beide Richtungen und alle vorhandenen Verkehrskalender) halten dort. Die Abfahrtszeiten wurden in die vorhandenen Zeitabstände eingefügt, ohne die Endzeiten der Linie zu verschieben.
-- Für die Linien 114 und 115 wurde die alte Geometrie zurückgesetzt, damit der freie Routingdienst nach dem nächsten Laden der Netzansicht die neue bzw. wiederherzustellende Straßenführung berechnet.
+- Für die Linien 102, 114 und 115 wurde die alte Geometrie zurückgesetzt, damit der freie Routingdienst nach dem nächsten Laden der Netzansicht die geänderte bzw. wiederherzustellende Straßenführung berechnet.
