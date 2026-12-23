@@ -46,10 +46,13 @@
       const beyondEnd=endSequence!=null&&d.stop_sequence>endSequence;
       const atEnd=endSequence!=null&&d.stop_sequence===endSequence;
       const cancelled=d.trip.status==="cancelled"||["cancel","mass_cancel"].includes(decision?.action_type)||beyondEnd;
-      const skipped=(decision?.action_type==="skip_stop"||decision?.action_type==="detour")&&decision.affected_stop_id===stopId;
+      const skipDecision=state.dispositions.find(x=>x.trip_id===d.trip.id&&x.action_type==="skip_stop"&&x.affected_stop_id);
+      const skippedStopName=skipDecision?stopName(skipDecision.affected_stop_id):"";
+      const skipped=Boolean(skipDecision&&skipDecision.affected_stop_id===stopId);
+      const skipNotice=Boolean(skipDecision&&skipDecision.affected_stop_id!==stopId);
       const replacement=decision?.action_type==="detour"&&decision.replacement_stop_id===stopId;
       const delay=decision?.action_type==="delay"?decision:null;
-      const stateLabel=cancelled?'<small class="station-trip-note station-trip-cancelled">'+(beyondEnd?"FÄHRT NICHT BIS HIER":decision?.action_type==="cancel"?"FAHRT ABGEBROCHEN":"FÄLLT AUS")+'</small>':skipped?'<small class="station-trip-note station-trip-cancelled">HALT ENTFÄLLT</small>':replacement?'<small class="station-trip-note">ERSATZHALT</small>':atEnd?'<small class="station-trip-note">ENDHALT</small>':delay?'<small class="station-trip-note">+'+safe(delay.delay_minutes||0)+' MIN</small>':decision?.action_type==="detour"?'<small class="station-trip-note">UMLEITUNG</small>':decision?.action_type==="short_turn"?'<small class="station-trip-note">KURZFÜHRUNG</small>':note;
+      const stateLabel=cancelled?'<small class="station-trip-note station-trip-cancelled">'+(beyondEnd?"FÄHRT NICHT BIS HIER":decision?.action_type==="cancel"?"FAHRT ABGEBROCHEN":"FÄLLT AUS")+'</small>':skipped?'<small class="station-trip-note station-trip-cancelled">HALT ENTFÄLLT</small>':skipNotice?'<small class="station-trip-note station-trip-cancelled">HEUTE OHNE HALT IN '+safe(skippedStopName.toLocaleUpperCase("de-DE"))+'</small>':replacement?'<small class="station-trip-note">ERSATZHALT</small>':atEnd?'<small class="station-trip-note">ENDHALT</small>':delay?'<small class="station-trip-note">+'+safe(delay.delay_minutes||0)+' MIN</small>':decision?.action_type==="detour"?'<small class="station-trip-note">UMLEITUNG</small>':decision?.action_type==="short_turn"?'<small class="station-trip-note">KURZFÜHRUNG</small>':note;
       return '<div class="station-departure-row'+(cancelled?' cancelled':'')+'"><strong class="station-line-number">'+safe(line?.line_number||"—")+'</strong><span class="station-destination">'+safe(destination)+'</span><span class="station-departure-time">'+safe(time)+'</span>'+stateLabel+'</div>';
     }).join(""):'<div class="station-empty">Derzeit keine weiteren Abfahrten angezeigt.</div>';
     const notice=active.find(n=>!n.stop_id||n.stop_id===stopId);
