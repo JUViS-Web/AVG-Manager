@@ -52,10 +52,11 @@
     return {data:rows,error:null};
   }
   async function loadAll(){
-    if(state.loading||!db())return;
+    if(state.loading)return;
+    if(!db()){$("control-db-status").textContent="Supabase-Verbindung nicht initialisiert";return;}
     state.loading=true;$("control-db-status").textContent="Lade Betriebsdaten …";
     try{
-      const [lines,stops,vehicles,trips,tripStops,calendars,incidents,dispatches,allStops]=await Promise.all([
+      const loadPromise=Promise.all([
         db().from("avg_lines").select("id,line_number,mode,name,color,status,route_geometry,direction_1_name,direction_2_name").neq("status","archived").order("line_number"),
         db().from("avg_line_stops").select("id,line_id,stop_id,direction,stop_sequence,avg_stops(name,public_code,latitude,longitude)").order("stop_sequence"),
         db().from("avg_vehicles").select("id,operator_id,fleet_number,mode,vehicle_type,status,manufacturer,model").eq("operator_id",operatorId).order("fleet_number"),
@@ -66,6 +67,8 @@
         db().from("avg_incident_dispatches").select("id,incident_id,vehicle_id,dispatch_text,status,created_at").eq("operator_id",operatorId).order("created_at",{ascending:false}).limit(500),
         db().from("avg_stops").select("id,name,public_code").eq("operator_id",operatorId).order("name")
       ]);
+      const timeoutPromise=new Promise((_,reject)=>setTimeout(()=>reject(new Error("Zeitüberschreitung beim Laden der Leitstellendaten (25 Sekunden). Bitte Verbindung prüfen und erneut versuchen.")),25000));
+      const [lines,stops,vehicles,trips,tripStops,calendars,incidents,dispatches,allStops]=await Promise.race([loadPromise,timeoutPromise]);
       for(const x of [lines,stops,vehicles,trips,tripStops,calendars,incidents,dispatches,allStops])if(x.error)throw x.error;
       state.lines=lines.data||[];state.stops=stops.data||[];state.vehicles=vehicles.data||[];state.trips=trips.data||[];state.tripStops=tripStops.data||[];state.tripStopsByTrip=new Map();state.tripStops.forEach(row=>{if(!state.tripStopsByTrip.has(row.trip_id))state.tripStopsByTrip.set(row.trip_id,[]);state.tripStopsByTrip.get(row.trip_id).push(row);});state.calendars=calendars.data||[];state.incidents=incidents.data||[];state.dispatches=dispatches.data||[];
       renderSelectors();renderMetrics();renderFleet();renderIncidents();renderDepartures();renderMap();
@@ -609,9 +612,11 @@
       state.incidentChannel=db().channel("avg-incident-inbox").on("postgres_changes",{event:"*",schema:"public",table:"avg_incidents",filter:"operator_id=eq."+operatorId},()=>loadAll()).subscribe();
     }
     wireDepartureActions();
+    state.initialized=true;
+    initMap();
+    loadAll();
     document.querySelector('.tab[data-view="control"]')?.addEventListener("click",()=>{
-      if(!state.initialized){state.initialized=true;initMap();loadAll();}
-      else{initMap();setTimeout(()=>state.map?.invalidateSize(),100);loadAll();}
+      initMap();setTimeout(()=>state.map?.invalidateSize(),100);loadAll();
     });
     updateClock();window.setInterval(()=>{updateClock();renderDepartures();renderVehiclePositions();maybeCreatePoliceReport();},1000);
   }
