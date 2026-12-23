@@ -14,6 +14,7 @@
   const fleetNo = n => Number(n)>=201?String(n):String(n??"").padStart(3,"0");
   function currentClock(){return $("simulation-clock")?.textContent||"05:00:00";}
   function dayType(){
+    if(typeof window.avgServiceDayType==="function")return window.avgServiceDayType();
     const raw=$("operating-date")?.textContent||"22.12.2026";
     const p=raw.split(".");const date=p.length===3?new Date(Number(p[2]),Number(p[1])-1,Number(p[0])):new Date();
     const d=date.getDay();return d===0?"sunday_holiday":d===6?"saturday":"weekday";
@@ -177,8 +178,8 @@
         const endpoint=(state.tripStopsByTrip.get(t.id)||[]).find(stop=>stop.stop_id===decision.end_stop_id);
         if(endpoint?.scheduled_arrival_time)arrivalTime=endpoint.scheduled_arrival_time;
       }
-      return {...t,line,cal,vehicle,decision,departureMinutes:toMinutes(timeOnly(t.scheduled_departure_time))+delay,arrivalMinutes:toMinutes(timeOnly(arrivalTime))+delay};
-    }).filter(t=>t.line&&t.cal&&calendarRuns(t.cal)&&serviceNoteRuns(t))
+      return {...t,line,cal,vehicle,decision,serviceDayCancelled:!calendarRuns(cal),departureMinutes:toMinutes(timeOnly(t.scheduled_departure_time))+delay,arrivalMinutes:toMinutes(timeOnly(arrivalTime))+delay};
+    }).filter(t=>t.line&&t.cal&&(t.serviceDayCancelled||serviceNoteRuns(t)))
       .sort((a,b)=>a.departureMinutes-b.departureMinutes);
     const visible=rows.filter(t=>
       t.status==="running"||
@@ -189,13 +190,13 @@
     else $("control-departure-table").innerHTML=visible.map(t=>{
       const dir=t.direction===1?(t.line.direction_1_name||"Richtung 1"):(t.line.direction_2_name||"Richtung 2");
       const decision=t.decision;
-      const cancellation=decision&&["cancel","mass_cancel"].includes(decision.action_type);
+      const cancellation=(decision&&["cancel","mass_cancel"].includes(decision.action_type))||t.serviceDayCancelled;
       const delayEvent=decision?.action_type==="delay"?decision:null;
       const replacementName=decision?.replacement_stop_id?state.stops.find(s=>s.stop_id===decision.replacement_stop_id)?.avg_stops?.name:"";
       const decisionLabel=decision?(decision.action_type==="detour"?(replacementName?"Umleitung · Ersatzhalt "+replacementName:"Umleitung"):({short_turn:"Kurzführung",skip_stop:"Halt entfällt",cancel:"Fahrt abgebrochen",mass_cancel:"Fällt aus",continue:"Regulär"}[decision.action_type]||"Maßnahme")):"";
-      const status=cancellation?(decision.action_type==="cancel"?"Fahrt abgebrochen":"Fällt aus"):delayEvent?"+"+(delayEvent.delay_minutes||0)+" Min. Verspätung":decisionLabel||tripStatusLabels[t.status]||t.status||"Geplant";
-      const options=state.vehicles.filter(v=>vehicleCanRun(v,t.line)).map(v=>'<option value="'+v.id+'" '+(v.id===t.vehicle_id?"selected":"")+'>'+fleetNo(v.fleet_number)+' · '+(v.mode==="bus"?"Bus":"Straßenbahn")+'</option>').join("");
-      const actions=cancellation?'<span class="control-action-done">Durch Betriebsmanagement aufgehoben</span>':t.status==="planned"?'<button class="control-action control-dispatch-button" data-assign-trip="'+t.id+'">Zuweisen</button><button class="control-action" data-trip-start="'+t.id+'">Start</button><button class="control-action control-cancel-trip" data-trip-cancel="'+t.id+'">Ausfall</button>':t.status==="running"?'<button class="control-action" data-trip-finish="'+t.id+'">Beenden</button>':t.status==="completed"?'<span class="control-action-done">Abgeschlossen</span>':'<button class="control-action" data-trip-restore="'+t.id+'">Wieder freigeben</button>';
+      const status=t.serviceDayCancelled?"Fällt heute aus (Fahrplan)":cancellation?(decision?.action_type==="cancel"?"Fahrt abgebrochen":"Fällt aus"):delayEvent?"+"+(delayEvent.delay_minutes||0)+" Min. Verspätung":decisionLabel||tripStatusLabels[t.status]||t.status||"Geplant";
+      const options=state.vehicles.filter(v=>!t.serviceDayCancelled&&vehicleCanRun(v,t.line)).map(v=>'<option value="'+v.id+'" '+(v.id===t.vehicle_id?"selected":"")+'>'+fleetNo(v.fleet_number)+' · '+(v.mode==="bus"?"Bus":"Straßenbahn")+'</option>').join("");
+      const actions=t.serviceDayCancelled?'<span class="control-action-done">Heute nicht disponieren</span>':cancellation?'<span class="control-action-done">Durch Betriebsmanagement aufgehoben</span>':t.status==="planned"?'<button class="control-action control-dispatch-button" data-assign-trip="'+t.id+'">Zuweisen</button><button class="control-action" data-trip-start="'+t.id+'">Start</button><button class="control-action control-cancel-trip" data-trip-cancel="'+t.id+'">Ausfall</button>':t.status==="running"?'<button class="control-action" data-trip-finish="'+t.id+'">Beenden</button>':t.status==="completed"?'<span class="control-action-done">Abgeschlossen</span>':'<button class="control-action" data-trip-restore="'+t.id+'">Wieder freigeben</button>';
       const detail=[decision?.detour_text,replacementName?"Ersatzhalt: "+replacementName:"",decision?.passenger_text,decision?.accessibility_text].filter(Boolean).join(" · ");
       const displayTime=n=>{const x=((n%1440)+1440)%1440;return String(Math.floor(x/60)).padStart(2,"0")+":"+String(x%60).padStart(2,"0");};
       return `<tr><td class="fleet-number">${displayTime(t.departureMinutes)}</td><td><strong style="color:${safe(t.line.color||"#416b98")}">${safe(t.line.line_number)}</strong></td><td>${safe(dir)}</td><td>${safe(t.trip_number||"—")}${detail?'<small class="ops-inline-note">'+safe(detail)+'</small>':""}</td><td>${displayTime(t.arrivalMinutes)}</td><td><select class="control-vehicle-select" data-trip-vehicle="${t.id}" aria-label="Fahrzeug für Fahrt ${safe(t.trip_number||"")}"><option value="">Nicht zugewiesen</option>${options}</select></td><td><span class="control-status ${cancellation?"cancelled":delayEvent?"delayed":safe(t.status||"planned")}">${safe(status)}</span></td><td><div class="control-dispatch-actions">${actions}</div></td></tr>`;
