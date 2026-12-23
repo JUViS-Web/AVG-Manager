@@ -34,9 +34,7 @@
     if(state.selectedLine && state.lines.some(x=>x.id===state.selectedLine)) await selectLine(state.selectedLine);
     else if(state.selectedLine) state.selectedLine=null;
     renderMap();
-    // In dieser Ausbauphase ausschließlich Buslinien routen.
-    // Auch neue Buslinien im Status "Entwurf" erhalten beim Öffnen eine Straßen-Geometrie.
-    // Straßenbahnlinien bleiben unverändert.
+    // Aktive und geplante Bus- sowie Tramlinien erhalten beim Öffnen eine Straßen-Geometrie.
     if(!state.autoRoadRoutingStarted){
       state.autoRoadRoutingStarted=true;
       window.setTimeout(()=>routeAllLinesOnRoad(true),700);
