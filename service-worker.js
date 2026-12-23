@@ -11,6 +11,8 @@ const APP_FILES = [
   "./js/control.js",
   "./js/radio.js",
   "./js/notices.js",
+  "./js/staff.js",
+  "./js/reports.js",
   "./manifest.json"
 ];
 
