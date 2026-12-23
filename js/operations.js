@@ -92,7 +92,7 @@
     let nearest=Infinity;
     for(let i=0;i<route.length-1;i++)nearest=Math.min(nearest,pointSegmentDistanceKm(point,route[i],route[i+1]));
     if(point.precision==="exact"){
-      if(nearest<=0.35)return {kind:"direct",label:"Fahrt liegt im 500-m-Umkreis",detail:"Abstand zur Strecke ca. "+Math.round(nearest*1000)+" m"};
+      if(nearest<=0.5)return {kind:"direct",label:"Fahrt liegt im 500-m-Umkreis",detail:"Abstand zur Strecke ca. "+Math.round(nearest*1000)+" m"};
       return {kind:"none",label:"Liegt außerhalb des 500-m-Umkreises",detail:"Abstand zur Streckenachse ca. "+nearest.toFixed(1).replace(".",",")+" km"};
     }
     if(nearest<=0.75)return {kind:"near",label:"Fährt durch das ermittelte Ortsumfeld",detail:"Ortszentrum als Näherungsposition – keine exakte Unfallstelle."};
