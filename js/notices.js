@@ -48,7 +48,7 @@
       const cancelled=d.trip.status==="cancelled"||["cancel","mass_cancel"].includes(decision?.action_type)||beyondEnd;
       const skipDecision=state.dispositions.find(x=>x.trip_id===d.trip.id&&x.action_type==="skip_stop"&&x.affected_stop_id);
       const skippedStopName=skipDecision?stopName(skipDecision.affected_stop_id):"";
-      const skipped=Boolean(skipDecision&&skipDecision.affected_stop_id===stopId);
+      const skipped=(Boolean(skipDecision&&skipDecision.affected_stop_id===stopId)||(decision?.action_type==="detour"&&decision.affected_stop_id===stopId));
       const skipNotice=Boolean(skipDecision&&skipDecision.affected_stop_id!==stopId);
       const replacement=decision?.action_type==="detour"&&decision.replacement_stop_id===stopId;
       const delay=decision?.action_type==="delay"?decision:null;
