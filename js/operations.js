@@ -46,6 +46,7 @@
   const lineIds=fd.getAll("line_ids");
   let selectedLines=lineIds;
   if(f.elements.all_lines.checked)selectedLines=state.lines.map(l=>l.id);
+  if(!selectedLines.length && !["information","accessibility"].includes(fd.get("action_type"))){feedback("Bitte betroffene Linien auswählen oder „Alle Linien“ aktivieren.",true);return;}
   const payload={operator_id:operatorId,event_type:fd.get("event_type"),source_type:fd.get("source_type"),status:fd.get("status"),severity:fd.get("severity"),title:String(fd.get("title")||"").trim(),description:String(fd.get("description")||"").trim()||null,affected_area:String(fd.get("affected_area")||"").trim()||null,line_ids:selectedLines,stop_ids:[],vehicle_ids:[],action_type:fd.get("action_type"),delay_minutes:fd.get("delay_minutes")?Number(fd.get("delay_minutes")):null,detour_text:String(fd.get("detour_text")||"").trim()||null,passenger_text:String(fd.get("passenger_text")||"").trim()||null,accessibility_text:String(fd.get("accessibility_text")||"").trim()||null,starts_at:new Date(fd.get("starts_at")).toISOString(),ends_at:fd.get("ends_at")?new Date(fd.get("ends_at")).toISOString():null,notify_drivers:f.elements.notify_drivers.checked,notify_passengers:f.elements.notify_passengers.checked,updated_at:new Date().toISOString()};
   if(!payload.title||!fd.get("starts_at")){feedback("Titel und Beginn sind erforderlich.",true);return;}
   if(payload.ends_at&&new Date(payload.ends_at)<=new Date(payload.starts_at)){feedback("Das Ende muss nach dem Beginn liegen.",true);return;}
