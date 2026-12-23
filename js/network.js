@@ -315,14 +315,25 @@
     if(usable.length<2)throw new Error("Mindestens zwei Haltestellen mit gültigen Koordinaten sind erforderlich.");
     if(usable.length>100)throw new Error("Zu viele Haltestellen für eine einzelne Routinganfrage.");
     const coords=usable.map(row=>Number(row.avg_stops.longitude).toFixed(6)+","+Number(row.avg_stops.latitude).toFixed(6)).join(";");
-    const response=await fetch(ROUTING_ENDPOINT+coords+"?overview=full&geometries=geojson&steps=false&continue_straight=true");
+    const url=ROUTING_ENDPOINT+coords+"?overview=full&geometries=geojson&steps=false&continue_straight=true";
+    const response=await fetch(url,{headers:{Accept:"application/json"}});
     if(!response.ok)throw new Error("Routingdienst antwortet mit HTTP "+response.status+".");
     const result=await response.json();
-    if(result.code!=="Ok"||!result.routes?.[0]?.geometry?.coordinates?.length)throw new Error("Für diese Haltestellenfolge konnte keine durchgehende Straßenroute berechnet werden ("+(result.code||"unbekannt")+").");
+    if(result.code!=="Ok"||!result.routes?.[0]?.geometry?.coordinates?.length)throw new Error("Keine durchgehende Straßenroute: "+(result.code||"unbekannter Routingfehler")+".");
     const route=result.routes[0];
     const maxSnap=Math.max(0,...(result.waypoints||[]).map(w=>Number(w.distance)||0));
-    if(maxSnap>250)throw new Error("Mindestens eine Haltestelle liegt mehr als 250 m vom Straßennetz entfernt. Bitte Koordinaten prüfen (max. "+Math.round(maxSnap)+" m).");
-    return {points:route.geometry.coordinates.map(c=>[Number(c[1]),Number(c[0])]),distance:route.distance,duration:route.duration};
+    if(maxSnap>100)throw new Error("Haltestelle liegt "+Math.round(maxSnap)+" m vom nächsten routbaren Straßenpunkt entfernt. Koordinaten korrigieren (Grenze 100 m).");
+    const points=route.geometry.coordinates.map(c=>[Number(c[1]),Number(c[0])]);
+    if(points.length<Math.max(8,usable.length*2))throw new Error("Routingdienst lieferte nur "+points.length+" Geometriepunkte statt einer detaillierten Straßenroute. Alte Luftlinien-Geometrie bleibt erhalten.");
+    const routeLength=Number(route.distance)||0;
+    let stopDistance=0;
+    for(let i=1;i<usable.length;i++){
+      const a=usable[i-1].avg_stops,b=usable[i].avg_stops;
+      const rad=Math.PI/180,dy=(Number(b.latitude)-Number(a.latitude))*111320,dx=(Number(b.longitude)-Number(a.longitude))*111320*Math.cos(Number(a.latitude)*rad);
+      stopDistance+=Math.hypot(dx,dy);
+    }
+    if(routeLength<stopDistance*0.75)throw new Error("Straßenroute ist unplausibel kurz; Geometrie wurde verworfen.");
+    return {points,distance:routeLength,duration:Number(route.duration)||0,maxSnap};
   }
   async function routeLineOnRoad(line,dirs=[1,2],force=false){
     const geometry={...routeGeometry(line)};
@@ -395,7 +406,7 @@
       }
       renderLineList();renderMap();
       window.dispatchEvent(new CustomEvent("avg:network-routes-updated"));
-      const message=success+" von "+lines.length+" aktiven Bus- und Straßenbahnlinien auf Straßenverläufe umgestellt."+ (failed.length?" Fehler: "+failed.join(" | "):"");
+      const message=success+" von "+lines.length+" Linien mit geprüfter Straßengeometrie gespeichert."+ (failed.length?" Nicht geroutet: "+failed.join(" | "):"");
       say("network-line-feedback",message,failed.length>0);
       $("network-map-hint").textContent=message;
     }finally{
