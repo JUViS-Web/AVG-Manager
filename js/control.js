@@ -42,7 +42,7 @@
     let from=0;
     while(true){
       const {data,error}=await db().from("avg_trip_stops")
-        .select("trip_id,stop_sequence,scheduled_arrival_time,scheduled_departure_time,avg_stops(name,latitude,longitude)")
+        .select("trip_id,stop_id,stop_sequence,scheduled_arrival_time,scheduled_departure_time,avg_stops(name,latitude,longitude)")
         .order("trip_id").order("stop_sequence").range(from,from+999);
       if(error)throw error;
       rows.push(...(data||[]));
@@ -197,13 +197,54 @@
     if(error){say("control-dispatch-feedback","Fahrzeug konnte nicht zugewiesen werden: "+error.message,true);return;}
     trip.vehicle_id=vehicleId;renderDepartures();say("control-dispatch-feedback","Fahrzeug "+fleetNo(vehicle.fleet_number)+" wurde Fahrt "+(trip.trip_number||"") +" zugewiesen.");
   }
+  async function publishTripCancellation(trip){
+    const line=state.lines.find(item=>item.id===trip.line_id);
+    const lineName=line?"Linie "+line.line_number:"AVG-Fahrt";
+    const departure=timeOnly(trip.scheduled_departure_time);
+    const title="Fahrt "+(trip.trip_number||"")+" · "+lineName+" fällt aus";
+    const content=lineName+" um "+departure+" Uhr fällt aus. Bitte nutzen Sie eine alternative Verbindung. Die AVG bittet um Verständnis.";
+    const stops=(state.tripStopsByTrip.get(trip.id)||[]).filter(row=>row.stop_id);
+    if(stops.length){
+      const payload=stops.map(row=>({operator_id:operatorId,stop_id:row.stop_id,source_trip_id:trip.id,title,content,severity:"warning",status:"published",valid_from:new Date().toISOString(),valid_until:null,updated_at:new Date().toISOString()}));
+      const {error}=await db().from("avg_passenger_notices").upsert(payload,{onConflict:"source_trip_id,stop_id"});
+      if(error)throw new Error("Fahrgastinformation konnte nicht veröffentlicht werden: "+error.message);
+    }
+    if(trip.vehicle_id){
+      const vehicle=state.vehicles.find(item=>item.id===trip.vehicle_id);
+      window.dispatchEvent(new CustomEvent("avg:dispatch-incident",{detail:{
+        incident:{line_id:trip.line_id},
+        vehicleIds:[trip.vehicle_id],
+        content:"BETRIEBLICHER FAHRTAUSFALL: "+title+". Die Fahrt ist ab sofort aufgehoben. Bitte bestätigen Sie den Empfang und beachten Sie die Disposition."
+      }}));
+      return vehicle?"Fahrgastinformation an "+stops.length+" Haltestellen veröffentlicht; Fahrer von Fahrzeug "+fleetNo(vehicle.fleet_number)+" wurde per Busfunk informiert.":"Fahrgastinformation an "+stops.length+" Haltestellen veröffentlicht; Busfunkauftrag ausgelöst.";
+    }
+    return "Fahrgastinformation an "+stops.length+" Haltestellen veröffentlicht. Kein Fahrzeug ist dieser Fahrt zugewiesen; daher konnte kein konkreter Fahrer per Busfunk adressiert werden.";
+  }
+  async function restoreTripNotices(trip){
+    const {error}=await db().from("avg_passenger_notices").update({status:"expired",updated_at:new Date().toISOString()}).eq("source_trip_id",trip.id);
+    if(error)throw new Error("Ausfallhinweise konnten nicht zurückgezogen werden: "+error.message);
+    if(trip.vehicle_id){
+      window.dispatchEvent(new CustomEvent("avg:dispatch-incident",{detail:{
+        incident:{line_id:trip.line_id},vehicleIds:[trip.vehicle_id],
+        content:"Die zuvor ausgefallene Fahrt "+(trip.trip_number||"")+" auf Linie "+(state.lines.find(l=>l.id===trip.line_id)?.line_number||"—")+" ist wieder freigegeben. Bitte bestätigen Sie den Empfang."
+      }}));
+    }
+  }
   async function changeTripStatus(tripId,status){
     const trip=state.trips.find(t=>t.id===tripId);if(!trip)return;
     if(status==="running"&&!trip.vehicle_id){say("control-dispatch-feedback","Die Fahrt kann erst mit zugewiesenem Fahrzeug gestartet werden.",true);return;}
+    const previous=trip.status;
     const {error}=await db().from("avg_trips").update({status}).eq("id",tripId);
     if(error){say("control-dispatch-feedback","Fahrtstatus konnte nicht geändert werden: "+error.message,true);return;}
-    trip.status=status;renderDepartures();renderMetrics();
-    say("control-dispatch-feedback","Fahrt "+(trip.trip_number||"")+" steht jetzt auf „"+(tripStatusLabels[status]||status)+"“.");
+    trip.status=status;renderDepartures();renderMetrics();renderMap();
+    try{
+      let message="Fahrt "+(trip.trip_number||"")+" steht jetzt auf „"+(tripStatusLabels[status]||status)+"“.";
+      if(status==="cancelled"&&previous!=="cancelled")message+=" "+await publishTripCancellation(trip);
+      if(status!=="cancelled"&&previous==="cancelled") {await restoreTripNotices(trip);message+=" Die zugehörigen Haltestellenhinweise wurden zurückgezogen und der Fahrer informiert.";}
+      say("control-dispatch-feedback",message);
+    }catch(error){
+      say("control-dispatch-feedback","Fahrtstatus wurde gespeichert, aber eine Folgemaßnahme ist fehlgeschlagen: "+error.message,true);
+    }
   }
   function wireDepartureActions(){
     const table=$("control-departure-table");
