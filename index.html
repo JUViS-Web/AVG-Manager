@@ -223,32 +223,13 @@
   </section>
 </section>
       <section class="view" id="view-special">
-  <div class="page-heading"><div><p class="eyebrow">SONDERBETRIEB</p><h1>Sonderfahrplan</h1><p class="subheading">Tagesbezogene Änderungen, Zusatzfahrten und besondere Verkehrsanlässe im Voraus planen</p></div><div class="heading-actions"><span class="system-status"><i></i><span id="special-db-status">Datenbank wird geladen …</span></span></div></div>
-  <div class="special-datebar panel">
-    <div><label for="special-date">Betriebstag auswählen</label><input id="special-date" type="date"></div>
-    <p>Alle Einträge gelten ausschließlich für dieses Datum. Der reguläre Linienfahrplan wird nicht verändert.</p>
-  </div>
-  <div class="special-planner-grid">
-    <section class="panel special-form-panel">
-      <div class="panel-heading"><div><h2>Sonderfahrt oder Änderung anlegen</h2><p>Für Feiertage, Veranstaltungen, Gottesdienste und weitere Anlässe</p></div><span class="panel-tag">TAGESPLANUNG</span></div>
-      <form id="special-form" class="tt-form">
-        <label>Linie<select id="special-line" required><option value="">Linie auswählen …</option></select></label>
-        <label>Fahrtrichtung<select id="special-direction"><option value="1">Richtung 1</option><option value="2">Richtung 2</option></select></label>
-        <label class="form-wide">Art der Änderung<select id="special-action"><option value="cancel">Reguläre Fahrt fällt aus</option><option value="change_time">Abfahrtszeit ändern</option><option value="extra">Zusatzfahrt einrichten</option><option value="shorten">Fahrt nur bis zu einer Haltestelle</option></select></label>
-        <label id="special-trip-field" class="form-wide">Bestehende Fahrt<select id="special-trip"><option value="">Zuerst Linie wählen</option></select><small id="special-trip-help">Wähle die reguläre Fahrt aus, die an diesem Tag geändert wird.</small></label>
-        <label id="special-time-field">Neue Abfahrtszeit<input id="special-time" type="time"></label>
-        <label id="special-end-field" hidden>Neue Endhaltestelle<select id="special-end-stop"><option value="">Endhaltestelle auswählen …</option></select></label>
-        <label class="form-wide">Bezeichnung / Anlass<input id="special-title" maxlength="140" placeholder="z. B. Heiligabend · Gottesdienst"></label>
-        <label class="form-wide">Interne Bemerkung<textarea id="special-notes" rows="2" maxlength="500" placeholder="z. B. Zusatzverkehr zum Weihnachtsgottesdienst"></textarea></label>
-        <div class="network-form-actions form-wide"><button class="primary-button" type="submit" id="special-save">Sonderfahrplan speichern</button><span id="special-feedback" role="status"></span></div>
-      </form>
-    </section>
-    <section class="panel special-list-panel">
-      <div class="panel-heading"><div><h2>Geplante Tagesabweichungen</h2><p>Alle Sonderregelungen für den ausgewählten Betriebstag</p></div><span class="panel-tag" id="special-count">0 EINTRÄGE</span></div>
-      <div id="special-list" class="special-list"><div class="table-empty">Sonderfahrplan wird geladen …</div></div>
-    </section>
-  </div>
-  <div class="special-info-note"><strong>Planungsgrundsatz</strong><span>Änderungen werden datumsbezogen gespeichert. Ein geplanter Eintrag überschreibt nicht den Regelfahrplan und verändert keine anderen Betriebstage.</span></div>
+<div class="page-heading"><div><p class="eyebrow">SONDERBETRIEB</p><h1>Sonderfahrplan</h1><p class="subheading">Einen vollständigen Tagesfahrplan auswählen und einzelne Fahrten direkt bearbeiten</p></div><div class="heading-actions"><span class="system-status"><i></i><span id="special-db-status">Datenbank wird geladen …</span></span></div></div>
+<div class="special-datebar panel"><div><label for="special-date">Betriebstag</label><input id="special-date" type="date"></div><div><label for="special-base-calendar">Grundfahrplan</label><select id="special-base-calendar"><option value="weekday">Werktagsfahrplan</option><option value="saturday">Samstagsfahrplan</option><option value="sunday_holiday">Sonn- und Feiertagsfahrplan</option></select></div><div class="special-date-summary"><strong id="special-summary-total">—</strong><span>Fahrten im Grundfahrplan</span></div><p>Der gewählte Fahrplan bildet die Tagesbasis. Fahrten aus anderen Fahrplanarten finden zunächst nicht statt und können bei Bedarf einzeln übernommen werden.</p></div>
+<div class="special-summary-grid"><div class="special-summary-card"><span>Reguläre Fahrten</span><strong id="special-summary-regular">—</strong></div><div class="special-summary-card"><span>Fallen aus</span><strong id="special-summary-cancelled">0</strong></div><div class="special-summary-card"><span>Geändert / gekürzt</span><strong id="special-summary-changed">0</strong></div><div class="special-summary-card"><span>Zusatzfahrten</span><strong id="special-summary-extra">0</strong></div></div>
+<section class="panel special-board-panel"><div class="panel-heading"><div><h2>Tagesfahrplan</h2><p>Alle Fahrten des Grundfahrplans – nach Linie und Abfahrtszeit sortiert</p></div><span class="panel-tag" id="special-count">WIRD GELADEN</span></div><div class="special-board-tools"><input id="special-search" type="search" placeholder="Linie, Fahrt oder Uhrzeit suchen …"><select id="special-filter"><option value="all">Alle Fahrten</option><option value="running">Fährt</option><option value="cancelled">Fällt aus</option><option value="changed">Geändert / gekürzt</option></select><button class="secondary-button" id="special-reload">Aktualisieren</button></div><div id="special-board" class="special-board"><div class="table-empty">Tagesfahrplan wird geladen …</div></div><div id="special-feedback" class="special-feedback" role="status"></div></section>
+<div class="special-lower-grid"><section class="panel special-add-panel"><div class="panel-heading"><div><h2>Fahrt aus anderem Fahrplan übernehmen</h2><p>Zum Beispiel einzelne Werktagsfahrten an einem Samstag fahren lassen</p></div><span class="panel-tag">ÜBERNEHMEN</span></div><label>Zusätzliche reguläre Fahrt<select id="special-import-trip"><option value="">Fahrt auswählen …</option></select></label><button class="primary-button" id="special-import-button" disabled>Ausgewählte Fahrt übernehmen</button></section>
+<section class="panel special-add-panel"><div class="panel-heading"><div><h2>Neue Zusatzfahrt anlegen</h2><p>Eine zusätzliche Abfahrt für eine bestehende Linie einrichten</p></div><span class="panel-tag">NEUE FAHRT</span></div><div class="special-extra-form"><label>Linie<select id="special-extra-line"><option value="">Linie auswählen …</option></select></label><label>Richtung<select id="special-extra-direction"><option value="1">Richtung 1</option><option value="2">Richtung 2</option></select></label><label>Abfahrtszeit<input id="special-extra-time" type="time"></label><label>Bezeichnung / Anlass<input id="special-extra-title" maxlength="140" placeholder="z. B. Weihnachtsgottesdienst"></label><button class="primary-button" id="special-extra-save">Zusatzfahrt vormerken</button></div></section></div>
+<div class="special-info-note"><strong>Wichtig</strong><span>Der reguläre Fahrplan bleibt unverändert. Alle Änderungen gelten ausschließlich für das ausgewählte Datum. Die Tagesplanung wird gespeichert; die Übernahme in Leitstelle, Fahrzeugbewegungen und Fahrgastinformation folgt als eigener Integrationsschritt.</span></div>
 </section>
       <section class="view" id="view-network">
   <div class="page-heading"><div><p class="eyebrow">VERKEHRSNETZ</p><h1>Linien &amp; Netz</h1><p class="subheading">Linien, Haltestellen und Streckenverläufe verwalten</p></div><div class="heading-actions"><span class="system-status"><i></i><span id="network-status">Datenbank wird geladen …</span></span><button class="primary-button" id="network-new-line">Neue Linie</button></div></div>
