@@ -108,7 +108,7 @@
     if(end<=start){say("staff-duty-feedback","Das Dienstende muss nach dem Dienstbeginn liegen.",true);return;}
     const vehicle=state.vehicles.find(v=>v.id===vehicleId),employee=state.employees.find(e=>e.id===employeeId);
     if(employeeId&&!isQualified(employee,type,vehicle)){say("staff-duty-feedback","Die Qualifikation passt nicht zu diesem Dienst bzw. Fahrzeug.",true);return;}
-    const startIso=new Date(date+"T"+start+":00+01:00").toISOString(),endIso=new Date(date+"T"+end+":00+01:00").toISOString();
+    const startIso=new Date(date+"T"+start+":00").toISOString(),endIso=new Date(date+"T"+end+":00").toISOString();
     if(employeeId&&overlaps(employeeId,startIso,endIso)){say("staff-duty-feedback","Mitarbeiter hat bereits einen zeitlich überschneidenden Dienst.",true);return;}
     const {error}=await db().from("avg_duties").insert({operator_id:operatorId,employee_id:employeeId||null,vehicle_id:vehicleId||null,duty_date:date,start_time:startIso,end_time:endIso,duty_type:type,status:employeeId?"assigned":"planned"});
     if(error){say("staff-duty-feedback","Dienst konnte nicht angelegt werden: "+error.message,true);return;}
