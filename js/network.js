@@ -312,6 +312,8 @@
   const ROUTING_ENDPOINT="https://router.project-osrm.org/route/v1/driving/";
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   async function requestRoadGeometry(rows){
+    // Jede Haltestelle der Linienfolge ist ein verbindlicher Routing-Wegpunkt.
+    // OSRM muss die Wegpunkte in genau dieser Reihenfolge auf dem Straßennetz verbinden.
     const usable=rows.filter(row=>Number.isFinite(Number(row.avg_stops?.latitude))&&Number.isFinite(Number(row.avg_stops?.longitude)));
     if(usable.length<2)throw new Error("Mindestens zwei Haltestellen mit gültigen Koordinaten sind erforderlich.");
     if(usable.length>100)throw new Error("Zu viele Haltestellen für eine einzelne Routinganfrage.");
