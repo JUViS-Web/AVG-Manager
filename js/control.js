@@ -63,7 +63,7 @@
         loadPagedTrips(),
         loadPagedTripStops(),
         db().from("avg_service_calendars").select("id,name,service_type,weekdays,includes_public_holidays").eq("operator_id",operatorId),
-        db().from("avg_incidents").select("id,title,description,severity,status,started_at,resolved_at,line_id,vehicle_id,source_type,source_name,confirmation_status,affected_area,affected_stop_id").eq("operator_id",operatorId).order("started_at",{ascending:false}).limit(100),
+        db().from("avg_incidents").select("id,title,description,severity,status,started_at,resolved_at,line_id,vehicle_id,source_type,source_name,confirmation_status,affected_area,affected_stop_id,location_latitude,location_longitude,location_address,location_precision").eq("operator_id",operatorId).order("started_at",{ascending:false}).limit(100),
         db().from("avg_incident_dispatches").select("id,incident_id,vehicle_id,dispatch_text,status,created_at").eq("operator_id",operatorId).order("created_at",{ascending:false}).limit(500),
         db().from("avg_stops").select("id,name,public_code").eq("operator_id",operatorId).order("name")
       ]);
@@ -314,8 +314,10 @@
     if(address)f.elements.location_address.value=address;
     if(state.locationMap&&window.L){
       if(state.locationMarker)state.locationMarker.setLatLng([lat,lng]);
-      else state.locationMarker=window.L.marker([lat,lng],{draggable:true}).addTo(state.locationMap);
-      state.locationMarker.on("dragend",()=>{const p=state.locationMarker.getLatLng();reverseIncidentGeocode(p.lat,p.lng);});
+      else {
+        state.locationMarker=window.L.marker([lat,lng],{draggable:true}).addTo(state.locationMap);
+        state.locationMarker.on("dragend",()=>{const p=state.locationMarker.getLatLng();reverseIncidentGeocode(p.lat,p.lng);});
+      }
       state.locationMap.setView([lat,lng],17);
     }
     $("incident-location-status").textContent="Exakter Kartenpunkt gesetzt · "+Number(lat).toFixed(6)+", "+Number(lng).toFixed(6);
@@ -699,6 +701,9 @@
     state.initialized=true;
     initMap();
     loadAll();
+    window.addEventListener("avg:control-section-shown",event=>{
+      if(event.detail?.id==="control-incident-section")setTimeout(()=>state.locationMap?.invalidateSize(),100);
+    });
     window.addEventListener("avg:network-routes-updated",async()=>{
       if(!db())return;
       const {data,error}=await db().from("avg_lines").select("id,line_number,mode,name,color,status,route_geometry,direction_1_name,direction_2_name").neq("status","archived").order("line_number");
