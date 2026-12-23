@@ -1,15 +1,22 @@
 const tabs = document.querySelectorAll(".tab");
 const views = document.querySelectorAll(".view");
+const controlSubtabs = document.getElementById("control-subtabs");
 function openView(name) {
   tabs.forEach(tab => tab.classList.toggle("active", tab.dataset.view === name));
   views.forEach(view => view.classList.toggle("active", view.id === "view-" + name));
-  const controlSubtabs=document.getElementById("control-subtabs");
-  if(controlSubtabs)controlSubtabs.hidden=name!=="control";
-  if (name === "vehicles") loadVehicles();
+  if (controlSubtabs) controlSubtabs.hidden = name !== "control";
+  if (name === "vehicles" && typeof loadVehicles === "function") loadVehicles();
 }
 tabs.forEach(tab => tab.addEventListener("click", () => openView(tab.dataset.view)));
 document.querySelectorAll("[data-open]").forEach(button => button.addEventListener("click", () => openView(button.dataset.open)));
-
+document.querySelectorAll("[data-control-target]").forEach(button => {
+  button.addEventListener("click", () => {
+    const target = document.getElementById(button.dataset.controlTarget);
+    if (!target) return;
+    document.querySelectorAll("[data-control-target]").forEach(item => item.classList.toggle("active", item === button));
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+});
 let running = false, simulationSeconds = 18000, timer = null;
 const clock = document.getElementById("simulation-clock");
 const state = document.getElementById("simulation-state");
