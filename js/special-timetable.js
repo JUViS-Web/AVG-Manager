@@ -92,7 +92,7 @@
   }
   function init(){
     if(!db())return;
-    dateInput.value=new Date().toLocaleDateString("en-CA");
+    const today=new Date();dateInput.value=today.getFullYear()+"-"+String(today.getMonth()+1).padStart(2,"0")+"-"+String(today.getDate()).padStart(2,"0");
     $("special-form").addEventListener("submit",saveEntry);
     $("special-date").addEventListener("change",()=>loadEntries().catch(e=>say(e.message,true)));
     $("special-line").addEventListener("change",()=>loadTrips().catch(e=>say(e.message,true)));
