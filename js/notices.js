@@ -9,15 +9,50 @@
   const severityLabel = {info:"Information",warning:"Warnhinweis",critical:"Dringender Hinweis"};
   function feedback(message,error=false){const el=$("passenger-notice-feedback");if(el){el.textContent=message;el.className=error?"feedback-error":"";}}
   function fillStops(){
+    const board=$("passenger-board-stop");
     const html='<option value="">Alle Haltestellen</option>'+state.stops.map(s=>'<option value="'+s.id+'">'+safe(s.name)+(s.public_code?' · '+safe(s.public_code):"")+'</option>').join("");
     $("passenger-notice-stop").innerHTML=html;
+    board.innerHTML=state.stops.map(s=>'<option value="'+s.id+'">'+safe(s.name)+(s.public_code?' · '+safe(s.public_code):"")+'</option>').join("");
+    if(state.stops.length)board.value=state.stops[0].id;
   }
+  function simulationClock(){return $("simulation-clock")?.textContent||"05:00:00";}
+  function simulationDate(){return $("operating-date")?.textContent||"22.12.2026";}
   function preview(){
     const active=state.notices.filter(n=>n.status==="published"&&(!n.valid_until||new Date(n.valid_until)>new Date())&&new Date(n.valid_from)<=new Date());
     const screen=$("passenger-board-screen");
-    if(!active.length){screen.innerHTML='<span>AKTUELLE HINWEISE</span><strong>Derzeit liegen keine zusätzlichen Hinweise vor.</strong><small>Bitte beachten Sie die Anzeigen und Durchsagen.</small>';return;}
-    const n=active[0];
-    screen.innerHTML='<span>'+safe(severityLabel[n.severity]||"FAHRGASTINFORMATION")+' · '+safe(stopName(n.stop_id))+'</span><strong>'+safe(n.title)+'</strong><p>'+safe(n.content)+'</p><small>'+(n.valid_until?'Gültig bis '+new Date(n.valid_until).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"}):"Aktueller Hinweis")+'</small>';
+    const now=simulationClock().slice(0,5);
+    $("passenger-board-clock").textContent=now;
+    const stopId=$("passenger-board-stop")?.value||"";
+    const stop=state.stops.find(s=>s.id===stopId);
+    const rows=state.departures.filter(d=>d.stop_id===stopId&&d.trip&&d.trip.status!=="cancelled"&&d.departure>=now)
+      .sort((a,b)=>a.departure.localeCompare(b.departure)).slice(0,7);
+    $("passenger-board-departures").innerHTML=rows.length?rows.map(d=>{
+      const line=state.lines.find(l=>l.id===d.trip.line_id);
+      const destination=d.trip.direction===2?(line?.direction_2_name||"Endhaltestelle"):(line?.direction_1_name||"Endhaltestelle");
+      const time=d.departure.slice(0,5);
+      const note=d.trip.service_note_code?'<small class="station-trip-note">'+safe(d.trip.service_note_code)+'</small>':"";
+      return '<div class="station-departure-row"><strong class="station-line-number">'+safe(line?.line_number||"—")+'</strong><span class="station-destination">'+safe(destination)+'</span><span class="station-departure-time">'+safe(time)+'</span>'+note+'</div>';
+    }).join(""):'<div class="station-empty">Derzeit keine weiteren Abfahrten angezeigt.</div>';
+    const notice=active.find(n=>!n.stop_id||n.stop_id===stopId);
+    $("passenger-board-alert").className="station-alert"+(notice&&notice.severity!=="info"?" "+notice.severity:"");
+    $("passenger-board-alert").textContent=notice?(notice.title+" – "+notice.content):"Bitte beachten Sie die Hinweise an der Haltestelle.";
+    const top=$("passenger-board-stop-label");
+    if(top)top.querySelector("select").setAttribute("aria-label",stop?.name||"Haltestelle auswählen");
+  }
+  async function loadDepartures(){
+    const stopId=$("passenger-board-stop")?.value;
+    if(!stopId){state.departures=[];preview();return;}
+    const [times,trips,lines,calendars]=await Promise.all([
+      db().from("avg_trip_stops").select("trip_id,stop_id,scheduled_departure_time").eq("stop_id",stopId).not("scheduled_departure_time","is",null),
+      db().from("avg_trips").select("id,line_id,direction,trip_number,status,calendar_id,service_note_code,service_note_rule,scheduled_departure_time").eq("operator_id",operatorId),
+      db().from("avg_lines").select("id,line_number,direction_1_name,direction_2_name").eq("operator_id",operatorId),
+      db().from("avg_service_calendars").select("id,service_type").eq("operator_id",operatorId)
+    ]);
+    for(const result of [times,trips,lines,calendars])if(result.error)throw result.error;
+    state.trips=trips.data||[];state.lines=lines.data||[];state.calendars=calendars.data||[];
+    const tripMap=new Map(state.trips.map(t=>[t.id,t]));
+    state.departures=(times.data||[]).filter(t=>tripMap.has(t.trip_id)).map(t=>({...t,departure:String(t.scheduled_departure_time||"").slice(0,5),trip:tripMap.get(t.trip_id)}));
+    preview();
   }
   function render(){
     const list=$("passenger-notice-list");
@@ -72,7 +107,7 @@
         db().from("avg_passenger_notices").select("*").eq("operator_id",operatorId).order("created_at",{ascending:false})
       ]);
       if(stops.error||notices.error)throw stops.error||notices.error;
-      state.stops=stops.data||[];state.notices=notices.data||[];fillStops();render();
+      state.stops=stops.data||[];state.notices=notices.data||[];fillStops();render();await loadDepartures();
       state.channel=db().channel("avg-passenger-notices").on("postgres_changes",{event:"*",schema:"public",table:"avg_passenger_notices",filter:"operator_id=eq."+operatorId},()=>loadDataOnly()).subscribe();
     }catch(error){feedback("Fahrgastinformationen konnten nicht geladen werden: "+error.message,true);}
   }
@@ -84,6 +119,8 @@
     if(!db())return;
     $("passenger-notice-form").addEventListener("submit",saveNotice);
     $("passenger-notice-reset").addEventListener("click",resetForm);
+    $("passenger-board-stop").addEventListener("change",()=>loadDepartures().catch(error=>console.warn("Haltestellenanzeige:",error.message)));
+    window.setInterval(preview,1000);
     load();
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
