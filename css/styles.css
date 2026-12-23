@@ -551,3 +551,17 @@
 .report-empty{padding:15px;color:#778496;font-size:12px}
 @media(max-width:900px){.staff-layout{grid-template-columns:1fr}.staff-duty-form{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:650px){.staff-metrics,.reports-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.reports-grid{grid-template-columns:1fr}.staff-duty-form{grid-template-columns:repeat(2,minmax(0,1fr))}.staff-form{grid-template-columns:1fr}.staff-form>label,.staff-qualification,.staff-form .control-form-actions{grid-column:1}.table-toolbar{flex-wrap:wrap}}
+
+
+/* Leitstelle: echte Einzelansichten statt langer Scroll-Seite */
+#view-control .control-statusbar,
+#view-control .control-metrics { display:none; }
+#view-control .control-main-grid,
+#view-control .control-lower-grid { display:block; }
+#view-control [id^="control-"][id$="-section"][hidden] { display:none !important; }
+#view-control #control-map-section,
+#view-control #control-incident-section,
+#view-control #control-passenger-section,
+#view-control #control-radio-section,
+#view-control #control-departure-section,
+#view-control #control-fleet-section { margin:0; }
