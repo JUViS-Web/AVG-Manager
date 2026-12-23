@@ -55,16 +55,10 @@
   function tripsForIncident(i){
     const lineIds=incidentLines(i);
     const point=incidentPoint(i);
-    const rawClock=($("simulation-clock")?.textContent||"05:00:00").slice(0,5).split(":").map(Number);
-    const nowMinutes=(rawClock[0]||0)*60+(rawClock[1]||0);
     const matching=state.trips.filter(t=>lineIds.includes(t.line_id)&&calendarRuns(t)&&(t.status||"planned")!=="cancelled"&&(t.status||"planned")!=="completed"&&(!i.vehicle_id||t.vehicle_id===i.vehicle_id));
     return matching.filter(t=>{
-      const p=String(t.scheduled_departure_time||"00:00").split(":").map(Number),dep=(p[0]||0)*60+(p[1]||0);
-      const inTimeWindow=t.status==="running"||(dep>=nowMinutes-15&&dep<=nowMinutes+180);
-      if(!inTimeWindow)return false;
       if(!point)return Boolean(i.line_id||i.affected_stop_id||i.vehicle_id);
-      const rows=tripStops(t.id);
-      return routeDistanceKm(point,rows)<=INCIDENT_RADIUS_KM;
+      return routeDistanceKm(point,tripStops(t.id))<=INCIDENT_RADIUS_KM;
     }).sort((a,b)=>String(a.scheduled_departure_time||"").localeCompare(String(b.scheduled_departure_time||"")));
   }
   function incidentPoint(i){
