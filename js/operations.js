@@ -111,7 +111,7 @@
       if(notices.length){const {error:noticeError}=await db().from("avg_passenger_notices").upsert(notices,{onConflict:"source_trip_id,stop_id"});if(noticeError)feedback("Disposition gespeichert, Fahrgastinformation fehlgeschlagen: "+noticeError.message,true);}
     }
     card.querySelector(".ops-disposition-state").textContent="Gespeichert: "+summary;
-    feedback("Fahrt-Disposition gespeichert. "+(vehicle&&action!=="continue"?"Fahrer wurde per Busfunk informiert. ":"")+(passengerContent?"Fahrgastinformation wurde veröffentlicht.":""));
+    feedback("Fahrt-Disposition gespeichert. "+(vehicle&&(action!=="continue"||(previous&&previous.action_type!=="continue"))?"Fahrer wurde per Busfunk informiert. ":"")+(passengerContent?"Fahrgastinformation wurde veröffentlicht.":""));
     render();
   }
   async function load(){
