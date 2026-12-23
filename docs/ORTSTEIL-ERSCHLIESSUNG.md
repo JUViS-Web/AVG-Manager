@@ -129,3 +129,12 @@ Der Straßenverlauf wird beim Laden des Netzbereichs über den konfigurierten fr
 - Die 57 vorhandenen Haltestellen reichen nicht aus, um die flächendeckende Erschließung aller Ortsteile nachzuweisen. Die Ortsmatrix muss deshalb schrittweise mit realen Haltestellen und tatsächlichen Fahrten vervollständigt werden.
 - Hollwege Luks wurde in Linie 114 zwischen Hollwege Heinemann und Hollwege Dorfplatz eingeordnet. Alle 96 Fahrten (beide Richtungen und alle vorhandenen Verkehrskalender) halten dort. Die Abfahrtszeiten wurden in die vorhandenen Zeitabstände eingefügt, ohne die Endzeiten der Linie zu verschieben.
 - Für die Linien 102, 114 und 115 wurde die alte Geometrie zurückgesetzt, damit der freie Routingdienst nach dem nächsten Laden der Netzansicht die geänderte bzw. wiederherzustellende Straßenführung berechnet.
+
+
+## Routing-Nachbesserung vom 23.12.2026
+
+- Die Linien 117–121 sind als Buslinien im Status Entwurf gespeichert und werden vom Sammel-Routing grundsätzlich berücksichtigt.
+- Für die Linien 118, 119 und 120 sind Haltestellenzuordnungen und Koordinaten vorhanden; die Straßengeometrien sind in der Datenbank noch leer. Die Ursache des bisherigen Ausfalls muss nach dem nächsten Lauf anhand der angezeigten Routingfehlermeldungen geprüft werden.
+- Der OSRM-Aufruf versucht temporäre Netzwerkfehler sowie HTTP 429/5xx nun bis zu viermal mit wachsendem Abstand erneut. Zwischen den Linien wird eine längere Pause eingehalten, um den kostenlosen öffentlichen Dienst nicht unnötig zu belasten.
+- Das Sammel-Routing bleibt in dieser Ausbauphase auf Buslinien (aktiv und Entwurf) beschränkt. Straßenbahnlinien werden nicht verändert.
+- Linien 117–121 haben noch keine Fahrten; Routing allein aktiviert sie nicht.
