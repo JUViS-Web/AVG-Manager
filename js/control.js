@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = { initialized:false, loading:false, map:null, layers:null, vehicleLayer:null, incidentLayer:null, vehicleMarkers:new Map(), tripStopsByTrip:new Map(), lines:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], incidents:[], dispatches:[], incidentChannel:null, policeNextMinute:null, policeSending:false };
+  const state = { initialized:false, loading:false, map:null, locationMap:null, locationMarker:null, layers:null, vehicleLayer:null, incidentLayer:null, vehicleMarkers:new Map(), tripStopsByTrip:new Map(), lines:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], incidents:[], dispatches:[], incidentChannel:null, policeNextMinute:null, policeSending:false };
   const safe = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const vehicleStatus = {available:"Einsatzbereit",in_service:"Im Einsatz",maintenance:"In Wartung",out_of_service:"Außer Betrieb",retired:"Ausgemustert"};
   const severityLabels = {info:"INFORMATION",warning:"STÖRUNG",critical:"BETRIEBSBEHINDERND"};
@@ -297,18 +297,65 @@
     return 2*R*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));
   };
   function incidentLocation(incident){
+    const lat=Number(incident.location_latitude),lng=Number(incident.location_longitude);
+    if(incident.location_precision==="exact"&&Number.isFinite(lat)&&Number.isFinite(lng))
+      return {lat,lng,label:incident.location_address||"Exakter Kartenpunkt",precision:"Exakter Standort"};
     if(incident.affected_stop_id){
       const row=state.stops.find(x=>x.stop_id===incident.affected_stop_id),stop=row?.avg_stops;
-      if(stop?.latitude!=null&&stop?.longitude!=null)return {lat:Number(stop.latitude),lng:Number(stop.longitude),label:stop.name,precision:"Haltestelle"};
-    }
-    const area=String(incident.affected_area||"").toLowerCase();
-    const found=incidentAreaCenters.find(x=>area.includes(x.key));
-    if(found)return {lat:found.lat,lng:found.lng,label:found.name+" · ungefähre Lage",precision:"Ortsbereich"};
-    if(incident.line_id){
-      const line=state.lines.find(x=>x.id===incident.line_id),points=line?.route_geometry?.["1"];
-      if(Array.isArray(points)&&points.length)return {lat:Number(points[0][0]),lng:Number(points[0][1]),label:"Linienabschnitt "+line.line_number,precision:"Linienabschnitt"};
+      if(stop?.latitude!=null&&stop?.longitude!=null)return {lat:Number(stop.latitude),lng:Number(stop.longitude),label:stop.name,precision:"Haltestellenstandort"};
     }
     return null;
+  }
+  function setIncidentLocation(lat,lng,address=""){
+    const f=$("control-incident-form");
+    f.elements.location_latitude.value=Number(lat).toFixed(7);
+    f.elements.location_longitude.value=Number(lng).toFixed(7);
+    f.elements.location_precision.value="exact";
+    if(address)f.elements.location_address.value=address;
+    if(state.locationMap&&window.L){
+      if(state.locationMarker)state.locationMarker.setLatLng([lat,lng]);
+      else state.locationMarker=window.L.marker([lat,lng],{draggable:true}).addTo(state.locationMap);
+      state.locationMarker.on("dragend",()=>{const p=state.locationMarker.getLatLng();reverseIncidentGeocode(p.lat,p.lng);});
+      state.locationMap.setView([lat,lng],17);
+    }
+    $("incident-location-status").textContent="Exakter Kartenpunkt gesetzt · "+Number(lat).toFixed(6)+", "+Number(lng).toFixed(6);
+    $("incident-location-status").classList.remove("feedback-error");
+  }
+  let reverseGeocodeBusy=false;
+  async function reverseIncidentGeocode(lat,lng){
+    if(reverseGeocodeBusy)return;
+    reverseGeocodeBusy=true;
+    setIncidentLocation(lat,lng);
+    $("incident-location-status").textContent="Straßenname wird ermittelt …";
+    try{
+      const response=await fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat="+encodeURIComponent(lat)+"&lon="+encodeURIComponent(lng)+"&zoom=18&addressdetails=1&accept-language=de");
+      if(!response.ok)throw new Error("HTTP "+response.status);
+      const data=await response.json();
+      const a=data.address||{};
+      const road=a.road||a.pedestrian||a.path||a.footway||a.cycleway||"";
+      const number=a.house_number?" "+a.house_number:"";
+      const area=a.suburb||a.neighbourhood||a.village||a.town||a.city||a.municipality||"";
+      const label=[road+number,area].filter(Boolean).join(", ")||data.display_name||"";
+      if(label)$("control-incident-form").elements.location_address.value=label;
+      $("incident-location-status").textContent=(label?"Standort: "+label+" · ":"")+"Koordinaten exakt gespeichert.";
+    }catch(error){
+      $("incident-location-status").textContent="Koordinaten sind exakt gespeichert; Straßenname konnte nicht automatisch ermittelt werden. Bitte Ortsangabe ergänzen.";
+    }finally{reverseGeocodeBusy=false;}
+  }
+  function initIncidentLocationMap(){
+    if(state.locationMap||!window.L)return;
+    const el=$("incident-location-map");if(!el)return;
+    state.locationMap=window.L.map(el,{zoomControl:true,scrollWheelZoom:false}).setView([53.256,7.927],12);
+    window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(state.locationMap);
+    state.locationMap.on("click",event=>reverseIncidentGeocode(event.latlng.lat,event.latlng.lng));
+    setTimeout(()=>state.locationMap.invalidateSize(),150);
+  }
+  function clearIncidentLocation(){
+    const f=$("control-incident-form");
+    f.elements.location_latitude.value="";f.elements.location_longitude.value="";
+    f.elements.location_precision.value="approximate";f.elements.location_address.value="";
+    if(state.locationMarker){state.locationMap?.removeLayer(state.locationMarker);state.locationMarker=null;}
+    $("incident-location-status").textContent="Noch kein genauer Standort gesetzt.";
   }
   function incidentImpact(incident){
     const location=incidentLocation(incident);
@@ -376,9 +423,9 @@
       const lineNames=impact.lines.map(x=>x.line_number).join(", ");
       const stopNames=impact.stops.slice(0,8).map(x=>x.name).join(", ");
       return '<article class="control-incident"><div class="control-incident-head"><strong>'+safe(i.title)+'</strong><span class="control-severity '+safe(i.severity)+'">'+safe(severityLabels[i.severity]||i.severity)+'</span></div>'+
-        '<div class="control-incident-meta">'+when+' · Quelle: '+safe(incidentSources[i.source_type]||"Leitstelle")+(i.source_name?' ('+safe(i.source_name)+')':"")+(line?' · Linie '+safe(line.line_number):"")+(stop?' · '+safe(stop.name):"")+(i.affected_area?' · '+safe(i.affected_area):"")+'</div>'+
+        '<div class="control-incident-meta">'+when+' · Quelle: '+safe(incidentSources[i.source_type]||"Leitstelle")+(i.source_name?' ('+safe(i.source_name)+')':"")+(line?' · Linie '+safe(line.line_number):"")+(stop?' · '+safe(stop.name):"")+(i.affected_area?' · '+safe(i.affected_area):"")+(i.location_address?' · '+safe(i.location_address):"")+'</div>'+
         '<div class="control-incident-meta"><b>'+safe(confirmationLabels[i.confirmation_status]||"Bestätigt")+'</b>'+(vehicle?' · Direkt zugeordnet: '+fleetNo(vehicle.fleet_number):"")+'</div>'+
-        '<div class="incident-impact-summary"><strong>Betroffenheitsanalyse</strong><span>'+(impact.location?safe(impact.location.label)+" · "+impact.location.precision:"Keine eindeutige Kartenposition")+'</span><span>Linien: '+safe(lineNames||"Noch nicht ermittelt")+'</span><span>Haltestellen im Umkreis: '+impact.stops.length+(stopNames?" · "+safe(stopNames):"")+'</span><span>Fahrzeuge im betroffenen Umlauf: '+targets.length+'</span></div>'+
+        '<div class="incident-impact-summary"><strong>Betroffenheitsanalyse</strong><span>'+(impact.location?safe(impact.location.label)+" · "+impact.location.precision:"KEIN EXAKTER STANDORT – automatische räumliche Zuordnung nicht möglich")+'</span><span>Linien: '+safe(lineNames||"Noch nicht ermittelt")+'</span><span>Haltestellen im Umkreis: '+impact.stops.length+(stopNames?" · "+safe(stopNames):"")+'</span><span>Fahrzeuge im betroffenen Umlauf: '+targets.length+'</span></div>'+
         (i.description?'<p>'+safe(i.description)+'</p>':"")+
         '<div class="control-incident-actions"><span class="control-status '+(i.status==="resolved"?"resolved":"")+'">'+safe(incidentStatus[i.status]||i.status)+'</span><button class="control-action" data-incident-map="'+i.id+'">Auf Karte zeigen</button><button class="control-action" data-incident-edit="'+i.id+'">Bearbeiten</button>'+(i.status==="open"?'<button class="control-action" data-incident-progress="'+i.id+'">Übernehmen</button>':"")+(i.status!=="resolved"?'<button class="control-action" data-incident-resolve="'+i.id+'">Erledigen</button>':"")+(i.confirmation_status==="received"?'<button class="control-action" data-incident-check="'+i.id+'">Prüfung starten</button>':"")+(i.confirmation_status==="checking"?'<button class="control-action" data-incident-confirm="'+i.id+'">Als bestätigt markieren</button>':"")+'</div>'+
         (i.status!=="resolved"?'<details class="incident-dispatch" open><summary>Betroffene Fahrzeuge informieren ('+assignments.length+' bereits zugeordnet)</summary><div class="incident-dispatch-list">'+targets.map(v=>'<label><input type="checkbox" data-incident-vehicle="'+i.id+'" value="'+v.id+'" '+(assignments.some(d=>d.vehicle_id===v.id)||impact.vehicles.some(x=>x.id===v.id)||!impact.vehicles.length?' checked':'')+'> '+(v.mode==="tram"?"Tram ":"Bus ")+fleetNo(v.fleet_number)+'</label>').join("")+'</div><button class="control-action incident-dispatch-send" data-dispatch-incident="'+i.id+'">Ausgewählte Fahrer per Busfunk informieren</button></details>':"")+
@@ -399,6 +446,13 @@
     f.elements.confirmation_status.value=i.confirmation_status||"confirmed";f.elements.severity.value=i.severity||"info";
     f.elements.line_id.value=i.line_id||"";f.elements.affected_stop_id.value=i.affected_stop_id||"";
     f.elements.affected_area.value=i.affected_area||"";f.elements.description.value=i.description||"";
+    f.elements.location_address.value=i.location_address||"";
+    f.elements.location_latitude.value=i.location_latitude??"";
+    f.elements.location_longitude.value=i.location_longitude??"";
+    f.elements.location_precision.value=i.location_precision||"approximate";
+    if(i.location_precision==="exact"&&Number.isFinite(Number(i.location_latitude))&&Number.isFinite(Number(i.location_longitude))){
+      initIncidentLocationMap();setTimeout(()=>setIncidentLocation(Number(i.location_latitude),Number(i.location_longitude),i.location_address||""),180);
+    }else clearIncidentLocation();
     f.elements.vehicle_id.value=i.vehicle_id||"";
     f.querySelector('button[type="submit"]').textContent="Änderungen speichern";
     $("control-incident-feedback").textContent="Meldung wird bearbeitet.";
@@ -407,13 +461,16 @@
   async function createIncident(event){
     event.preventDefault();const form=event.currentTarget,fd=new FormData(form),id=String(fd.get("id")||"");
     const title=String(fd.get("title")||"").trim();if(!title){say("control-incident-feedback","Bitte eine Meldung eingeben.",true);return;}
-    const payload={operator_id:operatorId,title,description:String(fd.get("description")||"").trim()||null,line_id:String(fd.get("line_id")||"")||null,vehicle_id:String(fd.get("vehicle_id")||"")||null,severity:String(fd.get("severity")||"info"),source_type:String(fd.get("source_type")||"leitstelle"),source_name:String(fd.get("source_name")||"").trim()||null,confirmation_status:String(fd.get("confirmation_status")||"confirmed"),affected_area:String(fd.get("affected_area")||"").trim()||null,affected_stop_id:String(fd.get("affected_stop_id")||"")||null};
+    const lat=String(fd.get("location_latitude")||"").trim(),lng=String(fd.get("location_longitude")||"").trim();
+    if((lat&&!lng)||(!lat&&lng)){say("control-incident-feedback","Der genaue Standort ist unvollständig. Bitte den Kartenpunkt neu setzen.",true);return;}
+    const exact=!!lat&&!!lng&&fd.get("location_precision")==="exact";
+    const payload={operator_id:operatorId,title,description:String(fd.get("description")||"").trim()||null,line_id:String(fd.get("line_id")||"")||null,vehicle_id:String(fd.get("vehicle_id")||"")||null,severity:String(fd.get("severity")||"info"),source_type:String(fd.get("source_type")||"leitstelle"),source_name:String(fd.get("source_name")||"").trim()||null,confirmation_status:String(fd.get("confirmation_status")||"confirmed"),affected_area:String(fd.get("affected_area")||"").trim()||null,affected_stop_id:String(fd.get("affected_stop_id")||"")||null,location_latitude:exact?Number(lat):null,location_longitude:exact?Number(lng):null,location_address:String(fd.get("location_address")||"").trim()||null,location_precision:exact?"exact":"approximate"};
     const button=form.querySelector('button[type="submit"]');button.disabled=true;button.textContent="Speichert …";
     const result=id?await db().from("avg_incidents").update(payload).eq("id",id).select().single():await db().from("avg_incidents").insert({...payload,status:"open"}).select().single();
     button.disabled=false;button.textContent="Meldung aufnehmen";
     if(result.error){say("control-incident-feedback","Meldung konnte nicht gespeichert werden: "+result.error.message,true);return;}
     const index=state.incidents.findIndex(x=>x.id===result.data.id);if(index>=0)state.incidents[index]=result.data;else state.incidents.unshift(result.data);
-    form.reset();form.elements.id.value="";renderIncidents();renderMetrics();say("control-incident-feedback",id?"Meldung wurde aktualisiert.":"Meldung wurde aufgenommen und ist in der Betriebsübersicht sichtbar.");
+    form.reset();form.elements.id.value="";clearIncidentLocation();renderIncidents();renderMetrics();say("control-incident-feedback",id?"Meldung wurde aktualisiert.":"Meldung wurde aufgenommen und ist in der Betriebsübersicht sichtbar.");
   }
   async function setConfirmation(id,confirmation_status){
     const {error}=await db().from("avg_incidents").update({confirmation_status}).eq("id",id);
@@ -475,6 +532,8 @@
     form.elements.confirmation_status.value="received";
     form.elements.severity.value="critical";
     form.elements.affected_area.value="Westerstede – Ammerlandallee (Beispielereignis)";
+    form.elements.location_address.value="Westerstede, Ammerlandallee (Beispielpunkt)";
+    reverseIncidentGeocode(53.25645,7.92765);
     form.elements.description.value="Simulierte Eingangsmeldung der Polizei: Verkehrsunfall mit zeitweiser Behinderung. Lage und Dauer sind noch nicht bestätigt. Bitte betroffene AVG-Fahrten prüfen.";
     form.requestSubmit();
   }
@@ -498,6 +557,7 @@
     }
     $("control-map").innerHTML="";
     state.map=window.L.map("control-map",{zoomControl:true}).setView([53.256,7.927],11);
+    initIncidentLocationMap();
     window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(state.map);
     state.layers=window.L.layerGroup().addTo(state.map);
     state.incidentLayer=window.L.layerGroup().addTo(state.map);
@@ -630,6 +690,7 @@
     window.addEventListener("avg:trip-dispositions-updated",renderDepartures);
     window.addEventListener("avg:open-incident",event=>{const target=event.detail?.id;if(target){document.querySelector('[data-control-target="control-incident-section"]')?.click();setTimeout(()=>editIncident(target),100);}});
     $("control-incident-form").addEventListener("submit",createIncident);
+    $("incident-location-clear").addEventListener("click",clearIncidentLocation);
     $("control-simulate-police").addEventListener("click",simulatePoliceReport);
     if(!state.incidentChannel&&db()){
       state.incidentChannel=db().channel("avg-incident-inbox").on("postgres_changes",{event:"*",schema:"public",table:"avg_incidents",filter:"operator_id=eq."+operatorId},()=>loadAll()).subscribe();
