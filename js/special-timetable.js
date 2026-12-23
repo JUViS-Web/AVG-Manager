@@ -11,7 +11,9 @@ function overrides(){const m=new Map();s.entries.filter(e=>e.trip_id).forEach(e=
 function baseTrips(){return s.trips.filter(t=>t.calendar_id===base())}
 function status(t,m){const e=m.get(t.id);return e?.action_type==="cancel"?"cancelled":["change_time","shorten"].includes(e?.action_type)?"changed":"running"}
 async function load(){
- if(s.busy||!db())return;s.busy=true;$("special-db-status").textContent="Lädt …";
+ if(s.busy)return;
+ if(!db()){$("special-db-status").textContent="Datenbank-Client nicht verfügbar";msg("Supabase wurde nicht initialisiert. Prüfe die Internetverbindung und lade die Anwendung erneut.",true);return}
+ s.busy=true;$("special-db-status").textContent="Verbindung wird geprüft …";
  try{
  const rs=await Promise.all([
  db().from("avg_lines").select("id,line_number,mode,name,direction_1_name,direction_2_name").eq("operator_id",op).neq("status","archived").order("line_number"),
@@ -72,6 +74,29 @@ async function edit(id){
 }
 $("special-import-button").onclick=async()=>{const t=trip($("special-import-trip").value);if(!t){msg("Bitte zuerst eine Fahrt auswählen.",true);return}const {error}=await db().from("avg_special_timetable").insert({operator_id:op,service_date:day(),line_id:t.line_id,trip_id:t.id,action_type:"restore",direction:t.direction,departure_time:t.scheduled_departure_time,title:"Aus anderem Grundfahrplan übernommen",status:"planned"});if(error){msg(error.message,true);return}msg("Fahrt wurde in den Tagesfahrplan übernommen.");await load()};
 $("special-extra-save").onclick=async()=>{const id=$("special-extra-line").value,t=$("special-extra-time").value,d=Number($("special-extra-direction").value);if(!id||!t){msg("Bitte Linie und Abfahrtszeit angeben.",true);return}const {data:r,error:re}=await db().from("avg_line_stops").select("stop_id,stop_sequence").eq("line_id",id).eq("direction",d).order("stop_sequence");if(re){msg(re.message,true);return}const sm=new Map(s.stops.map(x=>[x.id,x]));const snap=(r||[]).map(x=>({stop_id:x.stop_id,name:sm.get(x.stop_id)?.name||"",sequence:x.stop_sequence}));const {error}=await db().from("avg_special_timetable").insert({operator_id:op,service_date:day(),line_id:id,action_type:"extra",direction:d,departure_time:t,title:$("special-extra-title").value.trim()||"Zusatzfahrt",route_snapshot:snap,status:"planned"});if(error){msg(error.message,true);return}$("special-extra-time").value="";$("special-extra-title").value="";msg("Zusatzfahrt wurde vorgemerkt.");await load()};
-function init(){const n=new Date();$("special-date").value=n.getFullYear()+"-"+String(n.getMonth()+1).padStart(2,"0")+"-"+String(n.getDate()).padStart(2,"0");$("special-base-calendar").value=n.getDay()===0?"sunday_holiday":n.getDay()===6?"saturday":"weekday";$("special-date").onchange=()=>{const d=new Date(day()+"T12:00:00").getDay();$("special-base-calendar").value=d===0?"sunday_holiday":d===6?"saturday":"weekday";load()};$("special-base-calendar").onchange=draw;$("special-search").oninput=draw;$("special-filter").onchange=draw;$("special-reload").onclick=load;document.querySelector('.tab[data-view="special"]').addEventListener("click",load);if(window.avgDatabaseReady)window.avgDatabaseReady.then(ok=>{if(ok)load()})}
+function init(){
+ const n=new Date();
+ $("special-date").value=n.getFullYear()+"-"+String(n.getMonth()+1).padStart(2,"0")+"-"+String(n.getDate()).padStart(2,"0");
+ $("special-base-calendar").value=n.getDay()===0?"sunday_holiday":n.getDay()===6?"saturday":"weekday";
+ $("special-date").onchange=()=>{const d=new Date(day()+"T12:00:00").getDay();$("special-base-calendar").value=d===0?"sunday_holiday":d===6?"saturday":"weekday";load()};
+ $("special-base-calendar").onchange=draw;$("special-search").oninput=draw;$("special-filter").onchange=draw;
+ $("special-reload").onclick=()=>load();
+ document.querySelector('.tab[data-view="special"]').addEventListener("click",load);
+ if(!db()){
+   $("special-db-status").textContent="Datenbank-Client nicht verfügbar";
+   msg("Der Datenbank-Client wurde nicht geladen. Bitte Internetverbindung prüfen und neu laden.",true);
+   return;
+ }
+ if(window.avgDatabaseReady&&typeof window.avgDatabaseReady.then==="function"){
+   $("special-db-status").textContent="Datenbankverbindung wird geprüft …";
+   window.avgDatabaseReady.then(ok=>{
+     if(ok)load();
+     else{$("special-db-status").textContent="Verbindungsprüfung fehlgeschlagen";msg("Die zentrale Datenbankprüfung ist fehlgeschlagen. Prüfe den Datenbankstatus auf der Startseite.",true)}
+   }).catch(e=>{$("special-db-status").textContent="Verbindungsfehler";msg("Datenbankprüfung fehlgeschlagen: "+e.message,true)});
+ }else{
+   $("special-db-status").textContent="Datenbank-Client bereit";
+   load();
+ }
+}
 init();
 })();
