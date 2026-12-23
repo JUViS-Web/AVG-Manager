@@ -46,9 +46,10 @@
       const beyondEnd=endSequence!=null&&d.stop_sequence>endSequence;
       const atEnd=endSequence!=null&&d.stop_sequence===endSequence;
       const cancelled=d.trip.status==="cancelled"||["cancel","mass_cancel"].includes(decision?.action_type)||beyondEnd;
-      const skipped=decision?.action_type==="skip_stop"&&decision.affected_stop_id===stopId;
+      const skipped=(decision?.action_type==="skip_stop"||decision?.action_type==="detour")&&decision.affected_stop_id===stopId;
+      const replacement=decision?.action_type==="detour"&&decision.replacement_stop_id===stopId;
       const delay=decision?.action_type==="delay"?decision:null;
-      const stateLabel=cancelled?'<small class="station-trip-note station-trip-cancelled">'+(beyondEnd?"FÄHRT NICHT BIS HIER":decision?.action_type==="cancel"?"FAHRT ABGEBROCHEN":"FÄLLT AUS")+'</small>':skipped?'<small class="station-trip-note station-trip-cancelled">HALT ENTFÄLLT</small>':atEnd?'<small class="station-trip-note">ENDHALT</small>':delay?'<small class="station-trip-note">+'+safe(delay.delay_minutes||0)+' MIN</small>':decision?.action_type==="detour"?'<small class="station-trip-note">UMLEITUNG</small>':decision?.action_type==="short_turn"?'<small class="station-trip-note">KURZFÜHRUNG</small>':note;
+      const stateLabel=cancelled?'<small class="station-trip-note station-trip-cancelled">'+(beyondEnd?"FÄHRT NICHT BIS HIER":decision?.action_type==="cancel"?"FAHRT ABGEBROCHEN":"FÄLLT AUS")+'</small>':skipped?'<small class="station-trip-note station-trip-cancelled">HALT ENTFÄLLT</small>':replacement?'<small class="station-trip-note">ERSATZHALT</small>':atEnd?'<small class="station-trip-note">ENDHALT</small>':delay?'<small class="station-trip-note">+'+safe(delay.delay_minutes||0)+' MIN</small>':decision?.action_type==="detour"?'<small class="station-trip-note">UMLEITUNG</small>':decision?.action_type==="short_turn"?'<small class="station-trip-note">KURZFÜHRUNG</small>':note;
       return '<div class="station-departure-row'+(cancelled?' cancelled':'')+'"><strong class="station-line-number">'+safe(line?.line_number||"—")+'</strong><span class="station-destination">'+safe(destination)+'</span><span class="station-departure-time">'+safe(time)+'</span>'+stateLabel+'</div>';
     }).join(""):'<div class="station-empty">Derzeit keine weiteren Abfahrten angezeigt.</div>';
     const notice=active.find(n=>!n.stop_id||n.stop_id===stopId);
@@ -70,7 +71,7 @@
     state.trips=trips.data||[];state.lines=lines.data||[];state.calendars=calendars.data||[];
     const tripMap=new Map(state.trips.map(t=>[t.id,t]));
     state.departures=(times.data||[]).filter(t=>tripMap.has(t.trip_id)).map(t=>({...t,departure:String(t.scheduled_departure_time||"").slice(0,5),trip:tripMap.get(t.trip_id)}));
-    const {data:dispositions,error:dispositionError}=await db().from("avg_trip_dispositions").select("trip_id,action_type,delay_minutes,affected_stop_id,end_stop_id,detour_text,passenger_text,accessibility_text").eq("operator_id",operatorId).eq("status","active");
+    const {data:dispositions,error:dispositionError}=await db().from("avg_trip_dispositions").select("trip_id,action_type,delay_minutes,affected_stop_id,end_stop_id,replacement_stop_id,detour_text,passenger_text,accessibility_text").eq("operator_id",operatorId).eq("status","active");
     if(dispositionError)throw dispositionError;
     state.dispositions=dispositions||[];
     const endTripIds=[...new Set(state.dispositions.filter(x=>x.action_type==="short_turn"&&x.end_stop_id).map(x=>x.trip_id))];
@@ -80,9 +81,22 @@
       if(endError)throw endError;
       (endRows||[]).forEach(row=>state.endStopSequences.set(row.trip_id+":"+row.stop_id,row.stop_sequence));
     }
+    const detours=state.dispositions.filter(x=>x.action_type==="detour"&&x.replacement_stop_id===stopId&&x.affected_stop_id);
+    const detourTripIds=[...new Set(detours.map(x=>x.trip_id))];
+    if(detourTripIds.length){
+      const {data:oldStops,error:oldStopsError}=await db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence,scheduled_departure_time").in("trip_id",detourTripIds);
+      if(oldStopsError)throw oldStopsError;
+      const existing=new Set(state.departures.map(x=>x.trip_id));
+      detours.forEach(d=>{
+        if(existing.has(d.trip_id))return;
+        const old=oldStops.find(x=>x.trip_id===d.trip_id&&x.stop_id===d.affected_stop_id);
+        const trip=tripMap.get(d.trip_id);
+        if(old&&trip)state.departures.push({...old,stop_id:stopId,departure:String(old.scheduled_departure_time||"").slice(0,5),trip});
+      });
+    }
     preview();
   }
-  function render(){
+    function render(){
     const list=$("passenger-notice-list");
     if(!state.notices.length){list.innerHTML='<div class="table-empty">Noch keine Fahrgastinformationen angelegt.</div>';preview();return;}
     list.innerHTML=state.notices.map(n=>{
