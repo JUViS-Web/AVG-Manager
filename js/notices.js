@@ -18,7 +18,8 @@
   function simulationClock(){return $("simulation-clock")?.textContent||"05:00:00";}
   function simulationDate(){return $("operating-date")?.textContent||"22.12.2026";}
   function preview(){
-    const active=state.notices.filter(n=>n.status==="published"&&(!n.valid_until||new Date(n.valid_until)>new Date())&&new Date(n.valid_from)<=new Date());
+    const rawSim=simulationDate().split(".");const simNow=new Date((rawSim.length===3?rawSim[2]+"-"+rawSim[1]+"-"+rawSim[0]:new Date().toISOString().slice(0,10))+"T"+simulationClock());
+    const active=state.notices.filter(n=>n.status==="published"&&(!n.valid_until||new Date(n.valid_until)>simNow)&&new Date(n.valid_from)<=simNow);
     const screen=$("passenger-board-screen");
     const now=simulationClock().slice(0,5);
     $("passenger-board-clock").textContent=now;
