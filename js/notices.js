@@ -61,12 +61,18 @@
     const notice=active.find(n=>!n.stop_id||n.stop_id===stopId);
     const alert=$("passenger-board-alert");
     const alertText=notice?(notice.title+" – "+notice.content):"Bitte beachten Sie die Hinweise an der Haltestelle.";
-    alert.className="station-alert"+(notice&&notice.severity!=="info"?" "+notice.severity:"");
     const marquee=alertText.length>68;
-    alert.classList.toggle("station-alert-marquee",marquee);
-    alert.innerHTML=marquee
-      ? '<div class="station-alert-track"><span>'+safe(alertText)+'</span><span aria-hidden="true">'+safe(alertText)+'</span></div>'
-      : safe(alertText);
+    const alertClass="station-alert"+(notice&&notice.severity!=="info"?" "+notice.severity:"")+(marquee?" station-alert-marquee":"");
+    if(alert.className!==alertClass)alert.className=alertClass;
+    // Die Vorschau läuft jede Sekunde. Den Lauftext nur neu aufbauen,
+    // wenn sich der Meldungsinhalt wirklich geändert hat – sonst startet
+    // die CSS-Animation ständig von vorn.
+    if(alert.dataset.alertText!==alertText){
+      alert.dataset.alertText=alertText;
+      alert.innerHTML=marquee
+        ? '<div class="station-alert-track"><span>'+safe(alertText)+'</span><span aria-hidden="true">'+safe(alertText)+'</span></div>'
+        : safe(alertText);
+    }
     const top=$("passenger-board-stop-label");
     if(top)top.querySelector("select").setAttribute("aria-label",stop?.name||"Haltestelle auswählen");
   }
