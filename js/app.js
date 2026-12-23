@@ -52,6 +52,29 @@ startButton.addEventListener("click",()=>{
 });
 renderClock();
 
+const serviceDaySelect=document.getElementById("service-day-select");
+const serviceDayLabels={auto:"Automatisch nach Datum",weekday:"Werktagsfahrplan",saturday:"Samstagsfahrplan",sunday_holiday:"Sonn- und Feiertagsfahrplan"};
+function resolveServiceDay(){
+ const selected=serviceDaySelect?.value||"auto";
+ if(selected!=="auto")return selected;
+ const raw=document.getElementById("operating-date")?.textContent||"22.12.2026";
+ const p=raw.split(".");const date=p.length===3?new Date(Number(p[2]),Number(p[1])-1,Number(p[0])):new Date();
+ return date.getDay()===0?"sunday_holiday":date.getDay()===6?"saturday":"weekday";
+}
+window.avgServiceDayType=resolveServiceDay;
+window.avgServiceDayLabel=()=>serviceDayLabels[serviceDaySelect?.value||"auto"]||"Automatisch";
+function updateServiceDay(){
+ const mode=serviceDaySelect?.value||"auto",effective=resolveServiceDay();
+ const desc=document.getElementById("service-day-description");
+ if(desc)desc.textContent=mode==="auto"?"Automatisch: "+serviceDayLabels[effective]:"Manuell aktiviert: "+serviceDayLabels[effective];
+ window.dispatchEvent(new CustomEvent("avg:service-day-changed",{detail:{serviceType:effective,mode}}));
+}
+if(serviceDaySelect){
+ const saved=localStorage.getItem("avg-service-day-mode")||"auto";
+ serviceDaySelect.value=["auto","weekday","saturday","sunday_holiday"].includes(saved)?saved:"auto";
+ serviceDaySelect.addEventListener("change",()=>{localStorage.setItem("avg-service-day-mode",serviceDaySelect.value);updateServiceDay();});
+ updateServiceDay();
+}
 const $=id=>document.getElementById(id);
 const fleet={rows:[],selected:null,session:true,loading:false,depots:[]};
 const labels={available:"Einsatzbereit",in_service:"Im Einsatz",maintenance:"In Wartung",out_of_service:"Außer Betrieb",retired:"Ausgemustert"};
