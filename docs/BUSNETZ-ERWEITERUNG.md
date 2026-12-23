@@ -37,7 +37,7 @@ Die Datenbank enthält außerdem drei Tramlinien. Diese sind ausdrücklich nicht
 
 | Linie | Planungskorridor | Status |
 |---|---|---|
-| 102 | Verlängerung über Augustfehn nach Barßel ZOB | Haltestelle angelegt; Linienzuordnung und Straßenroute offen |
+| 102 | Westerstede – Ocholt – Apen – Augustfehn – Barßel ZOB | Haltestellenfolge in beiden Richtungen erweitert; Straßenroute und Fahrplananpassung offen |
 | 105 | Verlängerung bis Oldenburg ZOB | zu prüfen/planen |
 | 106 | Verlängerung bis Oldenburg ZOB | zu prüfen/planen |
 | 116 | Endpunkt/Anbindung Oldenburg ZOB prüfen | zu prüfen/planen |
@@ -95,5 +95,5 @@ Hinweis: Der VBN-GTFS-Datenzugang kann eine gesonderte Datenbereitstellung/Anmel
 - Planungsregeln und Ausbaukorridore dokumentiert.
 - 13 zusätzliche Haltestellen mit Koordinaten und externen Kennungen in Supabase angelegt: Leer ZOB, Oldenburg ZOB, Barßel ZOB, Wiesmoor Markt, Veenhusen Gesamtschule FCSO, Filsum Schule sowie Nüttermoor, Nortmoor, Detern Schule, Holtland, Hesel, Bagband und Ostgroßefehn.
 - Buslinien 117–121 als Entwürfe mit Haltestellenfolgen in beiden Richtungen in Supabase angelegt. Sie sind bewusst noch nicht aktiv: Straßenrouting und vollständige Fahrpläne fehlen.
-- Linie 102 ist noch nicht bis Barßel verlängert; dafür fehlen noch die vollständige Streckenführung und die dazugehörige Fahrplananpassung.
+- Linie 102 wurde in beiden Richtungen bis Barßel ZOB verlängert. Die Straßenroute und die Fahrplananpassung sind noch offen.
 - Nächster Schritt: Straßenrouting der fünf neuen Linien und Linie 102 prüfen, danach Fahrten je Verkehrskalender erzeugen und Mindestbedienung aller übernommenen Haltestellen validieren.
