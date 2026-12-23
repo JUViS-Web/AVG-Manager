@@ -588,6 +588,11 @@
       if(disposition&&["cancel","mass_cancel"].includes(disposition.action_type))return;
       let routeStops=stopsByTrip.get(trip.id)||[];
       if(disposition?.action_type==="skip_stop"&&disposition.affected_stop_id)routeStops=routeStops.filter(s=>s.stop_id!==disposition.affected_stop_id);
+      if(disposition?.action_type==="detour"&&disposition.affected_stop_id&&disposition.replacement_stop_id){
+        const index=routeStops.findIndex(s=>s.stop_id===disposition.affected_stop_id);
+        const replacement=state.stops.find(s=>s.stop_id===disposition.replacement_stop_id);
+        if(index>=0&&replacement)routeStops=routeStops.map((s,n)=>n===index?{...s,stop_id:replacement.stop_id,avg_stops:replacement.avg_stops}:s);
+      }
       if(disposition?.action_type==="short_turn"&&disposition.end_stop_id){const endIndex=routeStops.findIndex(s=>s.stop_id===disposition.end_stop_id);if(endIndex>=0)routeStops=routeStops.slice(0,endIndex+1);}
       const delay=disposition?.action_type==="delay"?Number(disposition.delay_minutes||0):0;
       const position=positionOnTrip(trip,routeStops,current-delay);
