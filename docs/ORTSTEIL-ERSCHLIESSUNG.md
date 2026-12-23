@@ -73,7 +73,7 @@ Quelle: https://wiefelstede.de/wp-content/uploads/2025/09/Laermaktionsplan-Runde
 ## Datenabgleich und Prioritäten
 
 - Der aktuelle AVG-Datenbestand wurde auf 57 Haltestellen erweitert.
-- Aktueller Datenbankabgleich vom 23.12.2026: 57 Haltestellen, 200 Linien-Haltestellen-Zuordnungen, 2.254 Fahrten und 11.054 Fahrten-Haltestellen-Datensätze. Nur **Hollwege Luks** hat derzeit keine Linienzuordnung. Barßel ZOB ist inzwischen der Linie 102 zugeordnet.
+- Aktueller Datenbankabgleich vom 23.12.2026: 57 Haltestellen, 200 Linien-Haltestellen-Zuordnungen, 2.254 Fahrten und 11.150 Fahrten-Haltestellen-Datensätze. Alle 57 Haltestellen besitzen mindestens eine Linienzuordnung. **Hollwege Luks** wurde in Linie 114 aufgenommen und wird in allen 96 Fahrten bedient. Barßel ZOB ist der Linie 102 zugeordnet.
 - Die DELFI/OSM-Abgleichliste für den Landkreis Ammerland führt viele weitere reale Haltestellen und nennt teilweise auch Haltestellen ohne OSM-Match bzw. ohne erkannte Bedienung. Sie eignet sich als Prüfquelle, ersetzt aber nicht die Koordinaten- und Straßenprüfung.
 - Besonders sorgfältig zu prüfen sind kleinere Bereiche in Apen, die ländlichen Bauerschaften rund um Bad Zwischenahn und Edewecht sowie die nördlichen und östlichen Ortsteile von Rastede, Westerstede und Wiefelstede.
 
@@ -116,14 +116,16 @@ Der Straßenverlauf wird beim Laden des Netzbereichs über den konfigurierten fr
 
 | Bereich | Ergebnis | Einordnung |
 |---|---:|---|
-| Haltestellen | 57 | 1 Haltestelle ohne Linienzuordnung: Hollwege Luks |
+| Haltestellen | 57 | Alle 57 Haltestellen sind mindestens einer Linie zugeordnet |
 | Linien-Haltestellen-Zuordnungen | 200 | Zuordnungen sind noch kein Nachweis für tatsächliche Fahrten |
 | Fahrten | 2.254 | Bestehender Fahrplanbestand |
-| Fahrten-Haltestellen-Datensätze | 11.054 | Tatsächliche Halte in den vorhandenen Fahrten |
-| Buslinien 102–116 | 13 aktiv | Für beide Richtungen liegt bereits detaillierte Straßengeometrie vor |
+| Fahrten-Haltestellen-Datensätze | 11.150 | Nach Integration von Hollwege Luks; tatsächliche Halte in den vorhandenen Fahrten |
+| Buslinien 102–116 | 13 aktiv | 11 Linien haben gespeicherte Straßengeometrie; Linien 114 und 115 werden nach geänderter Haltestellenfolge neu geroutet |
 | Buslinien 117–121 | 5 Entwürfe | Haltestellen zugeordnet, aber noch 0 Fahrten und noch keine Straßengeometrie |
 
 **Wichtige offene Punkte:**
 - Linie 102 führt in der Linien-Haltestellen-Tabelle bereits bis Barßel ZOB. Die vorhandenen 164 Fahrten bedienen laut Fahrten-Haltestellen-Daten jedoch weiterhin nur fünf Haltestellen. Barßel ist damit noch nicht Bestandteil des tatsächlichen Fahrplans.
 - Die Linien 117–121 dürfen erst nach Straßenrouting und vollständiger Fahrplananlage aktiviert werden.
 - Die 57 vorhandenen Haltestellen reichen nicht aus, um die flächendeckende Erschließung aller Ortsteile nachzuweisen. Die Ortsmatrix muss deshalb schrittweise mit realen Haltestellen und tatsächlichen Fahrten vervollständigt werden.
+- Hollwege Luks wurde in Linie 114 zwischen Hollwege Heinemann und Hollwege Dorfplatz eingeordnet. Alle 96 Fahrten (beide Richtungen und alle vorhandenen Verkehrskalender) halten dort. Die Abfahrtszeiten wurden in die vorhandenen Zeitabstände eingefügt, ohne die Endzeiten der Linie zu verschieben.
+- Für die Linien 114 und 115 wurde die alte Geometrie zurückgesetzt, damit der freie Routingdienst nach dem nächsten Laden der Netzansicht die neue bzw. wiederherzustellende Straßenführung berechnet.
