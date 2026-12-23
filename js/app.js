@@ -20,6 +20,7 @@ function showControlSection(id) {
   if (activeSection && id === "control-map-section" && window.controlMap) {
     window.setTimeout(() => window.controlMap.invalidateSize?.(), 50);
   }
+  window.dispatchEvent(new CustomEvent("avg:control-section-shown",{detail:{id}}));
 }
 
 function openView(name) {
