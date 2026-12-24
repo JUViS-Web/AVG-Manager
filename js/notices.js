@@ -76,19 +76,31 @@
     const top=$("passenger-board-stop-label");
     if(top)top.querySelector("select").setAttribute("aria-label",stop?.name||"Haltestelle auswählen");
   }
+  async function fetchAllRows(buildQuery){
+    const all=[];
+    const pageSize=1000;
+    for(let from=0;;from+=pageSize){
+      const {data,error}=await buildQuery().range(from,from+pageSize-1);
+      if(error)throw error;
+      const page=data||[];
+      all.push(...page);
+      if(page.length<pageSize)break;
+    }
+    return all;
+  }
   async function loadDepartures(){
     const stopId=$("passenger-board-stop")?.value;
     if(!stopId){state.departures=[];preview();return;}
     const [times,trips,lines,calendars]=await Promise.all([
-      db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence,scheduled_departure_time").eq("stop_id",stopId).not("scheduled_departure_time","is",null),
-      db().from("avg_trips").select("id,line_id,direction,trip_number,status,calendar_id,service_note_code,service_note_rule,scheduled_departure_time").eq("operator_id",operatorId),
+      fetchAllRows(()=>db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence,scheduled_departure_time").eq("stop_id",stopId).not("scheduled_departure_time","is",null).order("trip_id").order("stop_sequence")),
+      fetchAllRows(()=>db().from("avg_trips").select("id,line_id,direction,trip_number,status,calendar_id,service_note_code,service_note_rule,scheduled_departure_time").eq("operator_id",operatorId).order("id")),
       db().from("avg_lines").select("id,line_number,direction_1_name,direction_2_name").eq("operator_id",operatorId),
       db().from("avg_service_calendars").select("id,service_type").eq("operator_id",operatorId)
     ]);
-    for(const result of [times,trips,lines,calendars])if(result.error)throw result.error;
-    state.trips=trips.data||[];state.lines=lines.data||[];state.calendars=calendars.data||[];
+    for(const result of [lines,calendars])if(result.error)throw result.error;
+    state.trips=trips;state.lines=lines.data||[];state.calendars=calendars.data||[];
     const tripMap=new Map(state.trips.map(t=>[t.id,t]));
-    state.departures=(times.data||[]).filter(t=>tripMap.has(t.trip_id)).map(t=>({...t,departure:String(t.scheduled_departure_time||"").slice(0,5),trip:tripMap.get(t.trip_id)}));
+    state.departures=times.filter(t=>tripMap.has(t.trip_id)).map(t=>({...t,departure:String(t.scheduled_departure_time||"").slice(0,5),trip:tripMap.get(t.trip_id)}));
     const {data:dispositions,error:dispositionError}=await db().from("avg_trip_dispositions").select("trip_id,action_type,delay_minutes,affected_stop_id,end_stop_id,replacement_stop_id,detour_text,passenger_text,accessibility_text").eq("operator_id",operatorId).eq("status","active").order("updated_at",{ascending:false});
     if(dispositionError)throw dispositionError;
     state.dispositions=dispositions||[];
