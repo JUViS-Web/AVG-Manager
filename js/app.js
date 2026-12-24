@@ -36,30 +36,77 @@ if (liveMapMode) {
   document.body.classList.add("avg-live-map-mode");
   openView("control");
   showControlSection("control-map-section");
-  if (state?.textContent === "Angehalten") startButton?.click();
   window.addEventListener("load", () => window.setTimeout(() => window.dispatchEvent(new Event("resize")), 120));
 }
 tabs.forEach(tab => tab.addEventListener("click", () => openView(tab.dataset.view)));
 document.querySelectorAll("[data-open]").forEach(button => button.addEventListener("click", () => openView(button.dataset.open)));
 controlTargets.forEach(button => button.addEventListener("click", () => showControlSection(button.dataset.controlTarget)));
-let running = false, simulationSeconds = 18000, timer = null;
 const clock = document.getElementById("simulation-clock");
 const state = document.getElementById("simulation-state");
-const startButton = document.getElementById("start-simulation");
-function renderClock() {
-  const h=String(Math.floor(simulationSeconds/3600)).padStart(2,"0");
-  const m=String(Math.floor((simulationSeconds%3600)/60)).padStart(2,"0");
-  const s=String(simulationSeconds%60).padStart(2,"0");
-  clock.textContent=h+":"+m+":"+s;
+const operatingDate = document.getElementById("operating-date");
+const AVG_OPERATOR_ID = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
+let runtimeAnchorMs = 0;
+let runtimeClientAnchorMs = 0;
+let runtimeSpeed = 1;
+let runtimeLastSyncMs = 0;
+let runtimeLastMinute = "";
+
+function renderRuntimeClock() {
+  if (!runtimeAnchorMs) return;
+  const nowMs = runtimeAnchorMs + (Date.now() - runtimeClientAnchorMs) * runtimeSpeed;
+  const now = new Date(nowMs);
+  const parts = new Intl.DateTimeFormat("de-DE", {
+    timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric"
+  }).formatToParts(now);
+  const part = key => parts.find(item => item.type === key)?.value || "";
+  const dateText = part("day") + "." + part("month") + "." + part("year");
+  const timeText = new Intl.DateTimeFormat("de-DE", {
+    timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+  }).format(now);
+  if (operatingDate) operatingDate.textContent = dateText;
+  if (clock) clock.textContent = timeText;
+  if (state) state.textContent = Date.now() - runtimeLastSyncMs > 45000
+    ? "Serververbindung gestört · Dauerbetrieb läuft unabhängig"
+    : "Dauerbetrieb aktiv";
+  const minuteKey = dateText + " " + timeText.slice(0, 5);
+  if (minuteKey !== runtimeLastMinute) {
+    runtimeLastMinute = minuteKey;
+    window.dispatchEvent(new CustomEvent("avg:runtime-updated", {
+      detail: { simulationTime: now.toISOString(), operatingDate: dateText }
+    }));
+    if (typeof updateServiceDay === "function") updateServiceDay();
+  }
 }
-startButton.addEventListener("click",()=>{
-  running=!running;
-  startButton.textContent=running?"Simulation anhalten":"Simulation fortsetzen";
-  state.textContent=running?"Läuft":"Angehalten";
-  if(running) timer=window.setInterval(()=>{simulationSeconds++;renderClock();},1000);
-  else window.clearInterval(timer);
-});
-renderClock();
+async function syncRuntimeState() {
+  if (!window.avgSupabase) return;
+  try {
+    if (window.avgDatabaseReady && !(await window.avgDatabaseReady)) throw new Error("Datenbankverbindung nicht bereit");
+    const { data, error } = await window.avgSupabase
+      .from("avg_runtime_state")
+      .select("simulation_time,speed_multiplier,status,last_tick_at")
+      .eq("operator_id", AVG_OPERATOR_ID)
+      .single();
+    if (error) throw error;
+    if (!data || !data.simulation_time) throw new Error("Kein serverseitiger Betriebszustand vorhanden");
+    runtimeAnchorMs = Date.parse(data.simulation_time);
+    runtimeClientAnchorMs = Date.now();
+    runtimeSpeed = Number(data.speed_multiplier || 1);
+    runtimeLastSyncMs = Date.now();
+    window.avgRuntimeState = data;
+    renderRuntimeClock();
+    window.dispatchEvent(new CustomEvent("avg:runtime-synced", { detail: data }));
+  } catch (error) {
+    console.error("AVG-Dauerbetrieb:", error);
+    if (state) state.textContent = runtimeAnchorMs
+      ? "Serververbindung gestört · letzter Stand wird angezeigt"
+      : "Betriebsserver nicht erreichbar";
+  }
+}
+if (clock) clock.textContent = "Serververbindung …";
+if (state) state.textContent = "Betriebsserver wird verbunden …";
+syncRuntimeState();
+window.setInterval(renderRuntimeClock, 1000);
+window.setInterval(syncRuntimeState, 15000);
 
 const serviceDaySelect=document.getElementById("service-day-select");
 const serviceDayLabels={auto:"Automatisch nach Datum",weekday:"Werktagsfahrplan",saturday:"Samstagsfahrplan",sunday_holiday:"Sonn- und Feiertagsfahrplan"};
