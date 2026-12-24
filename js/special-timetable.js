@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id),db=()=>window.avgSupabase,op="c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
 const cal={weekday:"32e4a4e3-ce15-40ca-b7ae-c77032aad519",saturday:"e484be88-c8c4-4cb9-8d8c-fbc6328240b7",sunday_holiday:"76a92237-6c93-4c29-8e2b-550186bd25e9"};
 const names={weekday:"Werktagsfahrplan",saturday:"Samstagsfahrplan",sunday_holiday:"Sonn- und Feiertagsfahrplan"};
-const s={lines:[],trips:[],entries:[],stops:[],busy:false,selected:new Set(),collapsedLines:new Set(),operatingSettings:null};
+const s={lines:[],trips:[],entries:[],stops:[],busy:false,selected:new Set(),collapsedLines:new Set(),operatingSettings:null,extraRouteStops:[]};
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const tm=v=>String(v||"").slice(0,5),day=()=>$("special-date").value,base=()=>cal[$("special-base-calendar").value]||cal.weekday;
 const line=id=>s.lines.find(x=>x.id===id),trip=id=>s.trips.find(x=>x.id===id),ln=l=>"Linie "+l.line_number+" · "+(l.mode==="tram"?"Straßenbahn":"Bus");
@@ -101,7 +101,28 @@ async function edit(id){
  next.querySelector("[data-save]").onclick=async()=>{const v=next.querySelector("[data-time]").value,end=next.querySelector("[data-end]").value;if(!v&&!end){msg("Bitte eine Abfahrtszeit oder Endhaltestelle ändern.",true);return}const action=end?"shorten":"change_time";await saveLocal([{operator_id:op,service_date:day(),line_id:t.line_id,trip_id:id,action_type:action,direction:t.direction,departure_time:action==="change_time"?v:null,end_stop_id:end||null,title:end?"Kurzführung":"Abfahrtszeit geändert",status:"planned"}],"Fahrt wurde angepasst.");}
 }
 $("special-import-button").onclick=async()=>{const t=trip($("special-import-trip").value);if(!t){msg("Bitte zuerst eine Fahrt auswählen.",true);return}await saveLocal([{operator_id:op,service_date:day(),line_id:t.line_id,trip_id:t.id,action_type:"restore",direction:t.direction,departure_time:t.scheduled_departure_time,title:"Aus anderem Grundfahrplan übernommen",status:"planned"}],"Fahrt wurde in den Tagesfahrplan übernommen.");};
-$("special-extra-save").onclick=async()=>{const id=$("special-extra-line").value,t=$("special-extra-time").value,d=Number($("special-extra-direction").value);if(!id||!t){msg("Bitte Linie und Abfahrtszeit angeben.",true);return}const {data:r,error:re}=await db().from("avg_line_stops").select("stop_id,stop_sequence").eq("line_id",id).eq("direction",d).order("stop_sequence");if(re){msg(re.message,true);return}const sm=new Map(s.stops.map(x=>[x.id,x]));const snap=(r||[]).map(x=>({stop_id:x.stop_id,name:sm.get(x.stop_id)?.name||"",sequence:x.stop_sequence}));const ok=await saveLocal([{operator_id:op,service_date:day(),line_id:id,action_type:"extra",direction:d,departure_time:t,title:$("special-extra-title").value.trim()||"Zusatzfahrt",route_snapshot:snap,status:"planned"}],"Zusatzfahrt wurde vorgemerkt.");if(ok){$("special-extra-time").value="";$("special-extra-title").value="";}};
+$("special-extra-save").onclick=async()=>{const id=$("special-extra-line").value,t=$("special-extra-time").value,d=Number($("special-extra-direction").value),startId=$("special-extra-start-stop").value,endId=$("special-extra-end-stop").value;if(!id||!t||!startId||!endId){msg("Bitte Linie, Start- und Endhaltestelle sowie Abfahrtszeit auswählen.",true);return}const a=s.extraRouteStops.findIndex(x=>x.stop_id===startId),b=s.extraRouteStops.findIndex(x=>x.stop_id===endId);if(a<0||b<=a){msg("Die Endhaltestelle muss auf der gewählten Fahrtrichtung hinter der Starthaltestelle liegen.",true);return}const snap=s.extraRouteStops.slice(a,b+1).map(x=>({stop_id:x.stop_id,name:x.name,sequence:x.stop_sequence}));const ok=await saveLocal([{operator_id:op,service_date:day(),line_id:id,action_type:"extra",direction:d,departure_time:t,title:$("special-extra-title").value.trim()||"Zusatzfahrt",route_snapshot:snap,status:"planned"}],"Zusatzfahrt wurde mit ausgewählter Start- und Endhaltestelle vorgemerkt.");if(ok){$("special-extra-time").value="";$("special-extra-title").value="";}};
+async function loadExtraRouteStops(){
+ const lineId=$("special-extra-line").value,direction=Number($("special-extra-direction").value);
+ s.extraRouteStops=[];
+ $("special-extra-start-stop").innerHTML='<option value="">Starthaltestelle laden …</option>';
+ $("special-extra-end-stop").innerHTML='<option value="">Endhaltestelle laden …</option>';
+ if(!lineId){$("special-extra-start-stop").innerHTML='<option value="">Zuerst Linie auswählen</option>';$("special-extra-end-stop").innerHTML='<option value="">Zuerst Linie auswählen</option>';return}
+ const {data,error}=await db().from("avg_line_stops").select("stop_id,stop_sequence").eq("line_id",lineId).eq("direction",direction).order("stop_sequence");
+ if(error){msg("Haltestellenfolge konnte nicht geladen werden: "+error.message,true);return}
+ const stopsMap=new Map(s.stops.map(x=>[x.id,x]));
+ s.extraRouteStops=(data||[]).map(x=>({stop_id:x.stop_id,stop_sequence:x.stop_sequence,name:stopsMap.get(x.stop_id)?.name||"Unbekannte Haltestelle"})).filter(x=>stopsMap.has(x.stop_id));
+ if(s.extraRouteStops.length<2){$("special-extra-start-stop").innerHTML='<option value="">Keine Streckenfolge vorhanden</option>';$("special-extra-end-stop").innerHTML='<option value="">Keine Streckenfolge vorhanden</option>';msg("Für diese Linie und Richtung sind mindestens zwei Haltestellen erforderlich.",true);return}
+ $("special-extra-start-stop").innerHTML=s.extraRouteStops.slice(0,-1).map((x,i)=>'<option value="'+x.stop_id+'">'+esc(x.name)+'</option>').join("");
+ $("special-extra-start-stop").value=s.extraRouteStops[0].stop_id;
+ updateExtraEndStops();
+}
+function updateExtraEndStops(){
+ const startId=$("special-extra-start-stop").value,startIndex=s.extraRouteStops.findIndex(x=>x.stop_id===startId);
+ const choices=startIndex<0?[]:s.extraRouteStops.slice(startIndex+1);
+ $("special-extra-end-stop").innerHTML=choices.map(x=>'<option value="'+x.stop_id+'">'+esc(x.name)+'</option>').join("");
+ if(choices.length)$("special-extra-end-stop").value=choices[choices.length-1].stop_id;
+}
 async function saveOperatingWindow(){
  const start=$("special-operating-start").value,end=$("special-operating-end").value;
  if(!start||!end||start>=end){msg("Betriebsende muss nach dem Betriebsstart liegen.",true);return}
@@ -115,7 +136,7 @@ function init(){
  $("special-base-calendar").value=n.getDay()===0?"sunday_holiday":n.getDay()===6?"saturday":"weekday";
  $("special-date").onchange=()=>{s.selected.clear();const d=new Date(day()+"T12:00:00").getDay();$("special-base-calendar").value=d===0?"sunday_holiday":d===6?"saturday":"weekday";load()};
  $("special-base-calendar").onchange=()=>{s.selected.clear();draw()};$("special-search").oninput=draw;$("special-filter").onchange=draw;
- $("special-reload").onclick=()=>load();$("special-bulk-run").onclick=runBulk;$("special-operating-save").onclick=saveOperatingWindow;$("special-bulk-action").onchange=()=>{$("special-bulk-minutes").hidden=$("special-bulk-action").value!=="shift"};
+ $("special-extra-line").onchange=loadExtraRouteStops;$("special-extra-direction").onchange=loadExtraRouteStops;$("special-extra-start-stop").onchange=updateExtraEndStops;$("special-reload").onclick=()=>load();$("special-bulk-run").onclick=runBulk;$("special-operating-save").onclick=saveOperatingWindow;$("special-bulk-action").onchange=()=>{$("special-bulk-minutes").hidden=$("special-bulk-action").value!=="shift"};
  document.querySelector('.tab[data-view="special"]').addEventListener("click",load);
  if(!db()){
    $("special-db-status").textContent="Datenbank-Client nicht verfügbar";
