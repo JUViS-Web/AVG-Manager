@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = { incidents:[], lines:[], lineStops:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], duties:[], dispositions:[], channels:[] };
+  const state = { incidents:[], lines:[], lineStops:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], duties:[], dispositions:[], specialOverrides:[], specialSettings:null, channels:[] };
   const safe = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const actionLabels = { continue:"Regulär weiterfahren", delay:"Verspätung", detour:"Umleitung", short_turn:"Kurzführung / vorzeitige Wende", skip_stop:"Haltestelle auslassen", cancel:"Fahrt abbrechen", mass_cancel:"Fahrt fällt aus" };
   const areaCenters = [
@@ -12,8 +12,9 @@
   ];
   const feedback = (msg,bad=false) => { const el=$("ops-feedback"); if(el){el.textContent=msg;el.className=bad?"feedback-error":"";} };
   function operatingDate(){const p=($("operating-date")?.textContent||"22.12.2026").split(".");return p.length===3?p[2]+"-"+p[1]+"-"+p[0]:new Date().toISOString().slice(0,10);}
-  function dayType(){const d=new Date(operatingDate()+"T12:00:00").getDay();return d===0?"sunday_holiday":d===6?"saturday":"weekday";}
+  function dayType(){if(state.specialSettings?.base_calendar)return state.specialSettings.base_calendar;const d=new Date(operatingDate()+"T12:00:00").getDay();return d===0?"sunday_holiday":d===6?"saturday":"weekday";}
   function calendarRuns(t){const c=state.calendars.find(x=>x.id===t.calendar_id);if(!c)return true;const type=c.service_type||"weekday";return type==="daily"||type===dayType();}
+  function specialTripCancelled(tripId){const latest=state.specialOverrides.filter(x=>x.trip_id===tripId).sort((a,b)=>String(b.created_at||"").localeCompare(String(a.created_at||"")))[0];return latest?.action_type==="cancel";}
   function distKm(a,b){const r=Math.PI/180,dy=(a.latitude-b.latitude)*r,dx=(a.longitude-b.longitude)*r;return 6371*2*Math.asin(Math.sqrt(Math.sin(dy/2)**2+Math.cos(a.latitude*r)*Math.cos(b.latitude*r)*Math.sin(dx/2)**2));}
   async function loadPagedTrips(){const rows=[];for(let from=0;;from+=1000){const {data,error}=await db().from("avg_trips").select("id,line_id,calendar_id,vehicle_id,trip_number,scheduled_departure_time,scheduled_arrival_time,status").eq("operator_id",operatorId).range(from,from+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;}return rows;}
   async function loadPagedTripStops(){const rows=[];for(let from=0;;from+=1000){const {data,error}=await db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence,scheduled_arrival_time,scheduled_departure_time,avg_stops(name,latitude,longitude)").order("trip_id").order("stop_sequence").range(from,from+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;}return rows;}
@@ -76,7 +77,7 @@
   function tripsForIncident(i){
     const lineIds=incidentLines(i);
     const point=incidentPoint(i);
-    const matching=state.trips.filter(t=>lineIds.includes(t.line_id)&&calendarRuns(t)&&overlapsIncidentTime(i,t)&&(t.status||"planned")!=="cancelled"&&(t.status||"planned")!=="completed"&&(!i.vehicle_id||t.vehicle_id===i.vehicle_id));
+    const matching=state.trips.filter(t=>lineIds.includes(t.line_id)&&calendarRuns(t)&&overlapsIncidentTime(i,t)&&(t.status||"planned")!=="cancelled"&&(t.status||"planned")!=="completed"&&!specialTripCancelled(t.id)&&(!i.vehicle_id||t.vehicle_id===i.vehicle_id));
     return matching.filter(t=>{
       if(!point)return Boolean(i.line_id||i.affected_stop_id||i.vehicle_id);
       return routeDistanceKm(point,tripStops(t.id))<=INCIDENT_RADIUS_KM;
@@ -195,10 +196,13 @@
       db().from("avg_service_calendars").select("id,service_type,weekdays").eq("operator_id",operatorId),
       db().from("avg_vehicles").select("id,fleet_number,mode,status").eq("operator_id",operatorId),
       db().from("avg_duties").select("vehicle_id,employee_id,start_time,end_time,status,avg_employees(first_name,last_name)").eq("operator_id",operatorId),
-      db().from("avg_trip_dispositions").select("*").eq("operator_id",operatorId).eq("status","active")
+      db().from("avg_trip_dispositions").select("*").eq("operator_id",operatorId).eq("status","active"),
+      db().from("avg_special_timetable").select("id,trip_id,action_type,status,created_at").eq("operator_id",operatorId).eq("service_date",operatingDate()).neq("status","cancelled").order("created_at"),
+      db().from("avg_special_timetable_settings").select("base_calendar").eq("operator_id",operatorId).eq("service_date",operatingDate()).limit(1)
     ]);
     for(const q of queries)if(q.error)throw q.error;
-    [state.incidents,state.lines,state.lineStops,state.stops,state.trips,state.tripStops,state.calendars,state.vehicles,state.duties,state.dispositions]=queries.map((q,index)=>index===4||index===5?q:(q.data||[]));
+    [state.incidents,state.lines,state.lineStops,state.stops,state.trips,state.tripStops,state.calendars,state.vehicles,state.duties,state.dispositions]=queries.slice(0,10).map((q,index)=>index===4||index===5?q:(q.data||[]));
+    state.specialOverrides=queries[10].data||[];state.specialSettings=queries[11].data?.[0]||null;
     const resolvedIds=new Set(state.incidents.filter(i=>i.status==="resolved").map(i=>i.id));
     state.incidents=state.incidents.filter(i=>i.status!=="resolved");
     const stale=state.dispositions.filter(d=>resolvedIds.has(d.incident_id));
