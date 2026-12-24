@@ -49,6 +49,7 @@ let runtimeAnchorMs = 0;
 let runtimeClientAnchorMs = 0;
 let runtimeSpeed = 1;
 let runtimeLastSyncMs = 0;
+let runtimeHeartbeatMs = 0;
 let runtimeLastMinute = "";
 
 function renderRuntimeClock() {
@@ -65,9 +66,14 @@ function renderRuntimeClock() {
   }).format(now);
   if (operatingDate) operatingDate.textContent = dateText;
   if (clock) clock.textContent = timeText;
-  if (state) state.textContent = Date.now() - runtimeLastSyncMs > 45000
-    ? "Serververbindung gestört · Dauerbetrieb läuft unabhängig"
-    : "Dauerbetrieb aktiv";
+  if (state) {
+    const heartbeatAge = Date.now() - runtimeHeartbeatMs;
+    state.textContent = heartbeatAge > 120000
+      ? "Hintergrunddienst reagiert nicht"
+      : Date.now() - runtimeLastSyncMs > 45000
+        ? "Serververbindung gestört · Dauerbetrieb läuft unabhängig"
+        : "Dauerbetrieb aktiv";
+  }
   const minuteKey = dateText + " " + timeText.slice(0, 5);
   if (minuteKey !== runtimeLastMinute) {
     runtimeLastMinute = minuteKey;
@@ -92,6 +98,7 @@ async function syncRuntimeState() {
     runtimeClientAnchorMs = Date.now();
     runtimeSpeed = Number(data.speed_multiplier || 1);
     runtimeLastSyncMs = Date.now();
+    runtimeHeartbeatMs = Date.parse(data.last_tick_at || data.simulation_time);
     window.avgRuntimeState = data;
     renderRuntimeClock();
     window.dispatchEvent(new CustomEvent("avg:runtime-synced", { detail: data }));
