@@ -703,3 +703,18 @@
 .special-editor-actions{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding-top:4px}
 .special-route-editor input,.special-route-editor select{min-width:0}
 @media(max-width:600px){.special-inline-editor.special-route-editor{grid-template-columns:1fr}.special-editor-heading,.special-editor-actions{grid-column:1}}
+
+/* Sonderfahrplan: kompakte Streckenbearbeitung und Kurzführungsanzeige */
+#view-special,.special-board-panel,.special-board,.special-line-group,.special-editor-row,.special-editor-row td{min-width:0;max-width:100%;box-sizing:border-box}
+.special-editor-row td{overflow:hidden}
+.special-inline-editor.special-route-editor{width:100%;max-width:100%;min-width:0;box-sizing:border-box;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px}
+.special-route-editor label{min-width:0;width:100%;max-width:100%;box-sizing:border-box}
+.special-route-editor input,.special-route-editor select{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+.special-editor-heading,.special-editor-actions{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.special-editor-actions{flex-wrap:wrap}
+.special-editor-actions button{max-width:100%;white-space:normal}
+.special-detail-row td{font-size:10px!important;line-height:1.35;padding:5px 10px 6px 46px!important;text-decoration:none!important;white-space:normal;overflow-wrap:anywhere}
+.special-detail-row td span{font-weight:700;color:#687789}
+.trip-cancelled+.special-detail-row td{text-decoration:none!important}
+.special-editor-row .special-inline-editor label{font-size:10px}
+@media(max-width:700px){.special-inline-editor.special-route-editor{grid-template-columns:minmax(0,1fr)}.special-editor-heading,.special-editor-actions{grid-column:1}.special-editor-row td{padding:5px!important}.special-detail-row td{padding-left:12px!important}}
