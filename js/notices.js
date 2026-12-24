@@ -37,7 +37,7 @@
       const minutes=(parts[0]||0)*60+(parts[1]||0)+(decision?.action_type==="delay"?Number(decision.delay_minutes||0):0);
       return {...d,decision,displayMinutes:minutes,displayTime:String(Math.floor((minutes%1440)/60)).padStart(2,"0")+":"+String(minutes%60).padStart(2,"0")};
     }).filter(d=>d.stop_id===stopId&&d.trip&&d.displayTime>=now)
-      .sort((a,b)=>a.displayMinutes-b.displayMinutes).slice(0,7);
+      .sort((a,b)=>a.displayMinutes-b.displayMinutes);
     $("passenger-board-departures").innerHTML=rows.length?rows.map(d=>{
       const line=state.lines.find(l=>l.id===d.trip.line_id);
       const destination=d.trip.direction===2?(line?.direction_2_name||"Endhaltestelle"):(line?.direction_1_name||"Endhaltestelle");
