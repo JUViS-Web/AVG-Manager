@@ -37,7 +37,7 @@
 
     <main class="workspace">
       <section class="view active" id="view-dashboard">
-        <div class="page-heading"><div><p class="eyebrow">BETRIEBSZENTRALE</p><h1>Übersicht</h1><p class="subheading">Aktuelle Lage der AVG – Ammerländer Verkehrsgesellschaft</p></div><div class="heading-actions"><span class="system-status"><i></i> System bereit</span><button class="primary-button" id="start-simulation">Simulation starten</button></div></div>
+        <div class="page-heading"><div><p class="eyebrow">BETRIEBSZENTRALE</p><h1>Übersicht</h1><p class="subheading">Aktuelle Lage der AVG – Ammerländer Verkehrsgesellschaft</p></div><div class="heading-actions"><span class="system-status"><i></i> System bereit</span><a class="secondary-button statusboard-open-link" href="?statusboard=1" target="_blank" rel="noopener">Fahrzeug-Statusplan öffnen</a><button class="primary-button" id="start-simulation">Simulation starten</button></div></div>
         <div class="simulation-strip"><div><span class="strip-label">Betriebsdatum</span><strong id="operating-date">22.12.2026</strong></div><div><span class="strip-label">Simulationszeit</span><strong id="simulation-clock">05:00:00</strong></div><div><span class="strip-label">Betriebszustand</span><strong id="simulation-state">Angehalten</strong></div><div class="service-day-control"><label class="strip-label" for="service-day-select">Fahrplan für heute</label><select id="service-day-select"><option value="auto">Automatisch nach Datum</option><option value="weekday">Werktagsfahrplan</option><option value="saturday">Samstagsfahrplan</option><option value="sunday_holiday">Sonn- und Feiertagsfahrplan</option></select><small id="service-day-description">Automatische Auswahl</small></div></div>
         <div class="section-title"><h2>Betriebsübersicht</h2><span>Planungsbestand zum Betriebsstart</span></div>
         <div class="metric-grid">
@@ -384,6 +384,15 @@
   <p class="control-footnote">Die aktuelle Auswertung verwendet vorhandene Stammdaten und Statusmeldungen. Eine echte Pünktlichkeitsquote benötigt später erfasste Ist-Ankunftszeiten; sie wird deshalb noch nicht künstlich berechnet.</p>
 </section>
       
+      <section class="view" id="view-statusboard">
+        <div class="statusboard-heading"><div><p class="eyebrow">AVG · BETRIEBSÜBERSICHT</p><h1>Fahrzeug-Statusplan</h1><p class="subheading">Live-Übersicht aller Busse und Straßenbahnen</p></div><div class="statusboard-heading-right"><span class="statusboard-live"><i></i><span id="statusboard-connection">Verbindung wird aufgebaut …</span></span><button class="secondary-button" id="statusboard-refresh">Jetzt aktualisieren</button></div></div>
+        <div class="statusboard-topline"><div><span>BETRIEBSTAG</span><strong id="statusboard-date">—</strong></div><div><span>SIMULATIONSZEIT</span><strong id="statusboard-clock">05:00</strong></div><div><span>LETZTE AKTUALISIERUNG</span><strong id="statusboard-last-refresh">—</strong></div></div>
+        <div class="statusboard-metrics"><div><span>Fahrzeuge gesamt</span><strong id="statusboard-total">0</strong></div><div><span>Busse</span><strong id="statusboard-buses">0</strong></div><div><span>Straßenbahnen</span><strong id="statusboard-trams">0</strong></div><div><span>Verspätete Fahrzeuge</span><strong id="statusboard-delayed">0</strong></div></div>
+        <div class="statusboard-toolbar"><input id="statusboard-search" type="search" placeholder="Fahrzeugnummer suchen …" aria-label="Fahrzeug suchen"><select id="statusboard-mode" aria-label="Verkehrsmittel filtern"><option value="all">Alle Fahrzeuge</option><option value="bus">Nur Busse</option><option value="tram">Nur Straßenbahnen</option></select></div>
+        <div class="statusboard-legend"><span><i class="green"></i> Pünktlich · 0–1 Min.</span><span><i class="yellow"></i> Leicht verspätet · 2–3 Min.</span><span><i class="orange"></i> Verspätet · 4–5 Min.</span><span><i class="red"></i> Sehr verspätet · über 5 Min.</span><span><i class="blue"></i> Sprechwunsch</span><span><i class="pink"></i> Sonstige Änderung</span><span><i class="white"></i> Leer-/Betriebsfahrt oder kein Umlauf</span></div>
+        <div id="statusboard-cards" class="statusboard-cards"><div class="table-empty">Fahrzeuge werden geladen …</div></div>
+        <p class="statusboard-footnote">Die Positionsanzeige wird aus dem simulierten Fahrplan und den hinterlegten Haltestellen berechnet. Sie ist keine GPS-Echtzeitortung.</p>
+      </section>
     </main>
     <footer class="statusbar"><span><i class="status-dot"></i> AVG Manager · Entwicklungsstand</span><span>AVG – Ammerländer Verkehrsgesellschaft</span><span>Version 0.1.0</span></footer>
   </div>
@@ -402,5 +411,6 @@
   <script src="./js/timetable.js"></script>
   <script src="./js/special-timetable.js"></script>
   <script src="./js/dispatch-timeline.js"></script>
+  <script src="./js/statusboard.js"></script>
 </body>
 </html>
