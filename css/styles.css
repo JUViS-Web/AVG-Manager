@@ -691,3 +691,6 @@
 .special-operating-window input{min-width:112px;padding:8px 9px;border:1px solid #d5dde6;border-radius:6px;background:var(--panel,#fff);color:inherit;font:inherit}
 .special-auto-cancel{font-size:10px;color:#a35b36;font-weight:700;white-space:nowrap}
 @media(max-width:600px){.special-operating-window{align-items:stretch}.special-operating-window>div{flex-basis:100%}.special-operating-window label{flex:1}.special-operating-window input{width:100%;box-sizing:border-box}.special-operating-window button{width:100%}}
+
+.special-extra-form{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:600px){.special-extra-form{grid-template-columns:1fr}}
