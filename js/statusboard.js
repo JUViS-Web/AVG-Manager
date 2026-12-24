@@ -195,7 +195,6 @@
     $("statusboard-search").addEventListener("input",render);
     $("statusboard-mode").addEventListener("change",render);
     $("statusboard-refresh").addEventListener("click",load);
-    if($("start-simulation")&&$("simulation-state")?.textContent!=="Läuft")$("start-simulation").click();
     load();
     window.setInterval(()=>{render();load();},10000);
     window.addEventListener("avg:service-day-changed",load);
