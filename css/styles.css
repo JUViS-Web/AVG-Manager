@@ -718,3 +718,13 @@
 .trip-cancelled+.special-detail-row td{text-decoration:none!important}
 .special-editor-row .special-inline-editor label{font-size:10px}
 @media(max-width:700px){.special-inline-editor.special-route-editor{grid-template-columns:minmax(0,1fr)}.special-editor-heading,.special-editor-actions{grid-column:1}.special-editor-row td{padding:5px!important}.special-detail-row td{padding-left:12px!important}}
+
+/* Fahrgastanzeige: Abfahrtenliste unabhängig vom Hinweisbereich scrollbar */
+.passenger-board-screen{justify-content:flex-start;min-width:0;max-width:100%;overflow:hidden}
+.station-departure-list{display:grid;min-height:0;max-height:390px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#718493 #263743}
+.station-departure-list::-webkit-scrollbar{width:8px}
+.station-departure-list::-webkit-scrollbar-track{background:#263743;border-radius:4px}
+.station-departure-list::-webkit-scrollbar-thumb{background:#718493;border:2px solid #263743;border-radius:5px}
+.station-departure-row{min-width:0}
+.station-alert{flex:0 0 auto}
+@media(max-width:560px){.station-departure-list{max-height:340px}}
