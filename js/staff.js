@@ -6,8 +6,8 @@
   const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const qualLabels={bus_driver:"Busfahrer",solo_bus:"Solobus",articulated_bus:"Gelenkbus",tram_driver:"Straßenbahnfahrer",tram:"Straßenbahn",dispatcher:"Leitstelle",workshop:"Werkstatt",vehicle_technician:"Fahrzeugtechnik"};
   const dutyLabels={driving:"Fahrdienst",dispatch:"Leitstelle",workshop:"Werkstatt",standby:"Bereitschaft"};
-  const state={employees:[],duties:[],vehicles:[],loading:false};
-  const dateValue=()=> $("operating-date")?.textContent?.split(".").reverse().join("-")||"2026-12-22";
+  const state={employees:[],duties:[],vehicles:[],loading:false,selectedDutyId:""};
+  const dateValue=()=> $("staff-plan-date")?.value||$("staff-duty-form")?.elements?.duty_date?.value||$("operating-date")?.textContent?.split(".").reverse().join("-")||"2026-12-24";
   const say=(id,msg,error=false)=>{const el=$(id);if(el){el.textContent=msg;el.className=error?"feedback-error":"";}};
   const dateLabel=v=>v?new Date(v+"T12:00:00").toLocaleDateString("de-DE"):"—";
   const timeLabel=v=>v?new Date(v).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}):"—";
@@ -84,9 +84,66 @@
       ]);
       for(const r of [employees,duties,vehicles])if(r.error)throw r.error;
       state.employees=employees.data||[];state.duties=duties.data||[];state.vehicles=vehicles.data||[];
-      renderMetrics();renderEmployees();renderDuties();renderDutyForm();say("staff-status","Datenbank verbunden");
+      renderMetrics();renderEmployees();renderDuties();renderDutyForm();renderStaffPlan();say("staff-status","Datenbank verbunden");
     }catch(e){say("staff-status","Ladefehler: "+e.message,true);}
     finally{state.loading=false;}
+  }
+  function planMinutes(value){
+    if(!value)return null;const d=new Date(value);if(Number.isNaN(d.getTime()))return null;
+    return d.getHours()*60+d.getMinutes();
+  }
+  function planDutyLabel(d){return dutyLabels[d.duty_type]||d.duty_type||"Dienst";}
+  function renderStaffPlan(){
+    const host=$("staff-plan-board");if(!host)return;
+    const filter=$("staff-plan-filter")?.value||"all",date=dateValue();
+    const active=state.employees.filter(e=>e.employment_status==="active");
+    let employees=active;
+    if(filter==="drivers")employees=active.filter(e=>(e.qualifications||[]).some(q=>["bus_driver","tram_driver"].includes(q)));
+    if(filter==="open")employees=active.filter(e=>state.duties.some(d=>!d.employee_id&&d.status!=="cancelled"));
+    const duties=state.duties.filter(d=>d.status!=="cancelled");
+    const open=duties.filter(d=>!d.employee_id);
+    const assigned=duties.filter(d=>d.employee_id);
+    const conflicts=new Set();
+    assigned.forEach((a,i)=>assigned.slice(i+1).forEach(b=>{if(a.employee_id===b.employee_id&&new Date(a.start_time)<new Date(b.end_time)&&new Date(a.end_time)>new Date(b.start_time)){conflicts.add(a.id);conflicts.add(b.id);}}));
+    $("staff-plan-duty-count").textContent=duties.length;
+    $("staff-plan-assigned-count").textContent=assigned.length;
+    $("staff-plan-open-count").textContent=open.length;
+    $("staff-plan-conflict-count").textContent=conflicts.size;
+    const left=210,minuteWidth=68/60,total=20*68;
+    const ticks=Array.from({length:21},(_,i)=>'<span class="staff-plan-tick" style="left:'+(i*68)+'px">'+String((i+4)%24).padStart(2,"0")+':00</span>').join("");
+    const axis='<div class="staff-plan-axis"><div class="staff-plan-name">Mitarbeiter / Dienst</div><div class="staff-plan-axis-track" style="width:'+total+'px">'+ticks+'</div></div>';
+    const lane=(employee,label,items)=>{
+      const blocks=items.map(d=>{
+        const startDate=String(d.start_time||"").slice(0,10),endDate=String(d.end_time||"").slice(0,10);
+        let start=planMinutes(d.start_time),end=planMinutes(d.end_time);
+        if(start===null||end===null)return "";
+        if(startDate<date)start=0;if(endDate>date)end=1440;if(end<=start)end+=1440;
+        const x=Math.max(0,(start-240)*minuteWidth),right=Math.min(1440,end),w=Math.max(14,(right-Math.max(240,start))*minuteWidth);
+        if(right<=240||start>=1440)return "";
+        const v=state.vehicles.find(x=>x.id===d.vehicle_id);
+        const vehicle=v?(v.mode==="tram"?"Tram ":"Bus ")+String(v.fleet_number).padStart(3,"0"):"";
+        const conflict=conflicts.has(d.id),selected=state.selectedDutyId===d.id;
+        const cls="staff-duty-block "+(d.duty_type||"standby")+(d.employee_id?"":" open")+(conflict?" conflict":"")+(selected?" selected":"");
+        const title=planDutyLabel(d)+" · "+new Date(d.start_time).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})+"–"+new Date(d.end_time).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})+(vehicle?" · "+vehicle:"")+(conflict?" · ZEITKONFLIKT":"");
+        return '<button type="button" class="'+cls+'" style="left:'+x+'px;width:'+w+'px" data-plan-duty="'+d.id+'" title="'+esc(title)+'"><strong>'+esc(planDutyLabel(d))+'</strong><small>'+esc(title.split(" · ")[1]||"")+(vehicle?" · "+esc(vehicle):"")+'</small></button>';
+      }).join("");
+      return '<div class="staff-plan-lane"><div class="staff-plan-person"><strong>'+esc(label)+'</strong><small>'+items.length+' Dienste</small></div><div class="staff-plan-track" style="width:'+total+'px">'+blocks+'</div></div>';
+    };
+    const rows=employees.map(e=>lane(e.id,e.first_name+" "+e.last_name,duties.filter(d=>d.employee_id===e.id)));
+    if(open.length)rows.push(lane("open","Nicht besetzte Dienste",open));
+    host.innerHTML='<div class="staff-plan-scroll">'+axis+rows.join("")+'</div>';
+    host.querySelectorAll("[data-plan-duty]").forEach(b=>b.addEventListener("click",()=>{state.selectedDutyId=b.dataset.planDuty;renderStaffPlan();renderStaffPlanEditor();}));
+    renderStaffPlanEditor();
+  }
+  function renderStaffPlanEditor(){
+    const host=$("staff-plan-editor");if(!host)return;
+    const d=state.duties.find(x=>x.id===state.selectedDutyId);
+    if(!d){host.innerHTML='<span>Wähle einen Dienstbalken aus, um die Besetzung zu ändern.</span>';return;}
+    const v=state.vehicles.find(x=>x.id===d.vehicle_id);
+    const start=new Date(d.start_time).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}),end=new Date(d.end_time).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});
+    host.innerHTML='<div class="staff-plan-edit-info"><strong>'+esc(planDutyLabel(d))+' · '+start+'–'+end+'</strong><small>'+esc(v?(v.mode==="tram"?"Straßenbahn ":"Bus ")+String(v.fleet_number).padStart(3,"0"):"Kein Fahrzeug")+'</small></div><label>Personalzuweisung<select id="staff-plan-employee">'+employeeOptions(d.duty_type,v,d.employee_id||"")+'</select></label><button type="button" class="primary-button" id="staff-plan-assign">Zuweisung speichern</button><button type="button" class="secondary-button" id="staff-plan-clear">Auswahl schließen</button>';
+    $("staff-plan-assign").addEventListener("click",()=>assignDuty(d.id,$("staff-plan-employee").value,d.duty_type,d.vehicle_id||""));
+    $("staff-plan-clear").addEventListener("click",()=>{state.selectedDutyId="";renderStaffPlanEditor();renderStaffPlan();});
   }
   async function updateEmployeeStatus(id,status){
     const {error}=await db().from("avg_employees").update({employment_status:status}).eq("id",id);
@@ -133,6 +190,9 @@
     $("staff-duty-form").elements.duty_type.addEventListener("change",renderDutyForm);
     $("staff-duty-vehicle").addEventListener("change",renderDutyForm);
     $("staff-duty-form").elements.duty_date.value=dateValue();
+    if($("staff-plan-date"))$("staff-plan-date").value=dateValue();
+    $("staff-plan-date")?.addEventListener("change",()=>{$("staff-duty-form").elements.duty_date.value=dateValue();state.selectedDutyId="";load();});
+    $("staff-plan-filter")?.addEventListener("change",renderStaffPlan);
     $("staff-duty-form").elements.employee_id.addEventListener("focus",renderDutyForm);
     $("staff-duty-form").elements.duty_type.addEventListener("change",()=>{const t=$("staff-duty-form").elements.duty_type.value;if(t!=="driving")$("staff-duty-vehicle").value="";});
     load();
