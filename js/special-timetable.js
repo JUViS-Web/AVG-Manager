@@ -2,14 +2,16 @@
 const $=id=>document.getElementById(id),db=()=>window.avgSupabase,op="c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
 const cal={weekday:"32e4a4e3-ce15-40ca-b7ae-c77032aad519",saturday:"e484be88-c8c4-4cb9-8d8c-fbc6328240b7",sunday_holiday:"76a92237-6c93-4c29-8e2b-550186bd25e9"};
 const names={weekday:"Werktagsfahrplan",saturday:"Samstagsfahrplan",sunday_holiday:"Sonn- und Feiertagsfahrplan"};
-const s={lines:[],trips:[],entries:[],stops:[],busy:false,selected:new Set(),collapsedLines:new Set()};
+const s={lines:[],trips:[],entries:[],stops:[],busy:false,selected:new Set(),collapsedLines:new Set(),operatingSettings:null};
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const tm=v=>String(v||"").slice(0,5),day=()=>$("special-date").value,base=()=>cal[$("special-base-calendar").value]||cal.weekday;
 const line=id=>s.lines.find(x=>x.id===id),trip=id=>s.trips.find(x=>x.id===id),ln=l=>"Linie "+l.line_number+" · "+(l.mode==="tram"?"Straßenbahn":"Bus");
 const msg=(v,err=false)=>{$("special-feedback").textContent=v;$("special-feedback").classList.toggle("error",err)};
 function overrides(){const m=new Map();s.entries.filter(e=>e.trip_id).forEach(e=>{const p=m.get(e.trip_id);if(!p||new Date(e.created_at)>=new Date(p.created_at))m.set(e.trip_id,e)});return m}
 function baseTrips(){return s.trips.filter(t=>t.calendar_id===base())}
-function status(t,m){const e=m.get(t.id);return e?.action_type==="cancel"?"cancelled":["change_time","shorten"].includes(e?.action_type)?"changed":"running"}
+function effectiveDeparture(t,m){const e=m.get(t.id);return e?.action_type==="change_time"?tm(e.departure_time):tm(t.scheduled_departure_time)}
+function outsideWindow(t,m){const d=effectiveDeparture(t,m),start=$("special-operating-start").value||"00:00",end=$("special-operating-end").value||"23:59";return d<start||d>end}
+function status(t,m){const e=m.get(t.id);return e?.action_type==="cancel"||outsideWindow(t,m)?"cancelled":["change_time","shorten"].includes(e?.action_type)?"changed":"running"}
 async function fetchAllTrips(){
  const all=[],pageSize=1000;let from=0;
  while(true){
@@ -28,10 +30,11 @@ async function load(){
  db().from("avg_lines").select("id,line_number,mode,name,direction_1_name,direction_2_name").eq("operator_id",op).neq("status","archived").order("line_number"),
  fetchAllTrips(),
  db().from("avg_special_timetable").select("*").eq("operator_id",op).eq("service_date",day()).neq("status","cancelled").order("created_at"),
- db().from("avg_stops").select("id,name").eq("operator_id",op).order("name")
+ db().from("avg_stops").select("id,name").eq("operator_id",op).order("name"),
+ db().from("avg_special_timetable_settings").select("*").eq("operator_id",op).eq("service_date",day()).limit(1)
  ]);
  rs.forEach(r=>{if(r.error)throw r.error});
- [s.lines,s.trips,s.entries,s.stops]=rs.map(r=>r.data||[]);
+ [s.lines,s.trips,s.entries,s.stops]=rs.slice(0,4).map(r=>r.data||[]);s.operatingSettings=rs[4].data?.[0]||null;$("special-operating-start").value=s.operatingSettings?.operating_start_time?.slice(0,5)||"00:00";$("special-operating-end").value=s.operatingSettings?.operating_end_time?.slice(0,5)||"23:59";
  $("special-extra-line").innerHTML='<option value="">Linie auswählen …</option>'+s.lines.map(l=>'<option value="'+l.id+'">'+esc(ln(l))+'</option>').join("");
  draw();$("special-db-status").textContent="Datenbank verbunden";
  }catch(e){$("special-db-status").textContent="Ladefehler";msg("Tagesfahrplan konnte nicht geladen werden: "+e.message,true)}
@@ -52,8 +55,8 @@ function drawBoard(all,m,extras){
  [...groups].sort((a,b)=>String(line(a[0])?.line_number).localeCompare(String(line(b[0])?.line_number),undefined,{numeric:true})).forEach(([lid,list])=>{
  const l=line(lid),collapsed=s.collapsedLines.has(lid);out+='<section class="special-line-group"><div class="special-line-heading"><button type="button" class="special-line-toggle" data-toggle-line="'+lid+'" aria-expanded="'+(!collapsed)+'"><span class="special-line-chevron">'+(collapsed?"+":"−")+'</span><strong>'+esc(ln(l||{line_number:"?",mode:"bus"}))+'</strong></button><span class="special-line-heading-meta">'+list.length+' Fahrten</span></div>'+(collapsed?"":'<div class="table-wrap"><table class="special-trip-table"><thead><tr><th><input type="checkbox" class="special-select-line" data-select-line="'+lid+'" aria-label="Alle Fahrten dieser Linie auswählen"></th><th>Abfahrt</th><th>Fahrt</th><th>Richtung</th><th>Status</th><th>Bearbeitung</th></tr></thead><tbody>');
  list.sort((a,b)=>String(a.scheduled_departure_time).localeCompare(String(b.scheduled_departure_time))).forEach(t=>{
- const e=m.get(t.id),st=status(t,m),cancel=st==="cancelled",changed=st==="changed",depart=e?.action_type==="change_time"?tm(e.departure_time):tm(t.scheduled_departure_time);
- out+='<tr class="'+(cancel?"trip-cancelled":"")+'"><td><input type="checkbox" class="special-trip-check" data-select-trip="'+t.id+'" '+(s.selected.has(t.id)?'checked':'')+' aria-label="Fahrt auswählen"></td><td class="special-time-cell">'+esc(depart)+'</td><td>'+esc(t.trip_number||"—")+'</td><td>'+esc(t.direction===1?(l.direction_1_name||"Richtung 1"):(l.direction_2_name||"Richtung 2"))+'</td><td><span class="special-trip-status '+st+'">'+(cancel?"Fällt aus":changed?(e.action_type==="shorten"?"Kurzführung":"Zeit geändert"):"Fährt")+'</span></td><td class="special-row-actions">'+(cancel?'<button data-uncancel="'+t.id+'" class="text-button">Wieder fahren lassen</button>':'<button data-cancel="'+t.id+'" class="text-button danger-text">Ausfallen lassen</button>')+'<button data-edit="'+t.id+'" class="text-button">Bearbeiten</button>'+(e?'<button data-undo="'+e.id+'" class="text-button">Zurücksetzen</button>':"")+'</td></tr>';
+ const e=m.get(t.id),st=status(t,m),outside=outsideWindow(t,m),cancel=st==="cancelled",changed=st==="changed",depart=effectiveDeparture(t,m);
+ out+='<tr class="'+(cancel?"trip-cancelled":"")+'"><td><input type="checkbox" class="special-trip-check" data-select-trip="'+t.id+'" '+(s.selected.has(t.id)?'checked':'')+' aria-label="Fahrt auswählen"></td><td class="special-time-cell">'+esc(depart)+'</td><td>'+esc(t.trip_number||"—")+'</td><td>'+esc(t.direction===1?(l.direction_1_name||"Richtung 1"):(l.direction_2_name||"Richtung 2"))+'</td><td><span class="special-trip-status '+st+'">'+(outside?"Außerhalb Betriebszeit":cancel?"Fällt aus":changed?(e.action_type==="shorten"?"Kurzführung":"Zeit geändert"):"Fährt")+'</span></td><td class="special-row-actions">'+(cancel?'<button data-uncancel="'+t.id+'" class="text-button">Wieder fahren lassen</button>':'<button data-cancel="'+t.id+'" class="text-button danger-text">Ausfallen lassen</button>')+'<button data-edit="'+t.id+'" class="text-button">Bearbeiten</button>'+(e?'<button data-undo="'+e.id+'" class="text-button">Zurücksetzen</button>':"")+'</td></tr>';
  if(e?.action_type==="shorten")out+='<tr class="special-detail-row"><td colspan="6">Kurzführung: endet an '+esc(s.stops.find(x=>x.id===e.end_stop_id)?.name||"ausgewählter Haltestelle")+'</td></tr>';
  });
  if(!collapsed)out+='</tbody></table></div>';out+='</section>';
@@ -105,7 +108,7 @@ function init(){
  $("special-base-calendar").value=n.getDay()===0?"sunday_holiday":n.getDay()===6?"saturday":"weekday";
  $("special-date").onchange=()=>{s.selected.clear();const d=new Date(day()+"T12:00:00").getDay();$("special-base-calendar").value=d===0?"sunday_holiday":d===6?"saturday":"weekday";load()};
  $("special-base-calendar").onchange=()=>{s.selected.clear();draw()};$("special-search").oninput=draw;$("special-filter").onchange=draw;
- $("special-reload").onclick=()=>load();$("special-bulk-run").onclick=runBulk;$("special-bulk-action").onchange=()=>{$("special-bulk-minutes").hidden=$("special-bulk-action").value!=="shift"};
+ $("special-reload").onclick=()=>load();$("special-bulk-run").onclick=runBulk;$("special-operating-save").onclick=saveOperatingWindow;$("special-bulk-action").onchange=()=>{$("special-bulk-minutes").hidden=$("special-bulk-action").value!=="shift"};
  document.querySelector('.tab[data-view="special"]').addEventListener("click",load);
  if(!db()){
    $("special-db-status").textContent="Datenbank-Client nicht verfügbar";
