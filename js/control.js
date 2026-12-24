@@ -155,7 +155,7 @@
   function assignmentConflict(trip,vehicleId){
     const target=tripWindow(trip);if(!target)return "Abfahrtszeit fehlt";
     const conflicts=state.trips.filter(other=>{
-      if(other.id===trip.id||other.status==="cancelled"||!calendarRuns(state.calendars.find(x=>x.id===other.calendar_id))||specialTripCancelled(other.id))return false;
+      const otherCalendar=state.calendars.find(x=>x.id===other.calendar_id);if(other.id===trip.id||other.status==="cancelled"||!otherCalendar||!calendarRuns(otherCalendar)||specialTripCancelled(other.id))return false;
       const assigned=state.dailyAssignments.find(a=>a.trip_id===other.id&&a.status==="active");
       return (assigned?.vehicle_id||other.vehicle_id)===vehicleId;
     });
