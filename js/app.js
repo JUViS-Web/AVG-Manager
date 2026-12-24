@@ -30,6 +30,15 @@ function openView(name) {
   if (name === "control") showControlSection(document.querySelector(".subtab.active")?.dataset.controlTarget || "control-map-section");
   if (name === "vehicles" && typeof loadVehicles === "function") loadVehicles();
 }
+
+const liveMapMode = new URLSearchParams(window.location.search).get("livemap") === "1";
+if (liveMapMode) {
+  document.body.classList.add("avg-live-map-mode");
+  openView("control");
+  showControlSection("control-map-section");
+  if (state?.textContent === "Angehalten") startButton?.click();
+  window.addEventListener("load", () => window.setTimeout(() => window.dispatchEvent(new Event("resize")), 120));
+}
 tabs.forEach(tab => tab.addEventListener("click", () => openView(tab.dataset.view)));
 document.querySelectorAll("[data-open]").forEach(button => button.addEventListener("click", () => openView(button.dataset.open)));
 controlTargets.forEach(button => button.addEventListener("click", () => showControlSection(button.dataset.controlTarget)));
