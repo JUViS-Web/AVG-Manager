@@ -1,0 +1,198 @@
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const db = () => window.avgSupabase;
+  const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
+  const state = {vehicles:[],depots:[],lines:[],calendars:[],trips:[],tripStops:[],dispositions:[],overrides:[],radio:[],events:[],settings:null,lastRefresh:null,loading:false,channel:null};
+  const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const fleet = v => Number(v.fleet_number)>=201?String(v.fleet_number):String(v.fleet_number??"").padStart(3,"0");
+  const modeName = v => v.mode==="tram"?"Straßenbahn":"Bus";
+  const minutes = value => {const m=String(value||"").match(/^(\d{1,2}):(\d{2})/);return m?Number(m[1])*60+Number(m[2]):null;};
+  const fmt = n => n==null?"—":String(Math.floor(((n%1440)+1440)%1440/60)).padStart(2,"0")+":"+String(((n%60)+60)%60).padStart(2,"0");
+  function operatingDateISO(){
+    const raw=$("operating-date")?.textContent||"22.12.2026",p=raw.split(".");
+    return p.length===3?p[2]+"-"+p[1].padStart(2,"0")+"-"+p[0].padStart(2,"0"):new Date().toISOString().slice(0,10);
+  }
+  function simMinutes(){return minutes($("simulation-clock")?.textContent)||300;}
+  function dayType(){
+    if(state.settings?.base_calendar)return state.settings.base_calendar;
+    if(typeof window.avgServiceDayType==="function")return window.avgServiceDayType();
+    const d=new Date(operatingDateISO()+"T12:00:00").getDay();
+    return d===0?"sunday_holiday":d===6?"saturday":"weekday";
+  }
+  function schoolHoliday(){
+    const d=operatingDateISO();
+    return [["2026-12-23","2027-01-09"],["2027-02-01","2027-02-02"],["2027-03-22","2027-04-03"],["2027-07-08","2027-08-18"],["2027-10-16","2027-10-30"],["2027-12-23","2028-01-08"]].some(([a,b])=>d>=a&&d<=b);
+  }
+  function tripRuns(t){
+    const cal=state.calendars.find(x=>x.id===t.calendar_id);
+    if(!cal||!(cal.service_type==="daily"||cal.service_type===dayType()))return false;
+    const day=new Date(operatingDateISO()+"T12:00:00").getDay();
+    if(t.service_note_rule==="weekends"&&day!==0&&day!==6)return false;
+    if(t.service_note_rule==="school_days"&&(!(day>=1&&day<=5)||schoolHoliday()))return false;
+    if(t.service_note_rule==="school_holidays"&&(!(day>=1&&day<=5)||!schoolHoliday()))return false;
+    return true;
+  }
+  async function allRows(queryFactory){
+    const rows=[];for(let from=0;;from+=1000){const {data,error}=await queryFactory().range(from,from+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;}return rows;
+  }
+  function stopRows(tripId){return state.tripStops.filter(x=>x.trip_id===tripId).sort((a,b)=>a.stop_sequence-b.stop_sequence);}
+  function positionFor(trip,delay){
+    const rows=stopRows(trip.id),now=simMinutes()-delay;
+    if(rows.length<2)return null;
+    const val=(row,key)=>minutes(row[key]);
+    for(const row of rows){
+      const s=row.avg_stops;if(!s||s.latitude==null||s.longitude==null)continue;
+      const a=val(row,"scheduled_arrival_time"),d=val(row,"scheduled_departure_time");
+      if(a!==null&&d!==null&&now>=a&&now<=d)return {name:s.name,lat:Number(s.latitude),lng:Number(s.longitude)};
+    }
+    for(let i=0;i<rows.length-1;i++){
+      const a=rows[i],b=rows[i+1],pa=a.avg_stops,pb=b.avg_stops;
+      if(!pa||!pb||pa.latitude==null||pb.latitude==null||pa.longitude==null||pb.longitude==null)continue;
+      const dep=val(a,"scheduled_departure_time")??val(a,"scheduled_arrival_time"),arr=val(b,"scheduled_arrival_time")??val(b,"scheduled_departure_time");
+      if(dep===null||arr===null)continue;
+      const end=arr<=dep?arr+1440:arr,cur=now<dep?now+1440:now;
+      if(cur<dep||cur>end)continue;
+      const ratio=end===dep?1:Math.max(0,Math.min(1,(cur-dep)/(end-dep)));
+      const lat=Number(pa.latitude)+(Number(pb.latitude)-Number(pa.latitude))*ratio,lng=Number(pa.longitude)+(Number(pb.longitude)-Number(pa.longitude))*ratio;
+      return {name:"zwischen "+pa.name+" und "+pb.name,lat,lng};
+    }
+    const last=rows[rows.length-1]?.avg_stops;
+    if(last&&last.latitude!=null&&now===val(rows[rows.length-1],"scheduled_arrival_time"))return {name:last.name,lat:Number(last.latitude),lng:Number(last.longitude)};
+    return null;
+  }
+  function latestDisposition(tripId){
+    return state.dispositions.filter(x=>x.trip_id===tripId).sort((a,b)=>String(b.updated_at||"").localeCompare(String(a.updated_at||"")))[0]||null;
+  }
+  function specialCancelled(tripId){
+    const rows=state.overrides.filter(x=>x.trip_id===tripId).sort((a,b)=>String(b.created_at||"").localeCompare(String(a.created_at||"")));
+    return rows[0]?.action_type==="cancel";
+  }
+  function nonPassenger(t){
+    return /leerfahrt|betriebshof|werkstatt|sonderfahrt|überführung|ueberfuehrung|betriebsfahrt|pause|abstellung/i.test([t.service_note_code,t.service_note_text,t.service_note_rule].join(" "));
+  }
+  function statusFor(vehicle,trip,disposition,event,radio){
+    if(!trip||trip.cancelled||trip.status==="cancelled")return {key:"white",label:trip?.cancelled?"Ausfall":"Keine Fahrt",delay:null};
+    if(nonPassenger(trip))return {key:"white",label:trip.service_note_text||trip.service_note_code||"Leer-/Betriebsfahrt",delay:null};
+    if(radio)return {key:"blue",label:"Sprechwunsch",detail:radio.content,delay:null};
+    const changed=disposition&&["detour","short_turn","skip_stop"].includes(disposition.action_type);
+    const eventChanged=event&&["detour","short_turn","skip_stop","diversion","shorten"].includes(event.action_type);
+    if(changed||eventChanged)return {key:"pink",label:disposition?.action_type==="detour"||event?.action_type==="detour"?"Umleitung":disposition?.action_type==="short_turn"||event?.action_type==="short_turn"?"Vorzeitiges Ende":"Sonstige Änderung",detail:disposition?.detour_text||event?.detour_text||disposition?.passenger_text||event?.title,delay:null};
+    const delay=Number(disposition?.delay_minutes??event?.delay_minutes??0);
+    if(delay<=1)return {key:"green",label:"Pünktlich",delay};
+    if(delay<=3)return {key:"yellow",label:"Leichte Verspätung",delay};
+    if(delay<=5)return {key:"orange",label:"Verspätet",delay};
+    return {key:"red",label:"Sehr verspätet",delay};
+  }
+  function getCurrentTrip(vehicle){
+    const now=simMinutes();
+    const candidates=state.trips.filter(t=>t.vehicle_id===vehicle.id&&tripRuns(t)&&t.status!=="cancelled"&&!specialCancelled(t.id)).map(t=>{
+      const dep=minutes(t.scheduled_departure_time),arr=minutes(t.scheduled_arrival_time);
+      if(dep===null)return null;
+      const d=latestDisposition(t.id),delay=d?.action_type==="delay"?Number(d.delay_minutes||0):0;
+      const start=dep+delay,end=(arr===null?dep+90:arr)+(delay);
+      return {...t,dep,start,end,delay,disposition:d,cancelled:false};
+    }).filter(Boolean).sort((a,b)=>a.start-b.start);
+    return candidates.find(t=>now>=t.start&&now<=t.end)||null;
+  }
+  function getNextTrip(vehicle){
+    const now=simMinutes();
+    return state.trips.filter(t=>t.vehicle_id===vehicle.id&&tripRuns(t)&&t.status!=="cancelled"&&!specialCancelled(t.id)).map(t=>({...t,dep:minutes(t.scheduled_departure_time)})).filter(t=>t.dep!==null&&t.dep>now).sort((a,b)=>a.dep-b.dep)[0]||null;
+  }
+  function eventsFor(vehicle,trip){
+    return state.events.filter(e=>(e.vehicle_ids||[]).includes(vehicle.id)|| (trip&&e.line_ids?.includes(trip.line_id))).sort((a,b)=>String(b.starts_at||"").localeCompare(String(a.starts_at||"")))[0]||null;
+  }
+  function radioFor(vehicle){
+    return state.radio.filter(m=>m.target_vehicle_id===vehicle.id&&m.direction==="driver_to_control"&&!m.acknowledged_at).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)))[0]||null;
+  }
+  function locationFor(vehicle,trip,status){
+    if(trip){
+      const pos=positionFor(trip,trip.delay||0);
+      if(pos)return pos.name;
+      const stops=stopRows(trip.id),now=simMinutes(),dep=minutes(trip.scheduled_departure_time);
+      if(dep!==null&&now<dep)return "Bereitstellung · "+(state.depots.find(d=>d.id===vehicle.depot_id)?.name||"Betriebshof");
+      return "Standort nicht verfügbar";
+    }
+    if(vehicle.status==="maintenance")return "Werkstatt";
+    if(vehicle.status==="out_of_service"||vehicle.status==="retired")return "Abgestellt";
+    return state.depots.find(d=>d.id===vehicle.depot_id)?.name||"Betriebshof";
+  }
+  function buildCard(vehicle){
+    let trip=getCurrentTrip(vehicle),next=null;
+    if(!trip)next=getNextTrip(vehicle);
+    const active=trip||next;
+    const disposition=trip?.disposition|| (active?latestDisposition(active.id):null);
+    const event=eventsFor(vehicle,active);
+    const radio=radioFor(vehicle);
+    const cancelled=active&&specialCancelled(active.id);
+    const status=cancelled?{key:"white",label:"Ausfall",delay:null}:trip?statusFor(vehicle,trip,disposition,event,radio):{key:"white",label:vehicle.status==="maintenance"?"Werkstatt":vehicle.status==="out_of_service"?"Außer Betrieb":next?"Nächste Fahrt":"Betriebshof",delay:null};
+    const line=active?state.lines.find(x=>x.id===active.line_id):null;
+    const stops=active?stopRows(active.id):[];
+    const destination=stops.length?stops[stops.length-1].avg_stops?.name||"—":"—";
+    const origin=stops.length?stops[0].avg_stops?.name||"—":"—";
+    const location=locationFor(vehicle,trip,status);
+    const kind=trip?"Im Einsatz":next?"Nächster Umlauf":"Kein aktiver Umlauf";
+    const note=status.detail||active?.service_note_text||"";
+    const delayText=status.delay===null?"—":status.delay+" Min.";
+    return '<article class="status-vehicle-card '+status.key+'"><div class="status-card-top"><div><span class="status-mode">'+(vehicle.mode==="tram"?"TRAM":"BUS")+'</span><strong class="status-fleet">'+esc(fleet(vehicle))+'</strong></div><span class="status-state">'+esc(status.label)+'</span></div><div class="status-card-route"><div><small>LINIE</small><strong>'+esc(line?.line_number||"—")+'</strong></div><div class="status-destination"><small>ZIEL</small><strong>'+esc(destination)+'</strong></div></div><div class="status-card-details"><div><small>FAHRZEUGSTATUS</small><span>'+esc(kind)+'</span></div><div><small>VERSPÄTUNG</small><span>'+esc(delayText)+'</span></div><div class="status-location"><small>AKTUELLER STANDORT</small><span>'+esc(location)+'</span></div><div><small>FAHRT</small><span>'+esc(active?(fmt(active.scheduled_departure_time&&minutes(active.scheduled_departure_time))+" · "+origin+" → "+destination):"—")+'</span></div></div>'+(note?'<div class="status-card-note">'+esc(note)+'</div>':"")+'</article>';
+  }
+  function render(){
+    const q=($("statusboard-search")?.value||"").trim().toLowerCase(),mode=$("statusboard-mode")?.value||"all";
+    const vehicles=state.vehicles.filter(v=>(mode==="all"||v.mode===mode)&&(!q||[fleet(v),modeName(v),v.manufacturer,v.model].join(" ").toLowerCase().includes(q)));
+    const counts={green:0,yellow:0,orange:0,red:0,blue:0,pink:0,white:0};
+    const cards=vehicles.map(v=>{const html=buildCard(v);const key=(html.match(/status-vehicle-card (\w+)/)||[])[1]||"white";counts[key]=(counts[key]||0)+1;return html;});
+    $("statusboard-cards").innerHTML=cards.join("")||'<div class="table-empty">Keine Fahrzeuge gefunden.</div>';
+    $("statusboard-total").textContent=vehicles.length;
+    $("statusboard-buses").textContent=vehicles.filter(v=>v.mode==="bus").length;
+    $("statusboard-trams").textContent=vehicles.filter(v=>v.mode==="tram").length;
+    $("statusboard-delayed").textContent=counts.yellow+counts.orange+counts.red;
+    $("statusboard-last-refresh").textContent=state.lastRefresh?new Date(state.lastRefresh).toLocaleTimeString("de-DE"):"—";
+    $("statusboard-clock").textContent=($("simulation-clock")?.textContent||"05:00:00").slice(0,5);
+    $("statusboard-date").textContent=$("operating-date")?.textContent||"";
+  }
+  async function load(){
+    if(state.loading||!db())return;state.loading=true;
+    try{
+      const date=operatingDateISO();
+      const [vehicles,depots,lines,calendars,trips,tripStops,dispositions,overrides,radio,events,settings]=await Promise.all([
+        db().from("avg_vehicles").select("id,fleet_number,mode,vehicle_type,status,manufacturer,model,depot_id").eq("operator_id",operatorId).order("fleet_number"),
+        db().from("avg_depots").select("id,name,address").eq("operator_id",operatorId),
+        db().from("avg_lines").select("id,line_number,name,mode,color,direction_1_name,direction_2_name").eq("operator_id",operatorId).neq("status","archived"),
+        db().from("avg_service_calendars").select("id,service_type,weekdays").eq("operator_id",operatorId),
+        allRows(()=>db().from("avg_trips").select("id,line_id,calendar_id,vehicle_id,trip_number,direction,scheduled_departure_time,scheduled_arrival_time,status,service_note_code,service_note_rule,service_note_text").eq("operator_id",operatorId).order("scheduled_departure_time")),
+        allRows(()=>db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence,scheduled_arrival_time,scheduled_departure_time,avg_stops(name,latitude,longitude)").order("trip_id").order("stop_sequence")),
+        db().from("avg_trip_dispositions").select("trip_id,action_type,delay_minutes,detour_text,passenger_text,updated_at,status").eq("operator_id",operatorId).eq("status","active").order("updated_at",{ascending:false}),
+        db().from("avg_special_timetable").select("trip_id,action_type,status,created_at").eq("operator_id",operatorId).eq("service_date",date).neq("status","cancelled").order("created_at"),
+        db().from("avg_radio_messages").select("id,target_vehicle_id,direction,message_type,content,created_at,acknowledged_at").eq("operator_id",operatorId).eq("direction","driver_to_control").is("acknowledged_at",null).order("created_at",{ascending:false}).limit(300),
+        db().from("avg_operational_events").select("id,vehicle_ids,line_ids,action_type,delay_minutes,detour_text,title,description,status,starts_at,ends_at").eq("operator_id",operatorId).eq("status","active").order("starts_at",{ascending:false}),
+        db().from("avg_special_timetable_settings").select("base_calendar,operating_start_time,operating_end_time").eq("operator_id",operatorId).eq("service_date",date).limit(1)
+      ]);
+      for(const r of [vehicles,depots,lines,calendars,dispositions,overrides,radio,events,settings])if(r.error)throw r.error;
+      state.vehicles=vehicles.data||[];state.depots=depots.data||[];state.lines=lines.data||[];state.calendars=calendars.data||[];state.trips=trips;state.tripStops=tripStops;state.dispositions=dispositions.data||[];state.overrides=overrides.data||[];state.radio=radio.data||[];state.events=events.data||[];state.settings=settings.data?.[0]||null;state.lastRefresh=Date.now();
+      render();$("statusboard-connection").textContent="Datenverbindung aktiv";
+    }catch(error){console.error("AVG-Statusplan:",error);$("statusboard-connection").textContent="Datenfehler: "+error.message;}
+    finally{state.loading=false;}
+  }
+  function init(){
+    if(new URLSearchParams(location.search).get("statusboard")!=="1")return;
+    document.body.classList.add("statusboard-mode");
+    document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));
+    $("view-statusboard").classList.add("active");
+    document.title="AVG · Fahrzeug-Statusplan";
+    $("statusboard-search").addEventListener("input",render);
+    $("statusboard-mode").addEventListener("change",render);
+    $("statusboard-refresh").addEventListener("click",load);
+    if($("start-simulation")&&$("simulation-state")?.textContent!=="Läuft")$("start-simulation").click();
+    load();
+    window.setInterval(()=>{render();load();},10000);
+    window.addEventListener("avg:service-day-changed",load);
+    if(db()){
+      state.channel=db().channel("avg-statusboard-live")
+        .on("postgres_changes",{event:"*",schema:"public",table:"avg_trip_dispositions",filter:"operator_id=eq."+operatorId},load)
+        .on("postgres_changes",{event:"*",schema:"public",table:"avg_radio_messages",filter:"operator_id=eq."+operatorId},load)
+        .on("postgres_changes",{event:"*",schema:"public",table:"avg_operational_events",filter:"operator_id=eq."+operatorId},load)
+        .on("postgres_changes",{event:"*",schema:"public",table:"avg_special_timetable",filter:"operator_id=eq."+operatorId},load).subscribe();
+    }
+  }
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
+})();
