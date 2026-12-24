@@ -17,7 +17,7 @@ async function fetchAllTrips(){
   if(error)throw error;
   const page=data||[];all.push(...page);if(page.length<pageSize)break;from+=pageSize;
  }
- return all;
+ return {data:all,error:null};
 }
 async function load(){
  if(s.busy)return;
