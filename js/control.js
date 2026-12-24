@@ -135,7 +135,7 @@
   }
   const tripStatusLabels={planned:"Geplant",running:"Unterwegs",completed:"Beendet",cancelled:"Ausfall"};
   function minutes(value){
-    const t=timeOnly(value);if(!/^\\d{2}:\\d{2}$/.test(t))return null;
+    const t=timeOnly(value);if(!/^\d{2}:\d{2}$/.test(t))return null;
     const [h,m]=t.split(":").map(Number);return h*60+m;
   }
   function tripWindow(trip){
