@@ -47,6 +47,7 @@
   }
   function stopName(id){return state.stops.find(s=>s.id===id)?.name||"Haltestelle";}
   function vehicleName(id){const v=state.vehicles.find(x=>x.id===id);return v?(v.mode==="tram"?"Tram ":"Bus ")+String(v.fleet_number).padStart(3,"0"):"Nicht zugewiesen";}
+  function dailyAssignment(tripId){return state.dailyAssignments.find(x=>x.trip_id===tripId&&x.status==="active")||null;}
   function driverName(vehicleId,time){
     if(!vehicleId)return "—";
     const clock=String(time||"").slice(0,5);
@@ -120,8 +121,12 @@
   function renderTrip(i,t){
     const d=dispositionFor(i.id,t.id)||{};
     const stops=tripStops(t.id), first=stops[0]?.avg_stops?.name||"—", last=stops[stops.length-1]?.avg_stops?.name||"—";
-    const vehicle=t.vehicle_id?vehicleName(t.vehicle_id):"Nicht zugewiesen";
-    const driver=driverName(t.vehicle_id,t.scheduled_departure_time);
+    const assignment=dailyAssignment(t.id);
+    const vehicleId=assignment?.vehicle_id||t.vehicle_id;
+    const driverId=assignment?.driver_id||t.driver_id;
+    const vehicle=vehicleId?vehicleName(vehicleId):"Nicht zugewiesen";
+    const employee=state.employees.find(e=>e.id===driverId);
+    const driver=employee?employee.first_name+" "+employee.last_name:driverName(vehicleId,t.scheduled_departure_time);
     const routeStops=stops.map(row=>state.stops.find(s=>s.id===row.stop_id)).filter(Boolean);
     const options=routeStops.map(s=>'<option value="'+s.id+'" '+(d.affected_stop_id===s.id?"selected":"")+'>'+safe(s.name)+'</option>').join("");
     const endOptions=routeStops.map(s=>'<option value="'+s.id+'" '+(d.end_stop_id===s.id?"selected":"")+'>'+safe(s.name)+'</option>').join("");
@@ -198,11 +203,13 @@
       db().from("avg_duties").select("vehicle_id,employee_id,start_time,end_time,status,avg_employees(first_name,last_name)").eq("operator_id",operatorId),
       db().from("avg_trip_dispositions").select("*").eq("operator_id",operatorId).eq("status","active"),
       db().from("avg_special_timetable").select("id,trip_id,action_type,status,created_at").eq("operator_id",operatorId).eq("service_date",operatingDate()).neq("status","cancelled").order("created_at"),
-      db().from("avg_special_timetable_settings").select("base_calendar").eq("operator_id",operatorId).eq("service_date",operatingDate()).limit(1)
+      db().from("avg_special_timetable_settings").select("base_calendar").eq("operator_id",operatorId).eq("service_date",operatingDate()).limit(1),
+      db().from("avg_daily_trip_assignments").select("trip_id,vehicle_id,driver_id,status,assignment_source").eq("operator_id",operatorId).eq("service_date",operatingDate()).eq("status","active"),
+      db().from("avg_employees").select("id,first_name,last_name,employment_status").eq("operator_id",operatorId)
     ]);
     for(const q of queries)if(q.error)throw q.error;
     [state.incidents,state.lines,state.lineStops,state.stops,state.trips,state.tripStops,state.calendars,state.vehicles,state.duties,state.dispositions]=queries.slice(0,10).map((q,index)=>index===4||index===5?q:(q.data||[]));
-    state.specialOverrides=queries[10].data||[];state.specialSettings=queries[11].data?.[0]||null;
+    state.specialOverrides=queries[10].data||[];state.specialSettings=queries[11].data?.[0]||null;state.dailyAssignments=queries[12].data||[];state.employees=queries[13].data||[];
     const resolvedIds=new Set(state.incidents.filter(i=>i.status==="resolved").map(i=>i.id));
     state.incidents=state.incidents.filter(i=>i.status!=="resolved");
     const stale=state.dispositions.filter(d=>resolvedIds.has(d.incident_id));
