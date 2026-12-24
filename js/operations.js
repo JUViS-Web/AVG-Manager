@@ -222,6 +222,7 @@
     if(!state.channels.length){
       state.channels.push(db().channel("avg-ops-incidents").on("postgres_changes",{event:"*",schema:"public",table:"avg_incidents",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
       state.channels.push(db().channel("avg-ops-dispositions").on("postgres_changes",{event:"*",schema:"public",table:"avg_trip_dispositions",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
+      state.channels.push(db().channel("avg-ops-daily-assignments").on("postgres_changes",{event:"*",schema:"public",table:"avg_daily_trip_assignments",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
     }
   }
   function init(){if(!db())return;load().catch(e=>feedback("Betriebsmanagement konnte nicht geladen werden: "+e.message,true));window.addEventListener("avg:incident-created",()=>load().catch(e=>feedback(e.message,true)));window.setInterval(()=>{if($("view-operations")?.classList.contains("active"))load().catch(e=>feedback(e.message,true));},60000);}
