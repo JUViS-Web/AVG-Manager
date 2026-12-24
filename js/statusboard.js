@@ -86,12 +86,12 @@
   }
   function getCurrentTrip(vehicle){
     const now=simMinutes();
-    const candidates=state.trips.filter(t=>t.vehicle_id===vehicle.id&&tripRuns(t)&&t.status!=="cancelled"&&!specialCancelled(t.id)).map(t=>{
+    const candidates=state.trips.filter(t=>t.vehicle_id===vehicle.id&&tripRuns(t)).map(t=>{
       const dep=minutes(t.scheduled_departure_time),arr=minutes(t.scheduled_arrival_time);
       if(dep===null)return null;
       const d=latestDisposition(t.id),delay=d?.action_type==="delay"?Number(d.delay_minutes||0):0;
       const start=dep+delay,end=(arr===null?dep+90:arr)+(delay);
-      return {...t,dep,start,end,delay,disposition:d,cancelled:false};
+      return {...t,dep,start,end,delay,disposition:d,cancelled:t.status==="cancelled"||specialCancelled(t.id)};
     }).filter(Boolean).sort((a,b)=>a.start-b.start);
     return candidates.find(t=>now>=t.start&&now<=t.end)||null;
   }
@@ -125,7 +125,7 @@
     const event=eventsFor(vehicle,active);
     const radio=radioFor(vehicle);
     const cancelled=active&&specialCancelled(active.id);
-    const status=cancelled?{key:"white",label:"Ausfall",delay:null}:trip?statusFor(vehicle,trip,disposition,event,radio):{key:"white",label:vehicle.status==="maintenance"?"Werkstatt":vehicle.status==="out_of_service"?"Außer Betrieb":next?"Nächste Fahrt":"Betriebshof",delay:null};
+    const status=cancelled?{key:"white",label:"Ausfall",delay:null}:radio?{key:"blue",label:"Sprechwunsch",detail:radio.content,delay:null}:trip?statusFor(vehicle,trip,disposition,event,radio):{key:"white",label:vehicle.status==="maintenance"?"Werkstatt":vehicle.status==="out_of_service"?"Außer Betrieb":next?"Nächste Fahrt":"Betriebshof",delay:null};
     const line=active?state.lines.find(x=>x.id===active.line_id):null;
     const stops=active?stopRows(active.id):[];
     const destination=stops.length?stops[stops.length-1].avg_stops?.name||"—":"—";
