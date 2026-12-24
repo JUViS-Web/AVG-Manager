@@ -52,10 +52,31 @@
     const duty=state.duties.find(d=>d.vehicle_id===vehicleId&&d.avg_employees&&String(d.start_time||"").slice(11,16)<=clock&&String(d.end_time||"").slice(11,16)>=clock);
     return duty?duty.avg_employees.first_name+" "+duty.avg_employees.last_name:"Nicht hinterlegt";
   }
+  function timeMinutes(value){
+    const match=String(value||"").match(/^(\\d{1,2}):(\\d{2})/);
+    return match?Number(match[1])*60+Number(match[2]):null;
+  }
+  function overlapsIncidentTime(incident,trip){
+    const from=timeMinutes(incident.valid_from_time),until=timeMinutes(incident.valid_until_time);
+    if(from===null&&until===null)return true;
+    if(from===null||until===null)return true;
+    const start=timeMinutes(trip.scheduled_departure_time);
+    if(start===null)return false;
+    let end=timeMinutes(trip.scheduled_arrival_time);
+    if(end===null)end=start+90;
+    if(end<=start)end+=1440;
+    let windowEnd=until;
+    if(windowEnd<=from)windowEnd+=1440;
+    for(const shift of [-1440,0,1440]){
+      const tripStart=start+shift,tripEnd=end+shift;
+      if(tripStart<=windowEnd&&tripEnd>=from)return true;
+    }
+    return false;
+  }
   function tripsForIncident(i){
     const lineIds=incidentLines(i);
     const point=incidentPoint(i);
-    const matching=state.trips.filter(t=>lineIds.includes(t.line_id)&&calendarRuns(t)&&(t.status||"planned")!=="cancelled"&&(t.status||"planned")!=="completed"&&(!i.vehicle_id||t.vehicle_id===i.vehicle_id));
+    const matching=state.trips.filter(t=>lineIds.includes(t.line_id)&&calendarRuns(t)&&overlapsIncidentTime(i,t)&&(t.status||"planned")!=="cancelled"&&(t.status||"planned")!=="completed"&&(!i.vehicle_id||t.vehicle_id===i.vehicle_id));
     return matching.filter(t=>{
       if(!point)return Boolean(i.line_id||i.affected_stop_id||i.vehicle_id);
       return routeDistanceKm(point,tripStops(t.id))<=INCIDENT_RADIUS_KM;
@@ -165,7 +186,7 @@
   }
   async function load(){
     const queries=await Promise.all([
-      db().from("avg_incidents").select("id,title,description,severity,status,started_at,line_id,vehicle_id,source_type,source_name,affected_area,affected_stop_id,location_latitude,location_longitude,location_address,location_precision").eq("operator_id",operatorId).order("started_at",{ascending:false}).limit(150),
+      db().from("avg_incidents").select("id,title,description,severity,status,started_at,line_id,vehicle_id,source_type,source_name,affected_area,affected_stop_id,location_latitude,location_longitude,location_address,location_precision,valid_from_time,valid_until_time").eq("operator_id",operatorId).order("started_at",{ascending:false}).limit(150),
       db().from("avg_lines").select("id,line_number,name,mode").eq("operator_id",operatorId).neq("status","archived"),
       db().from("avg_line_stops").select("line_id,stop_id,direction,stop_sequence,avg_stops(id,name,latitude,longitude)").order("stop_sequence"),
       db().from("avg_stops").select("id,name,latitude,longitude").eq("operator_id",operatorId).order("name"),
