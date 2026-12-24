@@ -102,6 +102,13 @@ async function edit(id){
 }
 $("special-import-button").onclick=async()=>{const t=trip($("special-import-trip").value);if(!t){msg("Bitte zuerst eine Fahrt auswählen.",true);return}await saveLocal([{operator_id:op,service_date:day(),line_id:t.line_id,trip_id:t.id,action_type:"restore",direction:t.direction,departure_time:t.scheduled_departure_time,title:"Aus anderem Grundfahrplan übernommen",status:"planned"}],"Fahrt wurde in den Tagesfahrplan übernommen.");};
 $("special-extra-save").onclick=async()=>{const id=$("special-extra-line").value,t=$("special-extra-time").value,d=Number($("special-extra-direction").value);if(!id||!t){msg("Bitte Linie und Abfahrtszeit angeben.",true);return}const {data:r,error:re}=await db().from("avg_line_stops").select("stop_id,stop_sequence").eq("line_id",id).eq("direction",d).order("stop_sequence");if(re){msg(re.message,true);return}const sm=new Map(s.stops.map(x=>[x.id,x]));const snap=(r||[]).map(x=>({stop_id:x.stop_id,name:sm.get(x.stop_id)?.name||"",sequence:x.stop_sequence}));const ok=await saveLocal([{operator_id:op,service_date:day(),line_id:id,action_type:"extra",direction:d,departure_time:t,title:$("special-extra-title").value.trim()||"Zusatzfahrt",route_snapshot:snap,status:"planned"}],"Zusatzfahrt wurde vorgemerkt.");if(ok){$("special-extra-time").value="";$("special-extra-title").value="";}};
+async function saveOperatingWindow(){
+ const start=$("special-operating-start").value,end=$("special-operating-end").value;
+ if(!start||!end||start>=end){msg("Betriebsende muss nach dem Betriebsstart liegen.",true);return}
+ const {data,error}=await db().from("avg_special_timetable_settings").upsert({operator_id:op,service_date:day(),operating_start_time:start,operating_end_time:end},{onConflict:"operator_id,service_date"}).select().single();
+ if(error){msg("Betriebszeit konnte nicht gespeichert werden: "+error.message,true);return}
+ s.operatingSettings=data;msg("Betriebszeit für diesen Tag gespeichert. Fahrten außerhalb des Zeitfensters fallen automatisch aus.");draw()
+}
 function init(){
  const n=new Date();
  $("special-date").value=n.getFullYear()+"-"+String(n.getMonth()+1).padStart(2,"0")+"-"+String(n.getDate()).padStart(2,"0");
