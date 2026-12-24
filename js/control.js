@@ -64,7 +64,7 @@
         loadPagedTrips(),
         loadPagedTripStops(),
         db().from("avg_service_calendars").select("id,name,service_type,weekdays,includes_public_holidays").eq("operator_id",operatorId),
-        db().from("avg_incidents").select("id,title,description,severity,status,started_at,resolved_at,line_id,vehicle_id,source_type,source_name,confirmation_status,affected_area,affected_stop_id,location_latitude,location_longitude,location_address,location_precision").eq("operator_id",operatorId).order("started_at",{ascending:false}).limit(100),
+        db().from("avg_incidents").select("id,title,description,severity,status,started_at,resolved_at,line_id,vehicle_id,source_type,source_name,confirmation_status,affected_area,affected_stop_id,location_latitude,location_longitude,location_address,location_precision,valid_from_time,valid_until_time").eq("operator_id",operatorId).order("started_at",{ascending:false}).limit(100),
         db().from("avg_incident_dispatches").select("id,incident_id,vehicle_id,dispatch_text,status,created_at").eq("operator_id",operatorId).order("created_at",{ascending:false}).limit(500),
         db().from("avg_stops").select("id,name,public_code").eq("operator_id",operatorId).order("name")
       ]);
