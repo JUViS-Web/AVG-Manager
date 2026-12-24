@@ -34,7 +34,7 @@ async function load(){
  db().from("avg_special_timetable_settings").select("*").eq("operator_id",op).eq("service_date",day()).limit(1)
  ]);
  rs.forEach(r=>{if(r.error)throw r.error});
- [s.lines,s.trips,s.entries,s.stops]=rs.slice(0,4).map(r=>r.data||[]);s.operatingSettings=rs[4].data?.[0]||null;$("special-operating-start").value=s.operatingSettings?.operating_start_time?.slice(0,5)||"00:00";$("special-operating-end").value=s.operatingSettings?.operating_end_time?.slice(0,5)||"23:59";
+ [s.lines,s.trips,s.entries,s.stops]=rs.slice(0,4).map(r=>r.data||[]);s.operatingSettings=rs[4].data?.[0]||null;if(["weekday","saturday","sunday_holiday"].includes(s.operatingSettings?.base_calendar))$("special-base-calendar").value=s.operatingSettings.base_calendar;$("special-operating-start").value=s.operatingSettings?.operating_start_time?.slice(0,5)||"00:00";$("special-operating-end").value=s.operatingSettings?.operating_end_time?.slice(0,5)||"23:59";
  $("special-extra-line").innerHTML='<option value="">Linie auswählen …</option>'+s.lines.map(l=>'<option value="'+l.id+'">'+esc(ln(l))+'</option>').join("");
  draw();$("special-db-status").textContent="Datenbank verbunden";
  }catch(e){$("special-db-status").textContent="Ladefehler";msg("Tagesfahrplan konnte nicht geladen werden: "+e.message,true)}
@@ -57,7 +57,7 @@ function drawBoard(all,m,extras){
  list.sort((a,b)=>String(a.scheduled_departure_time).localeCompare(String(b.scheduled_departure_time))).forEach(t=>{
  const e=m.get(t.id),st=status(t,m),outside=outsideWindow(t,m),cancel=st==="cancelled",changed=st==="changed",depart=effectiveDeparture(t,m);
  out+='<tr class="'+(cancel?"trip-cancelled":"")+'"><td><input type="checkbox" class="special-trip-check" data-select-trip="'+t.id+'" '+(s.selected.has(t.id)?'checked':'')+' aria-label="Fahrt auswählen"></td><td class="special-time-cell">'+esc(depart)+'</td><td>'+esc(t.trip_number||"—")+'</td><td>'+esc(t.direction===1?(l.direction_1_name||"Richtung 1"):(l.direction_2_name||"Richtung 2"))+'</td><td><span class="special-trip-status '+st+'">'+(outside?"Außerhalb Betriebszeit":cancel?"Fällt aus":changed?(e.action_type==="shorten"?"Kurzführung":"Zeit geändert"):"Fährt")+'</span></td><td class="special-row-actions">'+(outside?'<span class="special-auto-cancel">Automatisch aus</span>':cancel?'<button data-uncancel="'+t.id+'" class="text-button">Wieder fahren lassen</button>':'<button data-cancel="'+t.id+'" class="text-button danger-text">Ausfallen lassen</button>')+'<button data-edit="'+t.id+'" class="text-button">Bearbeiten</button>'+(e?'<button data-undo="'+e.id+'" class="text-button">Zurücksetzen</button>':"")+'</td></tr>';
- if(e?.action_type==="shorten")out+='<tr class="special-detail-row"><td colspan="6">Kurzführung: '+(e.start_stop_id?("beginnt ab "+esc(s.stops.find(x=>x.id===e.start_stop_id)?.name||"ausgewählter Haltestelle")+" · "):"")+(e.end_stop_id?("endet an "+esc(s.stops.find(x=>x.id===e.end_stop_id)?.name||"ausgewählter Haltestelle")):"")+(e.route_snapshot?.length?" · "+e.route_snapshot.length+" Haltestellen":"") +'</td></tr>';
+ if(e?.action_type==="shorten"){const route=(e.route_snapshot||[]).map(x=>x.name||s.stops.find(z=>z.id===x.stop_id)?.name).filter(Boolean);const routeText=route.length?route.join(" → "):[e.start_stop_id?s.stops.find(x=>x.id===e.start_stop_id)?.name:null,e.end_stop_id?s.stops.find(x=>x.id===e.end_stop_id)?.name:null].filter(Boolean).join(" → ");out+='<tr class="special-detail-row"><td colspan="6"><span>Kurzführung:</span> '+esc(routeText||"Streckenabschnitt gespeichert")+'</td></tr>'}
  });
  if(!collapsed)out+='</tbody></table></div>';out+='</section>';
  });
@@ -168,19 +168,27 @@ function updateExtraEndStops(){
  $("special-extra-end-stop").innerHTML=choices.map(x=>'<option value="'+x.stop_id+'">'+esc(x.name)+'</option>').join("");
  if(choices.length)$("special-extra-end-stop").value=choices[choices.length-1].stop_id;
 }
+async function saveBaseCalendar(){
+ const selected=$("special-base-calendar").value;
+ const {data,error}=await db().from("avg_special_timetable_settings").upsert({operator_id:op,service_date:day(),operating_start_time:s.operatingSettings?.operating_start_time||$("special-operating-start").value||"00:00",operating_end_time:s.operatingSettings?.operating_end_time||$("special-operating-end").value||"23:59",base_calendar:selected},{onConflict:"operator_id,service_date"}).select().single();
+ if(error){msg("Grundfahrplan konnte nicht gespeichert werden: "+error.message,true);return}
+ s.operatingSettings=data;msg(names[selected]+" für "+day()+" gespeichert.");draw();
+}
 async function saveOperatingWindow(){
  const start=$("special-operating-start").value,end=$("special-operating-end").value;
  if(!start||!end||start>=end){msg("Betriebsende muss nach dem Betriebsstart liegen.",true);return}
- const {data,error}=await db().from("avg_special_timetable_settings").upsert({operator_id:op,service_date:day(),operating_start_time:start,operating_end_time:end},{onConflict:"operator_id,service_date"}).select().single();
+ const {data,error}=await db().from("avg_special_timetable_settings").upsert({operator_id:op,service_date:day(),operating_start_time:start,operating_end_time:end,base_calendar:$("special-base-calendar").value},{onConflict:"operator_id,service_date"}).select().single();
  if(error){msg("Betriebszeit konnte nicht gespeichert werden: "+error.message,true);return}
  s.operatingSettings=data;msg("Betriebszeit für diesen Tag gespeichert. Fahrten außerhalb des Zeitfensters fallen automatisch aus.");draw()
 }
 function init(){
  const n=new Date();
- $("special-date").value=n.getFullYear()+"-"+String(n.getMonth()+1).padStart(2,"0")+"-"+String(n.getDate()).padStart(2,"0");
+ const today=n.getFullYear()+"-"+String(n.getMonth()+1).padStart(2,"0")+"-"+String(n.getDate()).padStart(2,"0");
+ let rememberedDate="";try{rememberedDate=localStorage.getItem("avg-special-last-date")||""}catch(e){}
+ $("special-date").value=/^\d{4}-\d{2}-\d{2}$/.test(rememberedDate)?rememberedDate:today;
  $("special-base-calendar").value=n.getDay()===0?"sunday_holiday":n.getDay()===6?"saturday":"weekday";
- $("special-date").onchange=()=>{s.selected.clear();const d=new Date(day()+"T12:00:00").getDay();$("special-base-calendar").value=d===0?"sunday_holiday":d===6?"saturday":"weekday";load()};
- $("special-base-calendar").onchange=()=>{s.selected.clear();draw()};$("special-search").oninput=draw;$("special-filter").onchange=draw;
+ $("special-date").onchange=()=>{s.selected.clear();try{localStorage.setItem("avg-special-last-date",day())}catch(e){}const d=new Date(day()+"T12:00:00").getDay();$("special-base-calendar").value=d===0?"sunday_holiday":d===6?"saturday":"weekday";s.operatingSettings=null;load()};
+ $("special-base-calendar").onchange=()=>{s.selected.clear();draw();saveBaseCalendar()};$("special-search").oninput=draw;$("special-filter").onchange=draw;
  $("special-extra-line").onchange=loadExtraRouteStops;$("special-extra-direction").onchange=loadExtraRouteStops;$("special-extra-start-stop").onchange=updateExtraEndStops;$("special-reload").onclick=()=>load();$("special-bulk-run").onclick=runBulk;$("special-bulk-edit").onclick=()=>{const id=[...s.selected].find(x=>$("special-board").querySelector('[data-edit="'+x+'"]'));if(id)edit(id);else msg("Keine der markierten Fahrten ist in der aktuellen Ansicht sichtbar.",true)};$("special-operating-save").onclick=saveOperatingWindow;$("special-bulk-action").onchange=()=>{$("special-bulk-minutes").hidden=$("special-bulk-action").value!=="shift"};
  document.querySelector('.tab[data-view="special"]').addEventListener("click",load);
  if(!db()){
