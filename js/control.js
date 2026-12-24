@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = { initialized:false, loading:false, map:null, locationMap:null, locationMarker:null, layers:null, vehicleLayer:null, incidentLayer:null, vehicleMarkers:new Map(), tripStopsByTrip:new Map(), lines:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], incidents:[], dispatches:[], specialOverrides:[], specialSettings:null, incidentChannel:null, policeNextMinute:null, policeSending:false, specialChannel:null };
+  const state = { initialized:false, loading:false, map:null, locationMap:null, locationMarker:null, layers:null, vehicleLayer:null, incidentLayer:null, constructionLayer:null, constructionSites:[], vehicleMarkers:new Map(), tripStopsByTrip:new Map(), lines:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], incidents:[], dispatches:[], specialOverrides:[], specialSettings:null, incidentChannel:null, policeNextMinute:null, policeSending:false, specialChannel:null };
   const safe = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const vehicleStatus = {available:"Einsatzbereit",in_service:"Im Einsatz",maintenance:"In Wartung",out_of_service:"Außer Betrieb",retired:"Ausgemustert"};
   const severityLabels = {info:"INFORMATION",warning:"STÖRUNG",critical:"BETRIEBSBEHINDERND"};
@@ -69,12 +69,13 @@
         db().from("avg_incident_dispatches").select("id,incident_id,vehicle_id,dispatch_text,status,created_at").eq("operator_id",operatorId).order("created_at",{ascending:false}).limit(500),
         db().from("avg_stops").select("id,name,public_code").eq("operator_id",operatorId).order("name"),
         db().from("avg_special_timetable").select("id,trip_id,action_type,status,created_at").eq("operator_id",operatorId).eq("service_date",operatingDateISO()).neq("status","cancelled").order("created_at"),
-        db().from("avg_special_timetable_settings").select("base_calendar,operating_start_time,operating_end_time").eq("operator_id",operatorId).eq("service_date",operatingDateISO()).limit(1)
+        db().from("avg_special_timetable_settings").select("base_calendar,operating_start_time,operating_end_time").eq("operator_id",operatorId).eq("service_date",operatingDateISO()).limit(1),
+        db().from("avg_construction_sites").select("id,title,status,severity,affected_area,location_address,location_latitude,location_longitude,starts_at,ends_at,road_closure").eq("operator_id",operatorId).in("status",["reported","checking","planned","active"]).limit(300)
       ]);
       const timeoutPromise=new Promise((_,reject)=>setTimeout(()=>reject(new Error("Zeitüberschreitung beim Laden der Leitstellendaten (25 Sekunden). Bitte Verbindung prüfen und erneut versuchen.")),25000));
-      const [lines,stops,vehicles,trips,tripStops,calendars,incidents,dispatches,allStops,specialOverrides,specialSettings]=await Promise.race([loadPromise,timeoutPromise]);
-      for(const x of [lines,stops,vehicles,trips,tripStops,calendars,incidents,dispatches,allStops,specialOverrides,specialSettings])if(x.error)throw x.error;
-      state.lines=lines.data||[];state.stops=stops.data||[];state.vehicles=vehicles.data||[];state.trips=trips.data||[];state.tripStops=tripStops.data||[];state.tripStopsByTrip=new Map();state.tripStops.forEach(row=>{if(!state.tripStopsByTrip.has(row.trip_id))state.tripStopsByTrip.set(row.trip_id,[]);state.tripStopsByTrip.get(row.trip_id).push(row);});state.calendars=calendars.data||[];state.incidents=incidents.data||[];state.dispatches=dispatches.data||[];state.specialOverrides=specialOverrides.data||[];state.specialSettings=specialSettings.data?.[0]||null;
+      const [lines,stops,vehicles,trips,tripStops,calendars,incidents,dispatches,allStops,specialOverrides,specialSettings,constructionSites]=await Promise.race([loadPromise,timeoutPromise]);
+      for(const x of [lines,stops,vehicles,trips,tripStops,calendars,incidents,dispatches,allStops,specialOverrides,specialSettings,constructionSites])if(x.error)throw x.error;
+      state.lines=lines.data||[];state.stops=stops.data||[];state.vehicles=vehicles.data||[];state.trips=trips.data||[];state.tripStops=tripStops.data||[];state.tripStopsByTrip=new Map();state.tripStops.forEach(row=>{if(!state.tripStopsByTrip.has(row.trip_id))state.tripStopsByTrip.set(row.trip_id,[]);state.tripStopsByTrip.get(row.trip_id).push(row);});state.calendars=calendars.data||[];state.incidents=incidents.data||[];state.dispatches=dispatches.data||[];state.specialOverrides=specialOverrides.data||[];state.specialSettings=specialSettings.data?.[0]||null;state.constructionSites=constructionSites.data||[];
       renderSelectors();renderMetrics();renderFleet();renderIncidents();renderDepartures();renderMap();
       $("control-db-status").textContent="Datenbank verbunden";
       $("control-last-refresh").textContent=new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
@@ -607,12 +608,13 @@
     window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(state.map);
     state.layers=window.L.layerGroup().addTo(state.map);
     state.incidentLayer=window.L.layerGroup().addTo(state.map);
+    state.constructionLayer=window.L.layerGroup().addTo(state.map);
     state.vehicleLayer=window.L.layerGroup().addTo(state.map);
     setTimeout(()=>state.map?.invalidateSize(),150);
   }
   function renderMap(){
     if(!state.map||!state.layers)return;
-    state.layers.clearLayers();state.vehicleLayer?.clearLayers();state.incidentLayer?.clearLayers();state.vehicleMarkers.clear();let bounds=[];
+    state.layers.clearLayers();state.vehicleLayer?.clearLayers();state.incidentLayer?.clearLayers();state.constructionLayer?.clearLayers();state.vehicleMarkers.clear();let bounds=[];
     state.lines.filter(l=>l.status!=="archived").forEach(line=>{
       const geometry=line.route_geometry||{},color=/^#[0-9a-f]{6}$/i.test(line.color||"")?line.color:"#416b98";
       [1,2].forEach(dir=>{
@@ -620,6 +622,17 @@
         if((!Array.isArray(points)||points.length<2)&&dir===2&&Array.isArray(geometry["1"]))points=[...geometry["1"]].reverse();
         if(Array.isArray(points)&&points.length>1){L.polyline(points,{color,weight:4,opacity:.8}).bindTooltip("Linie "+line.line_number+" · Richtung "+dir).addTo(state.layers);bounds.push(...points);}
       });
+    });
+    state.constructionSites.forEach(site=>{
+      if(site.location_latitude==null||site.location_longitude==null)return;
+      const point=[Number(site.location_latitude),Number(site.location_longitude)];
+      const color=site.severity==="critical"?"#c43b3b":site.severity==="info"?"#527da7":"#d18a19";
+      const marker=L.marker(point,{icon:L.divIcon({className:"avg-construction-marker",html:'<span>⚒</span>',iconSize:[30,30],iconAnchor:[15,15]})});
+      const period=[site.starts_at?new Date(site.starts_at).toLocaleDateString("de-DE"):"Beginn offen",site.ends_at?new Date(site.ends_at).toLocaleDateString("de-DE"):"Ende offen"].join(" – ");
+      marker.bindPopup('<strong>Baustelle: '+safe(site.title)+'</strong><br>'+safe(site.affected_area||site.location_address||"Standort")+'<br>'+safe(site.status)+" · "+safe(period));
+      marker.addTo(state.constructionLayer);
+      L.circle(point,{radius:350,color,weight:1,opacity:.75,fillColor:color,fillOpacity:.10}).addTo(state.constructionLayer);
+      bounds.push(point);
     });
     state.stops.forEach(row=>{
       const stop=row.avg_stops;if(!stop||stop.latitude==null||stop.longitude==null)return;
@@ -740,7 +753,7 @@
     $("incident-location-clear").addEventListener("click",clearIncidentLocation);
     $("control-simulate-police").addEventListener("click",simulatePoliceReport);
     if(!state.incidentChannel&&db()){
-      state.incidentChannel=db().channel("avg-incident-inbox").on("postgres_changes",{event:"*",schema:"public",table:"avg_incidents",filter:"operator_id=eq."+operatorId},()=>loadAll()).subscribe();
+      state.incidentChannel=db().channel("avg-incident-inbox").on("postgres_changes",{event:"*",schema:"public",table:"avg_incidents",filter:"operator_id=eq."+operatorId},()=>loadAll()).on("postgres_changes",{event:"*",schema:"public",table:"avg_construction_sites",filter:"operator_id=eq."+operatorId},()=>loadAll()).subscribe();
     }
     if(!state.specialChannel&&db()){
       state.specialChannel=db().channel("avg-special-timetable-live")
