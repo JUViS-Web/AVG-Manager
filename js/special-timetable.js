@@ -106,8 +106,9 @@ async function edit(id){
  if(routes.length!==chosen.length){msg("Für mindestens eine ausgewählte Fahrt fehlt eine vollständige Haltestellenfolge.",true);return}
  const first=routes[0].stops;
  const common=first.filter(stop=>routes.every(r=>r.stops.some(x=>x.stop_id===stop.stop_id)));
- const ordered=common.filter(stop=>routes.every(r=>r.stops.findIndex(x=>x.stop_id===stop.stop_id)>=0));
- if(ordered.length<2){msg("Die ausgewählten Fahrten haben keine ausreichenden gemeinsamen Haltestellen. Bitte nur Fahrten derselben Streckenführung markieren.",true);return}
+ const ordered=common;
+ const sameOrder=routes.every(r=>ordered.every((stop,i)=>i===0||r.stops.findIndex(x=>x.stop_id===stop.stop_id)>r.stops.findIndex(x=>x.stop_id===ordered[i-1].stop_id)));
+ if(ordered.length<2||!sameOrder){msg("Die ausgewählten Fahrten haben keine gemeinsame Haltestellenfolge in derselben Fahrtrichtung. Bitte nur Fahrten derselben Streckenführung markieren.",true);return}
  const map=overrides(),existing=map.get(chosen[0].id);
  const defaultStart=ordered.some(x=>x.stop_id===existing?.start_stop_id)?existing.start_stop_id:ordered[0].stop_id;
  const startIndex=ordered.findIndex(x=>x.stop_id===defaultStart);
@@ -117,7 +118,7 @@ async function edit(id){
  let next=row.nextElementSibling;if(next?.classList.contains("special-editor-row")){next.remove();return}
  next=document.createElement("tr");next.className="special-editor-row";
  const timeField=chosen.length===1?'<label>Neue Abfahrtszeit<input type="time" data-time value="'+esc(tm(existing?.departure_time||chosen[0].scheduled_departure_time))+'"></label>':"";
- next.innerHTML='<td colspan="6"><div class="special-inline-editor special-route-editor"><div class="special-editor-heading"><strong>Streckenbearbeitung für '+chosen.length+' '+(chosen.length===1?"Fahrt":"ausgewählte Fahrten")+'</strong><span>Nur gemeinsame Haltestellen werden angeboten.</span></div>'+timeField+'<label>Neue Starthaltestelle<select data-start>'+startOptions+'</select></label><label>Neue Endhaltestelle<select data-end></select></label><div class="special-editor-actions"><button class="primary-button" data-save>Auf '+chosen.length+' '+(chosen.length===1?"Fahrt":"Fahrten")+" anwenden</button><button type="button" class="text-button" data-close>Abbrechen</button></div></div></td>';
+ next.innerHTML='<td colspan="6"><div class="special-inline-editor special-route-editor"><div class="special-editor-heading"><strong>Streckenbearbeitung für '+chosen.length+' '+(chosen.length===1?"Fahrt":"ausgewählte Fahrten")+'</strong><span>Nur gemeinsame Haltestellen werden angeboten.</span></div>'+timeField+'<label>Neue Starthaltestelle<select data-start>'+startOptions+'</select></label><label>Neue Endhaltestelle<select data-end></select></label><div class="special-editor-actions"><button class="primary-button" data-save>Auf '+chosen.length+' '+(chosen.length===1?"Fahrt":"Fahrten")+' anwenden</button><button type="button" class="text-button" data-close>Abbrechen</button></div></div></td>';
  row.after(next);
  const startSelect=next.querySelector("[data-start]"),endSelect=next.querySelector("[data-end]");
  startSelect.value=defaultStart;
