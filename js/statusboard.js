@@ -3,7 +3,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = {vehicles:[],depots:[],lines:[],calendars:[],trips:[],tripStops:[],dispositions:[],overrides:[],radio:[],events:[],settings:null,lastRefresh:null,loading:false,staticLoaded:false,channel:null};
+  const state = {vehicles:[],depots:[],lines:[],calendars:[],trips:[],tripStops:[],dispositions:[],overrides:[],dailyAssignments:[],radio:[],events:[],settings:null,lastRefresh:null,loading:false,staticLoaded:false,channel:null};
   const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const fleet = v => Number(v.fleet_number)>=201?String(v.fleet_number):String(v.fleet_number??"").padStart(3,"0");
   const modeName = v => v.mode==="tram"?"Straßenbahn":"Bus";
@@ -84,9 +84,10 @@
     if(delay<=5)return {key:"orange",label:"Verspätet",delay};
     return {key:"red",label:"Sehr verspätet",delay};
   }
+  function effectiveTrip(t){const a=state.dailyAssignments.find(x=>x.trip_id===t.id&&x.status==="active");return a?{...t,vehicle_id:a.vehicle_id||t.vehicle_id,driver_id:a.driver_id||t.driver_id}:t;}
   function getCurrentTrip(vehicle){
     const now=simMinutes();
-    const candidates=state.trips.filter(t=>t.vehicle_id===vehicle.id&&tripRuns(t)&&t.status!=="completed").map(t=>{
+    const candidates=state.trips.map(effectiveTrip).filter(t=>t.vehicle_id===vehicle.id&&tripRuns(t)&&t.status!=="completed").map(t=>{
       const dep=minutes(t.scheduled_departure_time),arr=minutes(t.scheduled_arrival_time);
       if(dep===null)return null;
       const d=latestDisposition(t.id),delay=d?.action_type==="delay"?Number(d.delay_minutes||0):0;
@@ -97,7 +98,7 @@
   }
   function getNextTrip(vehicle){
     const now=simMinutes();
-    return state.trips.filter(t=>t.vehicle_id===vehicle.id&&tripRuns(t)&&t.status!=="cancelled"&&!specialCancelled(t.id)).map(t=>({...t,dep:minutes(t.scheduled_departure_time)})).filter(t=>t.dep!==null&&t.dep>now).sort((a,b)=>a.dep-b.dep)[0]||null;
+    return state.trips.map(effectiveTrip).filter(t=>t.vehicle_id===vehicle.id&&tripRuns(t)&&t.status!=="cancelled"&&!specialCancelled(t.id)).map(t=>({...t,dep:minutes(t.scheduled_departure_time)})).filter(t=>t.dep!==null&&t.dep>now).sort((a,b)=>a.dep-b.dep)[0]||null;
   }
   function eventsFor(vehicle,trip){
     return state.events.filter(e=>(e.vehicle_ids||[]).includes(vehicle.id)|| (trip&&e.line_ids?.includes(trip.line_id))).sort((a,b)=>String(b.starts_at||"").localeCompare(String(a.starts_at||"")))[0]||null;
@@ -162,7 +163,8 @@
         db().from("avg_special_timetable").select("trip_id,action_type,status,created_at").eq("operator_id",operatorId).eq("service_date",date).neq("status","cancelled").order("created_at"),
         db().from("avg_radio_messages").select("id,target_vehicle_id,direction,message_type,content,created_at,acknowledged_at").eq("operator_id",operatorId).eq("direction","driver_to_control").is("acknowledged_at",null).order("created_at",{ascending:false}).limit(300),
         db().from("avg_operational_events").select("id,vehicle_ids,line_ids,action_type,delay_minutes,detour_text,title,description,status,starts_at,ends_at").eq("operator_id",operatorId).eq("status","active").order("starts_at",{ascending:false}),
-        db().from("avg_special_timetable_settings").select("base_calendar,operating_start_time,operating_end_time").eq("operator_id",operatorId).eq("service_date",date).limit(1)
+        db().from("avg_special_timetable_settings").select("base_calendar,operating_start_time,operating_end_time").eq("operator_id",operatorId).eq("service_date",date).limit(1),
+        db().from("avg_daily_trip_assignments").select("trip_id,vehicle_id,driver_id,status,assignment_source").eq("operator_id",operatorId).eq("service_date",date).eq("status","active")
       ]);
       let staticPromise=Promise.resolve(null);
       if(!state.staticLoaded){
@@ -175,8 +177,8 @@
       }
       const [dynamic,statics]=await Promise.all([dynamicPromise,staticPromise]);
       for(const r of dynamic)if(r?.error)throw r.error;
-      const [vehicles,trips,dispositions,overrides,radio,events,settings]=dynamic;
-      state.vehicles=vehicles.data||[];state.trips=trips;state.dispositions=dispositions.data||[];state.overrides=overrides.data||[];state.radio=radio.data||[];state.events=events.data||[];state.settings=settings.data?.[0]||null;
+      const [vehicles,trips,dispositions,overrides,radio,events,settings,dailyAssignments]=dynamic;
+      state.vehicles=vehicles.data||[];state.trips=trips;state.dispositions=dispositions.data||[];state.overrides=overrides.data||[];state.radio=radio.data||[];state.events=events.data||[];state.settings=settings.data?.[0]||null;state.dailyAssignments=dailyAssignments.data||[];
       if(statics){
         for(const r of statics)if(r?.error)throw r.error;
         const [depots,lines,calendars,tripStops]=statics;
@@ -203,7 +205,8 @@
         .on("postgres_changes",{event:"*",schema:"public",table:"avg_trip_dispositions",filter:"operator_id=eq."+operatorId},load)
         .on("postgres_changes",{event:"*",schema:"public",table:"avg_radio_messages",filter:"operator_id=eq."+operatorId},load)
         .on("postgres_changes",{event:"*",schema:"public",table:"avg_operational_events",filter:"operator_id=eq."+operatorId},load)
-        .on("postgres_changes",{event:"*",schema:"public",table:"avg_special_timetable",filter:"operator_id=eq."+operatorId},load).subscribe();
+        .on("postgres_changes",{event:"*",schema:"public",table:"avg_special_timetable",filter:"operator_id=eq."+operatorId},load)
+        .on("postgres_changes",{event:"*",schema:"public",table:"avg_daily_trip_assignments",filter:"operator_id=eq."+operatorId},load).subscribe();
     }
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
