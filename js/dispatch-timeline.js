@@ -30,7 +30,7 @@
   };
   function selectedCalendar(){
     const chosen=$("timeline-calendar")?.value||"auto";
-    return chosen==="auto"?dayType(dateISO()):chosen;
+    return chosen==="auto"?(state.settings?.base_calendar||dayType(dateISO())):chosen;
   }
   function calendarRuns(trip){
     const cal=state.calendars.find(x=>x.id===trip.calendar_id);
@@ -97,17 +97,18 @@
     if(state.loading||!db())return;
     state.loading=true;$("timeline-status").textContent="Daten werden geladen …";say("");
     try{
-      const [lines,vehicles,calendars,trips,duties,employees,overrides]=await Promise.all([
+      const [lines,vehicles,calendars,trips,duties,employees,overrides,settings]=await Promise.all([
         db().from("avg_lines").select("id,line_number,name,mode,color,status,direction_1_name,direction_2_name").eq("operator_id",operatorId).neq("status","archived").order("line_number"),
         db().from("avg_vehicles").select("id,fleet_number,mode,status").eq("operator_id",operatorId).order("fleet_number"),
         db().from("avg_service_calendars").select("id,name,service_type,weekdays").eq("operator_id",operatorId),
         fetchPagedTrips(),
         db().from("avg_duties").select("id,vehicle_id,employee_id,duty_type,start_time,end_time,status,duty_date").eq("operator_id",operatorId).eq("duty_date",dateISO()).order("start_time"),
         db().from("avg_employees").select("id,first_name,last_name,personnel_number,employment_status").eq("operator_id",operatorId),
-        db().from("avg_special_timetable").select("id,trip_id,action_type,status,created_at").eq("operator_id",operatorId).eq("service_date",dateISO()).neq("status","cancelled").order("created_at")
+        db().from("avg_special_timetable").select("id,trip_id,action_type,status,created_at").eq("operator_id",operatorId).eq("service_date",dateISO()).neq("status","cancelled").order("created_at"),
+        db().from("avg_special_timetable_settings").select("base_calendar").eq("operator_id",operatorId).eq("service_date",dateISO()).limit(1)
       ]);
-      for(const q of [lines,vehicles,calendars,duties,employees,overrides])if(q.error)throw q.error;
-      state.lines=lines.data||[];state.vehicles=vehicles.data||[];state.calendars=calendars.data||[];state.trips=trips;state.duties=duties.data||[];state.employees=employees.data||[];state.overrides=overrides.data||[];
+      for(const q of [lines,vehicles,calendars,duties,employees,overrides,settings])if(q.error)throw q.error;
+      state.lines=lines.data||[];state.vehicles=vehicles.data||[];state.calendars=calendars.data||[];state.trips=trips;state.duties=duties.data||[];state.employees=employees.data||[];state.overrides=overrides.data||[];state.settings=settings.data?.[0]||null;
       $("timeline-status").textContent="Datenbank verbunden";
       $("timeline-day-label").textContent=new Date(dateISO()+"T12:00:00").toLocaleDateString("de-DE",{weekday:"long",day:"2-digit",month:"2-digit",year:"numeric"}).toUpperCase();
       render();
