@@ -373,6 +373,17 @@
       </form>
     </section>
   </div>
+  <section class="panel staff-graphic-panel">
+    <div class="panel-heading"><div><h2>Grafische Personalplanung</h2><p>Dienste und Schichten je Mitarbeiter auf einer gemeinsamen Zeitachse</p></div><span class="panel-tag">TAGESDIENSTPLAN</span></div>
+    <div class="staff-graphic-toolbar">
+      <label>Planungstag<input id="staff-plan-date" type="date" value="2026-12-24"></label>
+      <label>Personalfilter<select id="staff-plan-filter"><option value="all">Alle Mitarbeitenden</option><option value="drivers">Fahrpersonal</option><option value="open">Nur offene Dienste</option></select></label>
+      <div class="staff-graphic-key"><span class="staff-key-driving">Fahrdienst</span><span class="staff-key-dispatch">Leitstelle</span><span class="staff-key-workshop">Werkstatt</span><span class="staff-key-standby">Bereitschaft</span><span class="staff-key-open">Offen</span></div>
+    </div>
+    <div class="staff-graphic-summary"><span><strong id="staff-plan-duty-count">—</strong> Dienste</span><span><strong id="staff-plan-assigned-count">—</strong> Besetzt</span><span><strong id="staff-plan-open-count">—</strong> Offen</span><span><strong id="staff-plan-conflict-count">—</strong> Zeitkonflikte</span></div>
+    <div id="staff-plan-board" class="staff-plan-board"><div class="table-empty">Personalplanung wird geladen …</div></div>
+    <div id="staff-plan-editor" class="staff-plan-editor"><span>Wähle einen Dienstbalken aus, um die Besetzung zu ändern.</span></div>
+  </section>
   <section class="panel staff-duty-panel">
     <div class="panel-heading"><div><h2>Dienstplanung</h2><p>Dienste besetzen, Qualifikationen prüfen und Überschneidungen vermeiden</p></div><span class="panel-tag" id="staff-duty-count">0 DIENSTE</span></div>
     <div class="staff-duty-create">
