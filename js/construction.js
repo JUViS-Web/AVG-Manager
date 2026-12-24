@@ -22,12 +22,16 @@
     $("construction-line").innerHTML='<option value="">Alle betroffenen Linien</option>'+state.lines.map(x=>'<option value="'+x.id+'">'+safe(x.line_number)+' · '+safe(x.name||"")+'</option>').join("");
   }
   function impact(site){
-    if(!Number.isFinite(Number(site.location_latitude))||!Number.isFinite(Number(site.location_longitude)))return {stops:[],lines:[],trips:[]};
-    const point={lat:Number(site.location_latitude),lng:Number(site.location_longitude)},radius=Number(site.impact_radius_m)||500;
-    const stops=state.stops.filter(s=>Number.isFinite(Number(s.latitude))&&Number.isFinite(Number(s.longitude))&&distance(point,{lat:Number(s.latitude),lng:Number(s.longitude)})<=radius);
-    const stopIds=new Set(stops.map(s=>s.id));
-    const lineIds=new Set(state.lineStops.filter(x=>stopIds.has(x.stop_id)).map(x=>x.line_id));
-    if(site.affected_line_ids?.length)site.affected_line_ids.forEach(id=>lineIds.add(id));
+    const stopIds=new Set(Array.isArray(site.affected_stop_ids)?site.affected_stop_ids:[]);
+    const hasCoords=site.location_latitude!==null&&site.location_latitude!==undefined&&site.location_longitude!==null&&site.location_longitude!==undefined&&Number.isFinite(Number(site.location_latitude))&&Number.isFinite(Number(site.location_longitude));
+    if(hasCoords){
+      const point={lat:Number(site.location_latitude),lng:Number(site.location_longitude)},radius=Math.max(50,Number(site.impact_radius_m)||500);
+      state.stops.filter(s=>s.latitude!==null&&s.latitude!==undefined&&s.longitude!==null&&s.longitude!==undefined&&Number.isFinite(Number(s.latitude))&&Number.isFinite(Number(s.longitude))&&distance(point,{lat:Number(s.latitude),lng:Number(s.longitude)})<=radius).forEach(s=>stopIds.add(s.id));
+    }
+    const stops=state.stops.filter(s=>stopIds.has(s.id));
+    const validLineIds=new Set(state.lines.map(x=>x.id));
+    const lineIds=new Set(state.lineStops.filter(x=>stopIds.has(x.stop_id)&&validLineIds.has(x.line_id)).map(x=>x.line_id));
+    if(Array.isArray(site.affected_line_ids))site.affected_line_ids.forEach(id=>{if(validLineIds.has(id))lineIds.add(id);});
     const lines=state.lines.filter(x=>lineIds.has(x.id));
     const trips=state.trips.filter(t=>lineIds.has(t.line_id)&&t.status!=="cancelled");
     return {stops,lines,trips};
