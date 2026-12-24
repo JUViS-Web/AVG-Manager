@@ -37,6 +37,21 @@
     if(!cal)return false;
     return cal.service_type==="daily"||cal.service_type===selectedCalendar();
   }
+  const schoolHolidayRanges=[
+    ["2026-02-02","2026-02-03"],["2026-03-23","2026-04-07"],["2026-05-15","2026-05-15"],["2026-05-26","2026-05-26"],["2026-07-02","2026-08-12"],["2026-10-12","2026-10-24"],["2026-12-23","2027-01-09"],
+    ["2027-02-01","2027-02-02"],["2027-03-22","2027-04-03"],["2027-05-07","2027-05-07"],["2027-05-18","2027-05-18"],["2027-07-08","2027-08-18"],["2027-10-16","2027-10-30"],["2027-12-23","2028-01-08"],
+    ["2028-01-31","2028-02-01"],["2028-04-10","2028-04-22"],["2028-05-26","2028-05-26"],["2028-06-06","2028-06-06"],["2028-07-20","2028-08-30"],["2028-10-02","2028-10-02"],["2028-10-23","2028-11-04"],["2028-12-27","2029-01-06"],
+    ["2029-02-01","2029-02-02"],["2029-03-19","2029-04-03"],["2029-04-30","2029-04-30"],["2029-05-11","2029-05-11"],["2029-05-22","2029-05-22"],["2029-07-19","2029-08-29"],["2029-10-04","2029-10-05"],["2029-10-22","2029-11-02"],["2029-12-21","2030-01-05"],
+    ["2030-01-31","2030-02-01"],["2030-04-08","2030-04-23"],["2030-05-31","2030-05-31"],["2030-06-11","2030-06-11"],["2030-07-11","2030-08-21"]
+  ];
+  function serviceNoteRuns(trip){
+    const date=dateISO(),day=new Date(date+"T12:00:00").getDay(),weekday=day>=1&&day<=5;
+    const holiday=schoolHolidayRanges.some(([from,to])=>date>=from&&date<=to);
+    if(trip.service_note_rule==="weekends")return day===0||day===6;
+    if(trip.service_note_rule==="school_days")return weekday&&!holiday;
+    if(trip.service_note_rule==="school_holidays")return weekday&&holiday;
+    return true;
+  }
   function tripWindow(trip){
     const start=timeMinutes(trip.scheduled_departure_time);
     let end=timeMinutes(trip.scheduled_arrival_time);
@@ -106,7 +121,7 @@
     const q=($("timeline-search")?.value||"").trim().toLowerCase();
     const mode=$("timeline-mode")?.value||"all";
     return state.trips.filter(t=>{
-      if(!calendarRuns(t))return false;
+      if(!calendarRuns(t)||!serviceNoteRuns(t))return false;
       const line=state.lines.find(x=>x.id===t.line_id);
       const vehicle=state.vehicles.find(x=>x.id===t.vehicle_id);
       if(!line)return false;
