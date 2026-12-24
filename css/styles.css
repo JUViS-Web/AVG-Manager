@@ -890,3 +890,7 @@ body.avg-live-map-mode .leaflet-control-attribution{font-size:9px}
 .measure-status{font-size:9px;color:#718092}
 @media(max-width:900px){.construction-form{grid-template-columns:repeat(2,minmax(0,1fr))}.construction-measure-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.construction-form,.construction-measure-form{grid-template-columns:1fr}.construction-wide{grid-column:auto}.construction-site>header{flex-direction:column}.construction-site-actions,.construction-site-actions select{width:100%}.construction-measure{flex-direction:column}.construction-measure>div:last-child{justify-content:space-between}}
+
+
+.avg-construction-marker{background:transparent;border:0}
+.avg-construction-marker span{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border:2px solid #fff;border-radius:50%;background:#d18a19;color:#fff;font-size:15px;font-weight:800;box-shadow:0 1px 5px #17253670}
