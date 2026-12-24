@@ -155,6 +155,19 @@
       if(!lanes.has(key))lanes.set(key,{key,label:groupingLabel(t,group),trips:[],sort:group==="line"?String(t.line?.line_number||""):group==="driver"?String(t.employee?.last_name||"zzz"):String(t.vehicle?.fleet_number||"999999")});
       lanes.get(key).trips.push(t);
     });
+    if(group==="vehicle"){
+      state.vehicles.filter(v=>($("timeline-mode")?.value||"all")==="all"||v.mode===$("timeline-mode").value).forEach(v=>{
+        if(!lanes.has(v.id))lanes.set(v.id,{key:v.id,label:fleetLabel(v),trips:[],sort:String(v.fleet_number||"999999")});
+      });
+    }else if(group==="line"){
+      state.lines.filter(line=>($("timeline-mode")?.value||"all")==="all"||line.mode===$("timeline-mode").value).forEach(line=>{
+        if(!lanes.has(line.id))lanes.set(line.id,{key:line.id,label:"Linie "+line.line_number+" · "+(line.name||""),trips:[],sort:String(line.line_number||"")});
+      });
+    }else if(group==="driver"){
+      state.employees.filter(e=>e.employment_status==="active"&&(e.qualifications||[]).some(q=>["bus_driver","tram_driver"].includes(q))).forEach(e=>{
+        if(!lanes.has(e.id))lanes.set(e.id,{key:e.id,label:e.first_name+" "+e.last_name,trips:[],sort:String(e.last_name||"zzz")});
+      });
+    }
     const rows=[...lanes.values()].sort((a,b)=>a.sort.localeCompare(b.sort,"de",{numeric:true}));
     rows.forEach(row=>row.trips.sort((a,b)=>a.win.start-b.win.start));
     const cancelled=trips.filter(t=>t.cancelled).length;
