@@ -76,7 +76,7 @@
     if(nonPassenger(trip))return {key:"white",label:trip.service_note_text||trip.service_note_code||"Leer-/Betriebsfahrt",delay:null};
     if(radio)return {key:"blue",label:"Sprechwunsch",detail:radio.content,delay:null};
     const changed=disposition&&["detour","short_turn","skip_stop"].includes(disposition.action_type);
-    const eventChanged=event&&["detour","short_turn","skip_stop","diversion","shorten"].includes(event.action_type);
+    const eventChanged=event&&event.action_type&&event.action_type!=="information"&&event.action_type!=="delay";
     if(changed||eventChanged)return {key:"pink",label:disposition?.action_type==="detour"||event?.action_type==="detour"?"Umleitung":disposition?.action_type==="short_turn"||event?.action_type==="short_turn"?"Vorzeitiges Ende":"Sonstige Änderung",detail:disposition?.detour_text||event?.detour_text||disposition?.passenger_text||event?.title,delay:null};
     const delay=Number(disposition?.delay_minutes??event?.delay_minutes??0);
     if(delay<=1)return {key:"green",label:"Pünktlich",delay};
@@ -86,7 +86,7 @@
   }
   function getCurrentTrip(vehicle){
     const now=simMinutes();
-    const candidates=state.trips.filter(t=>t.vehicle_id===vehicle.id&&tripRuns(t)).map(t=>{
+    const candidates=state.trips.filter(t=>t.vehicle_id===vehicle.id&&tripRuns(t)&&t.status!=="completed").map(t=>{
       const dep=minutes(t.scheduled_departure_time),arr=minutes(t.scheduled_arrival_time);
       if(dep===null)return null;
       const d=latestDisposition(t.id),delay=d?.action_type==="delay"?Number(d.delay_minutes||0):0;
@@ -107,6 +107,7 @@
   }
   function locationFor(vehicle,trip,status){
     if(trip){
+      if(trip.cancelled)return "Ausfall · "+(stopRows(trip.id)[0]?.avg_stops?.name||"Startort");
       const pos=positionFor(trip,trip.delay||0);
       if(pos)return pos.name;
       const stops=stopRows(trip.id),now=simMinutes(),dep=minutes(trip.scheduled_departure_time);
