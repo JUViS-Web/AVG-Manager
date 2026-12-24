@@ -894,3 +894,49 @@ body.avg-live-map-mode .leaflet-control-attribution{font-size:9px}
 
 .avg-construction-marker{background:transparent;border:0}
 .avg-construction-marker span{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border:2px solid #fff;border-radius:50%;background:#d18a19;color:#fff;font-size:15px;font-weight:800;box-shadow:0 1px 5px #17253670}
+
+
+/* Grafische Personal- und Dienstplanung */
+.staff-graphic-panel{margin:14px 0}
+.staff-graphic-toolbar{display:flex;align-items:end;gap:14px;flex-wrap:wrap;padding:12px 15px;border-bottom:1px solid #e3e8ee}
+.staff-graphic-toolbar>label{display:grid;gap:5px;min-width:170px;font-size:10px;font-weight:650;color:#687789}
+.staff-graphic-toolbar input,.staff-graphic-toolbar select{border:1px solid #d2dae3;border-radius:5px;background:#fff;padding:8px 9px;color:#34465b;font:12px "Segoe UI",Arial}
+.staff-graphic-key{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-left:auto;font-size:10px;color:#637286}
+.staff-graphic-key span{display:inline-flex;align-items:center;gap:5px}
+.staff-graphic-key span:before{content:"";width:13px;height:8px;border-radius:2px;background:#5e83a8}
+.staff-graphic-key .staff-key-dispatch:before{background:#789b8a}
+.staff-graphic-key .staff-key-workshop:before{background:#b18b67}
+.staff-graphic-key .staff-key-standby:before{background:#9a8ab4}
+.staff-graphic-key .staff-key-open:before{background:#fff;border:1px dashed #b17a39}
+.staff-graphic-summary{display:flex;gap:24px;flex-wrap:wrap;padding:10px 15px;border-bottom:1px solid #e3e8ee;color:#718092;font-size:10px}
+.staff-graphic-summary strong{font-size:15px;color:#344a63;margin-right:4px}
+.staff-plan-board{min-width:0}
+.staff-plan-scroll{overflow:auto;max-width:100%;border-bottom:1px solid #e3e8ee;scrollbar-width:thin}
+.staff-plan-axis,.staff-plan-lane{display:grid;grid-template-columns:210px minmax(1360px,1fr);width:max-content;min-width:100%}
+.staff-plan-axis{position:sticky;top:0;z-index:4;background:#f5f7f9;border-bottom:1px solid #dce3eb}
+.staff-plan-name,.staff-plan-person{box-sizing:border-box;width:210px;padding:10px 12px;border-right:1px solid #e3e8ee;display:flex;flex-direction:column;justify-content:center;gap:3px;background:#fafbfc}
+.staff-plan-name{font-size:10px;font-weight:700;color:#667789}
+.staff-plan-axis-track{height:39px;position:relative;background:repeating-linear-gradient(to right,transparent 0,transparent 67px,#e9edf2 67px,#e9edf2 68px)}
+.staff-plan-tick{position:absolute;top:12px;transform:translateX(-50%);font-size:10px;color:#718093;font-variant-numeric:tabular-nums}
+.staff-plan-tick:first-child{transform:none}
+.staff-plan-lane{min-height:60px;border-bottom:1px solid #edf0f3}
+.staff-plan-lane:last-child{border-bottom:0}
+.staff-plan-person strong{font-size:11px;color:#344a63;line-height:1.3}
+.staff-plan-person small{font-size:9px;color:#8290a0}
+.staff-plan-track{height:60px;position:relative;background:repeating-linear-gradient(to right,transparent 0,transparent 67px,#edf0f3 67px,#edf0f3 68px)}
+.staff-duty-block{position:absolute;top:8px;height:44px;box-sizing:border-box;overflow:hidden;border:1px solid #496f94;border-radius:4px;background:#5e83a8;color:#fff;text-align:left;padding:4px 7px;cursor:pointer;display:flex;flex-direction:column;justify-content:center;gap:2px;white-space:nowrap}
+.staff-duty-block.dispatch{background:#789b8a;border-color:#587b6a}
+.staff-duty-block.workshop{background:#b18b67;border-color:#8f6c4a}
+.staff-duty-block.standby{background:#9a8ab4;border-color:#796a94}
+.staff-duty-block.open{background:#fff;color:#8b632d;border:1px dashed #b17a39}
+.staff-duty-block.conflict{outline:2px solid #c33b3b;outline-offset:1px}
+.staff-duty-block.selected{box-shadow:0 0 0 3px #294b6b}
+.staff-duty-block strong{font-size:10px;overflow:hidden;text-overflow:ellipsis}
+.staff-duty-block small{font-size:9px;overflow:hidden;text-overflow:ellipsis}
+.staff-plan-editor{display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:12px 15px;background:#f8fafc;color:#6b798a;font-size:11px}
+.staff-plan-edit-info{display:grid;gap:3px;margin-right:auto}
+.staff-plan-edit-info strong{font-size:11px;color:#344a63}
+.staff-plan-edit-info small{font-size:10px;color:#7a8796}
+.staff-plan-editor label{display:grid;gap:4px;font-size:10px;color:#657386}
+.staff-plan-editor select{min-width:220px;border:1px solid #d2dae3;border-radius:5px;padding:8px;background:#fff;color:#34465b;font:11px "Segoe UI",Arial}
+@media(max-width:700px){.staff-graphic-toolbar{align-items:stretch}.staff-graphic-toolbar>label{width:100%}.staff-graphic-key{margin-left:0}.staff-plan-editor{align-items:stretch;flex-direction:column}.staff-plan-editor select{width:100%}}
