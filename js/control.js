@@ -70,12 +70,13 @@
         db().from("avg_stops").select("id,name,public_code").eq("operator_id",operatorId).order("name"),
         db().from("avg_special_timetable").select("id,trip_id,action_type,status,created_at").eq("operator_id",operatorId).eq("service_date",operatingDateISO()).neq("status","cancelled").order("created_at"),
         db().from("avg_special_timetable_settings").select("base_calendar,operating_start_time,operating_end_time").eq("operator_id",operatorId).eq("service_date",operatingDateISO()).limit(1),
-        db().from("avg_construction_sites").select("id,title,status,severity,affected_area,location_address,location_latitude,location_longitude,starts_at,ends_at,road_closure").eq("operator_id",operatorId).in("status",["reported","checking","planned","active"]).limit(300)
+        db().from("avg_construction_sites").select("id,title,status,severity,affected_area,location_address,location_latitude,location_longitude,starts_at,ends_at,road_closure").eq("operator_id",operatorId).in("status",["reported","checking","planned","active"]).limit(300),
+        db().from("avg_daily_trip_assignments").select("trip_id,vehicle_id,driver_id,status,assignment_source").eq("operator_id",operatorId).eq("service_date",operatingDateISO()).eq("status","active")
       ]);
       const timeoutPromise=new Promise((_,reject)=>setTimeout(()=>reject(new Error("Zeitüberschreitung beim Laden der Leitstellendaten (25 Sekunden). Bitte Verbindung prüfen und erneut versuchen.")),25000));
-      const [lines,stops,vehicles,trips,tripStops,calendars,incidents,dispatches,allStops,specialOverrides,specialSettings,constructionSites]=await Promise.race([loadPromise,timeoutPromise]);
-      for(const x of [lines,stops,vehicles,trips,tripStops,calendars,incidents,dispatches,allStops,specialOverrides,specialSettings,constructionSites])if(x.error)throw x.error;
-      state.lines=lines.data||[];state.stops=stops.data||[];state.vehicles=vehicles.data||[];state.trips=trips.data||[];state.tripStops=tripStops.data||[];state.tripStopsByTrip=new Map();state.tripStops.forEach(row=>{if(!state.tripStopsByTrip.has(row.trip_id))state.tripStopsByTrip.set(row.trip_id,[]);state.tripStopsByTrip.get(row.trip_id).push(row);});state.calendars=calendars.data||[];state.incidents=incidents.data||[];state.dispatches=dispatches.data||[];state.specialOverrides=specialOverrides.data||[];state.specialSettings=specialSettings.data?.[0]||null;state.constructionSites=constructionSites.data||[];
+      const [lines,stops,vehicles,trips,tripStops,calendars,incidents,dispatches,allStops,specialOverrides,specialSettings,constructionSites,dailyAssignments]=await Promise.race([loadPromise,timeoutPromise]);
+      for(const x of [lines,stops,vehicles,trips,tripStops,calendars,incidents,dispatches,allStops,specialOverrides,specialSettings,constructionSites,dailyAssignments])if(x.error)throw x.error;
+      state.lines=lines.data||[];state.stops=stops.data||[];state.vehicles=vehicles.data||[];state.trips=trips.data||[];state.tripStops=tripStops.data||[];state.tripStopsByTrip=new Map();state.tripStops.forEach(row=>{if(!state.tripStopsByTrip.has(row.trip_id))state.tripStopsByTrip.set(row.trip_id,[]);state.tripStopsByTrip.get(row.trip_id).push(row);});state.calendars=calendars.data||[];state.incidents=incidents.data||[];state.dispatches=dispatches.data||[];state.specialOverrides=specialOverrides.data||[];state.specialSettings=specialSettings.data?.[0]||null;state.constructionSites=constructionSites.data||[];state.dailyAssignments=dailyAssignments.data||[];
       renderSelectors();renderMetrics();renderFleet();renderIncidents();renderDepartures();renderMap();
       $("control-db-status").textContent="Datenbank verbunden";
       $("control-last-refresh").textContent=new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
@@ -176,7 +177,10 @@
     const nowMinutes=toMinutes(clock),windowEnd=nowMinutes+60;
     const dispositions=window.avgTripDispositions||[];
     const rows=state.trips.map(t=>{
-      const line=state.lines.find(l=>l.id===t.line_id),cal=state.calendars.find(x=>x.id===t.calendar_id),vehicle=state.vehicles.find(v=>v.id===t.vehicle_id);
+      const assignment=state.dailyAssignments.find(a=>a.trip_id===t.id&&a.status==="active");
+      const effectiveVehicleId=assignment?.vehicle_id||t.vehicle_id;
+      const effectiveDriverId=assignment?.driver_id||t.driver_id;
+      const line=state.lines.find(l=>l.id===t.line_id),cal=state.calendars.find(x=>x.id===t.calendar_id),vehicle=state.vehicles.find(v=>v.id===effectiveVehicleId);
       const decision=dispositions.find(d=>d.trip_id===t.id);
       const delay=decision?.action_type==="delay"?Number(decision.delay_minutes||0):0;
       let arrivalTime=t.scheduled_arrival_time;
@@ -184,7 +188,7 @@
         const endpoint=(state.tripStopsByTrip.get(t.id)||[]).find(stop=>stop.stop_id===decision.end_stop_id);
         if(endpoint?.scheduled_arrival_time)arrivalTime=endpoint.scheduled_arrival_time;
       }
-      return {...t,line,cal,vehicle,decision,specialCancelled:specialTripCancelled(t.id),serviceDayCancelled:!calendarRuns(cal)||specialTripCancelled(t.id),departureMinutes:toMinutes(timeOnly(t.scheduled_departure_time))+delay,arrivalMinutes:toMinutes(timeOnly(arrivalTime))+delay};
+      return {...t,vehicle_id:effectiveVehicleId,driver_id:effectiveDriverId,line,cal,vehicle,decision,specialCancelled:specialTripCancelled(t.id),serviceDayCancelled:!calendarRuns(cal)||specialTripCancelled(t.id),departureMinutes:toMinutes(timeOnly(t.scheduled_departure_time))+delay,arrivalMinutes:toMinutes(timeOnly(arrivalTime))+delay};
     }).filter(t=>t.line&&t.cal&&(t.serviceDayCancelled||serviceNoteRuns(t)))
       .sort((a,b)=>a.departureMinutes-b.departureMinutes);
     const visible=rows.filter(t=>
