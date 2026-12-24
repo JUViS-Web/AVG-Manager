@@ -835,3 +835,20 @@
 @media(max-width:1250px){.statusboard-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:900px){.statusboard-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.statusboard-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.statusboard-heading{align-items:flex-start;flex-direction:column}.statusboard-heading-right{width:100%;justify-content:space-between}}
 @media(max-width:600px){.statusboard-mode .workspace{padding:14px 10px 24px}.statusboard-topline{display:grid;grid-template-columns:1fr 1fr}.statusboard-topline>div{min-width:0;padding:9px 11px}.statusboard-topline>div:nth-child(2){border-right:0}.statusboard-topline>div:nth-child(-n+2){border-bottom:1px solid #e8edf1}.statusboard-cards{grid-template-columns:1fr}.statusboard-toolbar{flex-direction:column}.statusboard-toolbar input,.statusboard-toolbar select{width:100%}.statusboard-heading h1{font-size:24px}.statusboard-heading-right{align-items:flex-start;flex-direction:column}.statusboard-metrics>div{padding:10px}.statusboard-metrics strong{font-size:19px}}
+
+
+/* Eigenständige Vollbild-Live-Betriebskarte */
+body.avg-live-map-mode{overflow:hidden;background:#e8edf2}
+body.avg-live-map-mode .app-shell{min-height:100vh;height:100vh;display:block;padding:0}
+body.avg-live-map-mode .titlebar,body.avg-live-map-mode>.app-shell>.tabs{display:none!important}
+body.avg-live-map-mode .workspace{height:100vh;min-height:0;padding:0;margin:0;overflow:hidden}
+body.avg-live-map-mode .workspace>.view{display:none!important}
+body.avg-live-map-mode #view-control{display:block!important;height:100vh;min-height:0;padding:0;margin:0}
+body.avg-live-map-mode #view-control>.page-heading,body.avg-live-map-mode #view-control>.control-subtabs,body.avg-live-map-mode #view-control>.control-statusbar,body.avg-live-map-mode #view-control>.control-metrics,body.avg-live-map-mode #view-control>.control-main-grid>section:not(#control-map-section),body.avg-live-map-mode #view-control #control-map-section>.control-map-footer{display:none!important}
+body.avg-live-map-mode #view-control .control-main-grid{display:block!important;height:100vh;margin:0;padding:0}
+body.avg-live-map-mode #view-control #control-map-section{display:flex!important;flex-direction:column;height:100vh;margin:0;border:0;border-radius:0;box-shadow:none;background:#fff}
+body.avg-live-map-mode #view-control #control-map-section>.panel-heading{flex:0 0 48px;padding:7px 16px;border-bottom:1px solid #dce2e9}
+body.avg-live-map-mode #view-control #control-map-section>.panel-heading h2{font-size:14px}
+body.avg-live-map-mode #view-control #control-map-section>.panel-heading p{font-size:10px}
+body.avg-live-map-mode #view-control #control-map{height:auto!important;min-height:0;flex:1 1 auto;width:100%;border-radius:0}
+body.avg-live-map-mode .leaflet-control-attribution{font-size:9px}
