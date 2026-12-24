@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = { initialized:false, loading:false, map:null, locationMap:null, locationMarker:null, layers:null, vehicleLayer:null, incidentLayer:null, vehicleMarkers:new Map(), tripStopsByTrip:new Map(), lines:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], incidents:[], dispatches:[], specialOverrides:[], specialSettings:null, incidentChannel:null, policeNextMinute:null, policeSending:false };
+  const state = { initialized:false, loading:false, map:null, locationMap:null, locationMarker:null, layers:null, vehicleLayer:null, incidentLayer:null, vehicleMarkers:new Map(), tripStopsByTrip:new Map(), lines:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], incidents:[], dispatches:[], specialOverrides:[], specialSettings:null, incidentChannel:null, policeNextMinute:null, policeSending:false, specialChannel:null };
   const safe = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const vehicleStatus = {available:"Einsatzbereit",in_service:"Im Einsatz",maintenance:"In Wartung",out_of_service:"Außer Betrieb",retired:"Ausgemustert"};
   const severityLabels = {info:"INFORMATION",warning:"STÖRUNG",critical:"BETRIEBSBEHINDERND"};
@@ -734,13 +734,18 @@
     window.addEventListener("avg:incident-created",loadAll);
     window.addEventListener("avg:operations-updated",renderDepartures);
     window.addEventListener("avg:trip-dispositions-updated",renderDepartures);
-    window.addEventListener("avg:service-day-changed",()=>{renderMetrics();renderDepartures();renderMap();});
+    window.addEventListener("avg:service-day-changed",()=>loadAll());
     window.addEventListener("avg:open-incident",event=>{const target=event.detail?.id;if(target){document.querySelector('[data-control-target="control-incident-section"]')?.click();setTimeout(()=>editIncident(target),100);}});
     $("control-incident-form").addEventListener("submit",createIncident);
     $("incident-location-clear").addEventListener("click",clearIncidentLocation);
     $("control-simulate-police").addEventListener("click",simulatePoliceReport);
     if(!state.incidentChannel&&db()){
       state.incidentChannel=db().channel("avg-incident-inbox").on("postgres_changes",{event:"*",schema:"public",table:"avg_incidents",filter:"operator_id=eq."+operatorId},()=>loadAll()).subscribe();
+    }
+    if(!state.specialChannel&&db()){
+      state.specialChannel=db().channel("avg-special-timetable-live")
+        .on("postgres_changes",{event:"*",schema:"public",table:"avg_special_timetable",filter:"operator_id=eq."+operatorId},()=>loadAll())
+        .on("postgres_changes",{event:"*",schema:"public",table:"avg_special_timetable_settings",filter:"operator_id=eq."+operatorId},()=>loadAll()).subscribe();
     }
     wireDepartureActions();
     state.initialized=true;
