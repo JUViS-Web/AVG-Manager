@@ -671,3 +671,12 @@
 .special-trip-table th:first-child,.special-trip-table td:first-child{width:34px;text-align:center}
 .special-trip-check,.special-trip-table thead input{width:15px;height:15px;accent-color:#416b98;cursor:pointer}
 @media(max-width:600px){.special-bulk-toolbar{align-items:stretch}.special-bulk-toolbar select{min-width:0;flex:1}.special-bulk-toolbar .primary-button{width:100%}}
+
+
+/* Sonderfahrplan: Liniengruppen ein- und ausklappen */
+.special-line-heading{gap:12px;min-height:42px}
+.special-line-toggle{display:flex;align-items:center;gap:9px;min-width:0;border:0;background:transparent;color:#344a63;padding:0;text-align:left;cursor:pointer;font:inherit}
+.special-line-toggle:hover strong{color:#315f8a}
+.special-line-chevron{display:grid;place-items:center;width:20px;height:20px;flex:0 0 20px;border:1px solid #d5dde6;border-radius:4px;background:#fff;color:#486987;font-size:15px;line-height:1}
+.special-line-toggle strong{font-size:11px;font-weight:700}
+.special-line-heading-meta{font-size:10px;color:#7b8795;white-space:nowrap}
