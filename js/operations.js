@@ -53,7 +53,7 @@
     return duty?duty.avg_employees.first_name+" "+duty.avg_employees.last_name:"Nicht hinterlegt";
   }
   function timeMinutes(value){
-    const match=String(value||"").match(/^(\\d{1,2}):(\\d{2})/);
+    const match=String(value||"").match(/^(\d{1,2}):(\d{2})/);
     return match?Number(match[1])*60+Number(match[2]):null;
   }
   function overlapsIncidentTime(incident,trip){
