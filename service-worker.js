@@ -1,8 +1,9 @@
-const CACHE_NAME = "avg-manager-shell-v105";
+const CACHE_NAME = "avg-manager-shell-v106";
 const APP_FILES = [
   "./",
   "./index.html",
   "./css/styles.css",
+  "./css/dispatch-agent.css",
   "./js/config.js",
   "./js/supabase-client.js",
   "./js/app.js",
