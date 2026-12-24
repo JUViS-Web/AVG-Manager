@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = {stops:[],notices:[],channel:null,departures:[],lines:[],trips:[],calendars:[],dispositions:[],specialOverrides:[],specialSettings:null,endStopSequences:new Map()};
+  const state = {stops:[],notices:[],channel:null,departures:[],lines:[],trips:[],calendars:[],dispositions:[],specialOverrides:[],specialSettings:null,specialChannel:null,endStopSequences:new Map()};
   const safe = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const stopName = id => state.stops.find(s=>s.id===id)?.name || "Alle Haltestellen";
   const statusLabel = {draft:"Entwurf",published:"Veröffentlicht",expired:"Abgelaufen"};
@@ -186,6 +186,9 @@
       if(stops.error||notices.error)throw stops.error||notices.error;
       state.stops=stops.data||[];state.notices=notices.data||[];fillStops();render();await loadDepartures();
       state.channel=db().channel("avg-passenger-notices").on("postgres_changes",{event:"*",schema:"public",table:"avg_passenger_notices",filter:"operator_id=eq."+operatorId},()=>{loadDataOnly().then(()=>loadDepartures()).catch(error=>console.warn("Fahrgastanzeige aktualisieren:",error.message));}).subscribe();
+      state.specialChannel=db().channel("avg-passenger-special-timetable")
+        .on("postgres_changes",{event:"*",schema:"public",table:"avg_special_timetable",filter:"operator_id=eq."+operatorId},()=>loadDepartures().catch(error=>console.warn("Sonderfahrplan aktualisieren:",error.message)))
+        .on("postgres_changes",{event:"*",schema:"public",table:"avg_special_timetable_settings",filter:"operator_id=eq."+operatorId},()=>loadDepartures().catch(error=>console.warn("Betriebstag aktualisieren:",error.message))).subscribe();
     }catch(error){feedback("Fahrgastinformationen konnten nicht geladen werden: "+error.message,true);}
   }
   async function loadDataOnly(){
@@ -197,7 +200,7 @@
     $("passenger-notice-form").addEventListener("submit",saveNotice);
     $("passenger-notice-reset").addEventListener("click",resetForm);
     $("passenger-board-stop").addEventListener("change",()=>loadDepartures().catch(error=>console.warn("Haltestellenanzeige:",error.message)));
-    window.addEventListener("avg:service-day-changed",()=>preview());
+    window.addEventListener("avg:service-day-changed",()=>loadDepartures().catch(error=>console.warn("Fahrplan aktualisieren:",error.message)));
     window.setInterval(preview,1000);
     load();
   }
