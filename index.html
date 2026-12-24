@@ -25,6 +25,7 @@
       <button class="tab active" data-view="dashboard">Start</button>
       <button class="tab" data-view="control">Leitstelle</button>
       <button class="tab" data-view="operations">Betriebsmanagement</button>
+      <button class="tab" data-view="construction">Baustellen</button>
       <button class="tab" data-view="planning">Fahrplanung</button>
       <button class="tab" data-view="timeline">Umlaufplan</button>
       <button class="tab" data-view="special">Sonderfahrplan</button>
@@ -180,7 +181,29 @@
     </section>
   </div>
 </section>
-      <section class="view" id="view-operations">
+      <section class="view" id="view-construction">
+  <div class="page-heading"><div><p class="eyebrow">BETRIEBSFÜHRUNG · INFRASTRUKTUR</p><h1>Baustellenmanagement</h1><p class="subheading">Baustellenmeldungen erfassen, Auswirkungen erkennen und betriebliche Maßnahmen disponieren</p></div><div class="heading-actions"><span class="system-status"><i></i><span id="construction-status">Datenverbindung wird aufgebaut …</span></span><button class="secondary-button" id="construction-refresh">Aktualisieren</button></div></div>
+  <div class="ops-metrics construction-metrics"><article><span>Offene Baustellen</span><strong id="construction-active-count">0</strong></article><article><span>Dispositionen</span><strong id="construction-measure-count">0</strong></article><article><span>Baustellen gesamt</span><strong id="construction-sites-count">0</strong></article></div>
+  <div id="construction-arrival-popup" class="construction-arrival-popup" hidden></div>
+  <section class="panel construction-create-panel"><div class="panel-heading"><div><h2>Baustellenmeldung aufnehmen</h2><p>Neue Meldungen erscheinen automatisch als Eingangshinweis</p></div><span class="panel-tag">NEUE MELDUNG</span></div>
+    <form id="construction-create-form" class="construction-form">
+      <label class="construction-wide">Bezeichnung<input name="title" required maxlength="160" placeholder="z. B. Vollsperrung der Westersteder Straße"></label>
+      <label>Meldequelle<select name="source_type"><option value="verkehrsbehoerde">Verkehrsbehörde</option><option value="bauunternehmen">Bauunternehmen</option><option value="polizei">Polizei</option><option value="leitstelle">Leitstelle</option><option value="intern">AVG intern</option></select></label>
+      <label>Priorität<select name="severity"><option value="info">Information</option><option value="warning" selected>Störung</option><option value="critical">Betriebsbehindernd</option></select></label>
+      <label>Baubeginn<input name="starts_at" type="datetime-local"></label><label>Voraussichtliches Ende<input name="ends_at" type="datetime-local"></label>
+      <label class="construction-wide">Ort / Straße<input name="affected_area" maxlength="180" placeholder="Ort, Straße oder Streckenabschnitt"></label>
+      <label class="construction-wide">Genaue Lage / Adresse<input name="location_address" maxlength="240" placeholder="z. B. Westerstede, Am Markt"></label>
+      <label>Breitengrad<input name="location_latitude" type="number" step="any" placeholder="53.256"></label><label>Längengrad<input name="location_longitude" type="number" step="any" placeholder="7.927"></label>
+      <label>Suchradius in Metern<input id="construction-radius" name="impact_radius_m" type="number" min="50" max="5000" value="500" step="50"></label>
+      <label>Sperrungsart<select name="road_closure"><option value="partial">Teilsperrung</option><option value="full">Vollsperrung</option><option value="lane">Fahrstreifensperrung</option><option value="tram_track">Gleissperrung</option><option value="unknown">Noch unbekannt</option></select></label>
+      <label class="construction-wide">Beschreibung<textarea name="description" rows="2" maxlength="1200" placeholder="Bauarbeiten, Einschränkungen, Zeitfenster und Hinweise"></textarea></label>
+      <div class="construction-wide construction-form-actions"><button class="primary-button" type="submit">Baustellenmeldung aufnehmen</button><span id="construction-feedback" role="status"></span></div>
+    </form>
+  </section>
+  <section class="panel construction-list-panel"><div class="panel-heading"><div><h2>Baustellen und Disposition</h2><p>Automatisch ermittelte Linien, Haltestellen und betroffene Fahrten</p></div><span class="panel-tag">BAUSTELLENÜBERSICHT</span></div><div id="construction-site-list"><div class="table-empty">Baustellen werden geladen …</div></div></section>
+  <p class="ops-disclaimer">Die automatische Auswirkungsermittlung basiert derzeit auf Haltestellen im gewählten Umkreis und den zugeordneten Linien. Sie ist eine Dispositionshilfe, keine verbindliche Straßensperrungsprüfung. Maßnahmen werden zunächst als Entwürfe gespeichert und verändern noch nicht automatisch den veröffentlichten Fahrplan, die Live-Karte oder den SEV-Umlauf.</p>
+</section>
+<section class="view" id="view-operations">
  <div class="page-heading"><div><p class="eyebrow">BETRIEBSFÜHRUNG · DISPOSITION</p><h1>Betriebsablauf- und Betriebsstörungsmanagement</h1><p class="subheading">Vorhandene Leitstellenstörungen übernehmen und jede betroffene Fahrt einzeln disponieren</p></div><div class="heading-actions"><span class="system-status"><i></i> Fahrtenbezogene Disposition</span></div></div>
  <div class="ops-metrics"><article><span>Offene Störungen</span><strong id="ops-active-count">0</strong></article><article><span>Betroffene Fahrten</span><strong id="ops-trip-count">0</strong></article><article><span>Gespeicherte Dispositionen</span><strong id="ops-pending-count">0</strong></article></div>
  <section class="panel ops-incidents-panel"><div class="panel-heading"><div><h2>Störungen aus der Leitstelle</h2><p>Keine doppelte Erfassung – neue Leitstellenmeldungen erscheinen hier automatisch.</p></div><span class="panel-tag">DISPOSITION</span></div><div id="ops-feedback" role="status" class="ops-feedback"></div><div id="ops-incident-list" class="ops-incident-list"><div class="table-empty">Leitstellenstörungen werden geladen …</div></div></section>
@@ -406,6 +429,7 @@
   <script src="./js/radio.js"></script>
   <script src="./js/notices.js"></script>
   <script src="./js/operations.js"></script>
+  <script src="./js/construction.js"></script>
   <script src="./js/staff.js"></script>
   <script src="./js/reports.js"></script>
   <script src="./js/timetable.js"></script>
