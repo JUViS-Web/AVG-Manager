@@ -97,7 +97,7 @@
     if(state.loading||!db())return;
     state.loading=true;$("timeline-status").textContent="Daten werden geladen …";say("");
     try{
-      const [lines,vehicles,calendars,trips,duties,employees,overrides,settings]=await Promise.all([
+      const [lines,vehicles,calendars,trips,duties,employees,overrides,settings,dailyAssignments]=await Promise.all([
         db().from("avg_lines").select("id,line_number,name,mode,color,status,direction_1_name,direction_2_name").eq("operator_id",operatorId).neq("status","archived").order("line_number"),
         db().from("avg_vehicles").select("id,fleet_number,mode,status").eq("operator_id",operatorId).order("fleet_number"),
         db().from("avg_service_calendars").select("id,name,service_type,weekdays").eq("operator_id",operatorId),
@@ -105,10 +105,11 @@
         db().from("avg_duties").select("id,vehicle_id,employee_id,duty_type,start_time,end_time,status,duty_date").eq("operator_id",operatorId).eq("duty_date",dateISO()).order("start_time"),
         db().from("avg_employees").select("id,first_name,last_name,personnel_number,employment_status").eq("operator_id",operatorId),
         db().from("avg_special_timetable").select("id,trip_id,action_type,status,created_at").eq("operator_id",operatorId).eq("service_date",dateISO()).neq("status","cancelled").order("created_at"),
-        db().from("avg_special_timetable_settings").select("base_calendar").eq("operator_id",operatorId).eq("service_date",dateISO()).limit(1)
+        db().from("avg_special_timetable_settings").select("base_calendar").eq("operator_id",operatorId).eq("service_date",dateISO()).limit(1),
+        db().from("avg_daily_trip_assignments").select("trip_id,vehicle_id,driver_id,status,assignment_source").eq("operator_id",operatorId).eq("service_date",dateISO()).eq("status","active")
       ]);
-      for(const q of [lines,vehicles,calendars,duties,employees,overrides,settings])if(q.error)throw q.error;
-      state.lines=lines.data||[];state.vehicles=vehicles.data||[];state.calendars=calendars.data||[];state.trips=trips;state.duties=duties.data||[];state.employees=employees.data||[];state.overrides=overrides.data||[];state.settings=settings.data?.[0]||null;
+      for(const q of [lines,vehicles,calendars,duties,employees,overrides,settings,dailyAssignments])if(q.error)throw q.error;
+      state.lines=lines.data||[];state.vehicles=vehicles.data||[];state.calendars=calendars.data||[];state.trips=trips;state.duties=duties.data||[];state.employees=employees.data||[];state.overrides=overrides.data||[];state.settings=settings.data?.[0]||null;state.dailyAssignments=dailyAssignments.data||[];
       $("timeline-status").textContent="Datenbank verbunden";
       $("timeline-day-label").textContent=new Date(dateISO()+"T12:00:00").toLocaleDateString("de-DE",{weekday:"long",day:"2-digit",month:"2-digit",year:"numeric"}).toUpperCase();
       render();
@@ -121,19 +122,19 @@
   function buildTrips(){
     const q=($("timeline-search")?.value||"").trim().toLowerCase();
     const mode=$("timeline-mode")?.value||"all";
-    return state.trips.filter(t=>{
+    return state.trips.map(t=>{const a=state.dailyAssignments.find(x=>x.trip_id===t.id&&x.status==="active");return a?{...t,vehicle_id:a.vehicle_id||t.vehicle_id,driver_id:a.driver_id||t.driver_id}:t;}).filter(t=>{
       if(!calendarRuns(t)||!serviceNoteRuns(t))return false;
       const line=state.lines.find(x=>x.id===t.line_id);
       const vehicle=state.vehicles.find(x=>x.id===t.vehicle_id);
       if(!line)return false;
       if(mode!=="all"&&line.mode!==mode)return false;
       const win=tripWindow(t);if(!win||win.end<=START_MINUTE||win.start>=END_MINUTE)return false;
-      const duty=dutyFor(t),employee=employeeForDuty(duty);
+      const duty=dutyFor(t),employee=(t.driver_id?state.employees.find(e=>e.id===t.driver_id):null)||employeeForDuty(duty);
       const searchable=[line.line_number,line.name,t.trip_number,fleetLabel(vehicle),employee?.first_name,employee?.last_name].join(" ").toLowerCase();
       return !q||searchable.includes(q);
     }).map(t=>{
       const line=state.lines.find(x=>x.id===t.line_id),vehicle=state.vehicles.find(x=>x.id===t.vehicle_id);
-      const duty=dutyFor(t),employee=employeeForDuty(duty),win=tripWindow(t);
+      const duty=dutyFor(t),employee=(t.driver_id?state.employees.find(e=>e.id===t.driver_id):null)||employeeForDuty(duty),win=tripWindow(t);
       return {...t,line,vehicle,duty,employee,win,cancelled:isCancelled(t)};
     });
   }
@@ -231,7 +232,7 @@
     ["timeline-calendar","timeline-group","timeline-mode","timeline-search"].forEach(id=>$(id).addEventListener(id==="timeline-search"?"input":"change",render));
     $("timeline-refresh").addEventListener("click",load);
     document.querySelector('.tab[data-view="timeline"]')?.addEventListener("click",()=>{if(!$("timeline-board").dataset.loaded){load();$("timeline-board").dataset.loaded="yes";}});
-    window.addEventListener("avg:service-day-changed",render);
+    window.addEventListener("avg:service-day-changed",load);
     load();
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
