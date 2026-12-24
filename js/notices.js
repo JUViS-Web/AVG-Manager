@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = {stops:[],notices:[],channel:null,departures:[],lines:[],trips:[],calendars:[],dispositions:[],endStopSequences:new Map()};
+  const state = {stops:[],notices:[],channel:null,departures:[],lines:[],trips:[],calendars:[],dispositions:[],specialOverrides:[],specialSettings:null,endStopSequences:new Map()};
   const safe = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const stopName = id => state.stops.find(s=>s.id===id)?.name || "Alle Haltestellen";
   const statusLabel = {draft:"Entwurf",published:"Veröffentlicht",expired:"Abgelaufen"};
@@ -29,8 +29,9 @@
     const stop=state.stops.find(s=>s.id===stopId);
     const rawDate=simulationDate().split(".");
     const date=rawDate.length===3?new Date(Number(rawDate[2]),Number(rawDate[1])-1,Number(rawDate[0])):new Date();
-    const day=date.getDay(),dayType=typeof window.avgServiceDayType==="function"?window.avgServiceDayType():(day===0?"sunday_holiday":day===6?"saturday":"weekday");
+    const day=date.getDay(),dayType=state.specialSettings?.base_calendar||(typeof window.avgServiceDayType==="function"?window.avgServiceDayType():(day===0?"sunday_holiday":day===6?"saturday":"weekday"));
     const calendarIds=new Set(state.calendars.filter(c=>c.service_type==="daily"||c.service_type===dayType).map(c=>c.id));
+    const latestOverrides=new Map();state.specialOverrides.forEach(x=>{if(!x.trip_id)return;const old=latestOverrides.get(x.trip_id);if(!old||String(x.created_at||"")>String(old.created_at||""))latestOverrides.set(x.trip_id,x)});
     const rows=state.departures.map(d=>{
       const decision=state.dispositions.find(x=>x.trip_id===d.trip?.id);
       const parts=String(d.departure||"00:00").split(":").map(Number);
@@ -48,14 +49,15 @@
       const beyondEnd=endSequence!=null&&d.stop_sequence>endSequence;
       const atEnd=endSequence!=null&&d.stop_sequence===endSequence;
       const serviceDayCancelled=!calendarIds.has(d.trip.calendar_id);
-      const cancelled=serviceDayCancelled||d.trip.status==="cancelled"||["cancel","mass_cancel"].includes(decision?.action_type)||beyondEnd;
+      const specialCancelled=latestOverrides.get(d.trip.id)?.action_type==="cancel";
+      const cancelled=serviceDayCancelled||specialCancelled||d.trip.status==="cancelled"||["cancel","mass_cancel"].includes(decision?.action_type)||beyondEnd;
       const skipDecision=state.dispositions.find(x=>x.trip_id===d.trip.id&&x.action_type==="skip_stop"&&x.affected_stop_id);
       const skippedStopName=skipDecision?stopName(skipDecision.affected_stop_id):"";
       const skipped=(Boolean(skipDecision&&skipDecision.affected_stop_id===stopId)||(decision?.action_type==="detour"&&decision.affected_stop_id===stopId));
       const skipNotice=Boolean(skipDecision&&skipDecision.affected_stop_id!==stopId);
       const replacement=decision?.action_type==="detour"&&decision.replacement_stop_id===stopId;
       const delay=decision?.action_type==="delay"?decision:null;
-      const stateLabel=cancelled?'<small class="station-trip-note station-trip-cancelled">'+(serviceDayCancelled?"FÄLLT HEUTE AUS · ANDERER FAHRPLAN":beyondEnd?"FÄHRT NICHT BIS HIER":decision?.action_type==="cancel"?"FAHRT ABGEBROCHEN":"FÄLLT AUS")+'</small>':skipped?'<small class="station-trip-note station-trip-cancelled">HALT ENTFÄLLT</small>':skipNotice?'<small class="station-trip-note station-trip-cancelled">HEUTE OHNE HALT IN '+safe(skippedStopName.toLocaleUpperCase("de-DE"))+'</small>':replacement?'<small class="station-trip-note">ERSATZHALT</small>':atEnd?'<small class="station-trip-note">ENDHALT</small>':delay?'<small class="station-trip-note">+'+safe(delay.delay_minutes||0)+' MIN</small>':decision?.action_type==="detour"?'<small class="station-trip-note">UMLEITUNG</small>':decision?.action_type==="short_turn"?'<small class="station-trip-note">KURZFÜHRUNG</small>':note;
+      const stateLabel=cancelled?'<small class="station-trip-note station-trip-cancelled">'+(specialCancelled?"FÄLLT HEUTE AUS · SONDERFAHRPLAN":serviceDayCancelled?"FÄLLT HEUTE AUS · ANDERER FAHRPLAN":beyondEnd?"FÄHRT NICHT BIS HIER":decision?.action_type==="cancel"?"FAHRT ABGEBROCHEN":"FÄLLT AUS")+'</small>':skipped?'<small class="station-trip-note station-trip-cancelled">HALT ENTFÄLLT</small>':skipNotice?'<small class="station-trip-note station-trip-cancelled">HEUTE OHNE HALT IN '+safe(skippedStopName.toLocaleUpperCase("de-DE"))+'</small>':replacement?'<small class="station-trip-note">ERSATZHALT</small>':atEnd?'<small class="station-trip-note">ENDHALT</small>':delay?'<small class="station-trip-note">+'+safe(delay.delay_minutes||0)+' MIN</small>':decision?.action_type==="detour"?'<small class="station-trip-note">UMLEITUNG</small>':decision?.action_type==="short_turn"?'<small class="station-trip-note">KURZFÜHRUNG</small>':note;
       return '<div class="station-departure-row'+(cancelled?' cancelled':'')+'"><strong class="station-line-number">'+safe(line?.line_number||"—")+'</strong><span class="station-destination">'+safe(destination)+'</span><span class="station-departure-time">'+safe(time)+'</span>'+stateLabel+'</div>';
     }).join(""):'<div class="station-empty">Derzeit keine weiteren Abfahrten angezeigt.</div>';
     const notice=active.find(n=>!n.stop_id||n.stop_id===stopId);
@@ -91,14 +93,17 @@
   async function loadDepartures(){
     const stopId=$("passenger-board-stop")?.value;
     if(!stopId){state.departures=[];preview();return;}
-    const [times,trips,lines,calendars]=await Promise.all([
+    const dateParts=simulationDate().split(".");const serviceDate=dateParts.length===3?dateParts[2]+"-"+dateParts[1].padStart(2,"0")+"-"+dateParts[0].padStart(2,"0"):new Date().toISOString().slice(0,10);
+    const [times,trips,lines,calendars,specialOverrides,specialSettings]=await Promise.all([
       fetchAllRows(()=>db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence,scheduled_departure_time").eq("stop_id",stopId).not("scheduled_departure_time","is",null).order("trip_id").order("stop_sequence")),
       fetchAllRows(()=>db().from("avg_trips").select("id,line_id,direction,trip_number,status,calendar_id,service_note_code,service_note_rule,scheduled_departure_time").eq("operator_id",operatorId).order("id")),
       db().from("avg_lines").select("id,line_number,direction_1_name,direction_2_name").eq("operator_id",operatorId),
-      db().from("avg_service_calendars").select("id,service_type").eq("operator_id",operatorId)
+      db().from("avg_service_calendars").select("id,service_type").eq("operator_id",operatorId),
+      db().from("avg_special_timetable").select("id,trip_id,action_type,status,created_at").eq("operator_id",operatorId).eq("service_date",serviceDate).neq("status","cancelled").order("created_at"),
+      db().from("avg_special_timetable_settings").select("base_calendar").eq("operator_id",operatorId).eq("service_date",serviceDate).limit(1)
     ]);
-    for(const result of [lines,calendars])if(result.error)throw result.error;
-    state.trips=trips;state.lines=lines.data||[];state.calendars=calendars.data||[];
+    for(const result of [lines,calendars,specialOverrides,specialSettings])if(result.error)throw result.error;
+    state.trips=trips;state.lines=lines.data||[];state.calendars=calendars.data||[];state.specialOverrides=specialOverrides.data||[];state.specialSettings=specialSettings.data?.[0]||null;
     const tripMap=new Map(state.trips.map(t=>[t.id,t]));
     state.departures=times.filter(t=>tripMap.has(t.trip_id)).map(t=>({...t,departure:String(t.scheduled_departure_time||"").slice(0,5),trip:tripMap.get(t.trip_id)}));
     const {data:dispositions,error:dispositionError}=await db().from("avg_trip_dispositions").select("trip_id,action_type,delay_minutes,affected_stop_id,end_stop_id,replacement_stop_id,detour_text,passenger_text,accessibility_text").eq("operator_id",operatorId).eq("status","active").order("updated_at",{ascending:false});
