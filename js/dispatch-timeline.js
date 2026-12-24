@@ -233,6 +233,7 @@
     $("timeline-refresh").addEventListener("click",load);
     document.querySelector('.tab[data-view="timeline"]')?.addEventListener("click",()=>{if(!$("timeline-board").dataset.loaded){load();$("timeline-board").dataset.loaded="yes";}});
     window.addEventListener("avg:service-day-changed",load);
+    state.assignmentChannel=db().channel("avg-timeline-assignments").on("postgres_changes",{event:"*",schema:"public",table:"avg_daily_trip_assignments",filter:"operator_id=eq."+operatorId},load).subscribe();
     load();
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
