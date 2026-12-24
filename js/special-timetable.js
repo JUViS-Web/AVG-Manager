@@ -181,7 +181,7 @@ function init(){
  $("special-base-calendar").value=n.getDay()===0?"sunday_holiday":n.getDay()===6?"saturday":"weekday";
  $("special-date").onchange=()=>{s.selected.clear();const d=new Date(day()+"T12:00:00").getDay();$("special-base-calendar").value=d===0?"sunday_holiday":d===6?"saturday":"weekday";load()};
  $("special-base-calendar").onchange=()=>{s.selected.clear();draw()};$("special-search").oninput=draw;$("special-filter").onchange=draw;
- $("special-extra-line").onchange=loadExtraRouteStops;$("special-extra-direction").onchange=loadExtraRouteStops;$("special-extra-start-stop").onchange=updateExtraEndStops;$("special-reload").onclick=()=>load();$("special-bulk-run").onclick=runBulk;$("special-bulk-edit").onclick=()=>{const id=[...s.selected][0];if(id)edit(id)};$("special-operating-save").onclick=saveOperatingWindow;$("special-bulk-action").onchange=()=>{$("special-bulk-minutes").hidden=$("special-bulk-action").value!=="shift"};
+ $("special-extra-line").onchange=loadExtraRouteStops;$("special-extra-direction").onchange=loadExtraRouteStops;$("special-extra-start-stop").onchange=updateExtraEndStops;$("special-reload").onclick=()=>load();$("special-bulk-run").onclick=runBulk;$("special-bulk-edit").onclick=()=>{const id=[...s.selected].find(x=>$("special-board").querySelector('[data-edit="'+x+'"]'));if(id)edit(id);else msg("Keine der markierten Fahrten ist in der aktuellen Ansicht sichtbar.",true)};$("special-operating-save").onclick=saveOperatingWindow;$("special-bulk-action").onchange=()=>{$("special-bulk-minutes").hidden=$("special-bulk-action").value!=="shift"};
  document.querySelector('.tab[data-view="special"]').addEventListener("click",load);
  if(!db()){
    $("special-db-status").textContent="Datenbank-Client nicht verfügbar";
