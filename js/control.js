@@ -412,7 +412,7 @@
       }
     });
     if(!hasWindow&&!vehicleIds.size&&incident.line_id){
-      state.trips.filter(t=>t.line_id===incident.line_id&&t.vehicle_id&&t.status!=="cancelled").forEach(t=>vehicleIds.add(t.vehicle_id));
+      state.trips.filter(t=>t.line_id===incident.line_id&&t.vehicle_id&&t.status!=="cancelled"&&!specialTripCancelled(t.id)).forEach(t=>vehicleIds.add(t.vehicle_id));
     }
     const vehicles=state.vehicles.filter(v=>vehicleIds.has(v.id)&&!["maintenance","out_of_service","retired"].includes(v.status));
     return {location,stops:[...stopMap.values()].sort((a,b)=>a.distance-b.distance),lines:impactedLines,vehicles,radius};
