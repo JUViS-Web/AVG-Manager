@@ -164,7 +164,7 @@
         const missing=!t.vehicle||!t.employee;
         const classes=["timeline-trip",t.cancelled?"cancelled":"",missing?"unassigned":""].filter(Boolean).join(" ");
         const details="Linie "+t.line.line_number+" · Fahrt "+(t.trip_number||"—")+" · "+timeLabel(t.scheduled_departure_time)+"–"+timeLabel(t.scheduled_arrival_time)+" · "+fleetLabel(t.vehicle)+" · "+(t.employee?t.employee.first_name+" "+t.employee.last_name:"Fahrer offen");
-        const action=t.cancelled?'<button type="button" class="timeline-restore" data-restore-trip="'+t.id+'">↺</button>':'<button type="button" class="timeline-cancel" data-cancel-trip="'+t.id+'">'+(state.confirmingTrip===t.id?"✓":"×")+'</button>';
+        const action=t.cancelled?'<button type="button" class="timeline-restore" data-restore-trip="'+t.id+'" title="Fahrt wieder einsetzen" aria-label="Fahrt wieder einsetzen">↺</button>':'<button type="button" class="timeline-cancel" data-cancel-trip="'+t.id+'" title="'+(state.confirmingTrip===t.id?"Ausfall bestätigen":"Ausfall eintragen")+'" aria-label="'+(state.confirmingTrip===t.id?"Ausfall bestätigen":"Ausfall eintragen")+'">'+(state.confirmingTrip===t.id?"✓":"×")+'</button>';
         return '<div class="'+classes+'" style="left:'+left+'px;width:'+barWidth+'px;--trip-color:'+esc(color)+'" title="'+esc(details)+'"><strong>'+esc(t.line.line_number)+' · '+esc(t.trip_number||"Fahrt")+'</strong><span>'+timeLabel(t.scheduled_departure_time)+'–'+timeLabel(t.scheduled_arrival_time)+'</span>'+action+'</div>';
       }).join("");
       const meta=group==="line"?row.trips.length+" Fahrten":group==="driver"?row.trips.length+" Fahrten · "+(row.trips[0]?.vehicle?fleetLabel(row.trips[0].vehicle):"Fahrzeug offen"):row.trips.length+" Fahrten";
