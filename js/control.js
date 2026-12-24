@@ -23,7 +23,7 @@
   function updateClock(){
     $("control-clock").textContent=currentClock();
     $("control-operating-date").textContent=$("operating-date")?.textContent||"22.12.2026";
-    $("control-operation-state").textContent=$("simulation-state")?.textContent==="Läuft"?"BETRIEB LÄUFT":"ANGEHALTEN";
+    $("control-operation-state").textContent=$("simulation-state")?.textContent?.includes("aktiv")?"BETRIEB LÄUFT":"BETRIEBSSERVER VERBINDEN";
   }
   async function loadPagedTrips(){
     const rows=[];
