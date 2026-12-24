@@ -659,3 +659,15 @@
 .special-feedback{min-height:18px;padding-top:10px;font-size:11px;color:#487254}.special-feedback.error{color:#a33f3f}
 @media(max-width:900px){.special-datebar{grid-template-columns:1fr 1fr}.special-lower-grid{grid-template-columns:1fr}.special-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.special-datebar{grid-template-columns:1fr}.special-board-tools{flex-wrap:wrap}.special-board-tools input{flex-basis:100%}.special-trip-table{min-width:650px}.special-row-actions{min-width:240px}.special-extra-form{grid-template-columns:1fr}.special-inline-editor{flex-wrap:wrap}}
+
+/* Sonderfahrplan: Mehrfachauswahl und lokale Aktualisierung */
+.special-bulk-toolbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:10px 0 12px;border-bottom:1px solid #e6ebf0}
+.special-select-label{font-size:11px;font-weight:650;color:#53677d;min-width:105px}
+.special-bulk-toolbar select,.special-bulk-toolbar input{border:1px solid #cfd7e1;border-radius:5px;padding:8px 9px;background:#fff;color:#34465b;font:11px "Segoe UI",Arial}
+.special-bulk-toolbar select{min-width:245px}
+.special-bulk-toolbar input{width:90px}
+.special-minutes-hint{font-size:10px;color:#7b8795}
+.special-bulk-toolbar .primary-button{padding:8px 12px}
+.special-trip-table th:first-child,.special-trip-table td:first-child{width:34px;text-align:center}
+.special-trip-check,.special-trip-table thead input{width:15px;height:15px;accent-color:#416b98;cursor:pointer}
+@media(max-width:600px){.special-bulk-toolbar{align-items:stretch}.special-bulk-toolbar select{min-width:0;flex:1}.special-bulk-toolbar .primary-button{width:100%}}
