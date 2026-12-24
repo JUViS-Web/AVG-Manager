@@ -33,6 +33,7 @@
       <button class="tab" data-view="network">Linien &amp; Netz</button>
       <button class="tab" data-view="vehicles">Fahrzeuge</button>
       <button class="tab" data-view="staff">Personal</button>
+      <button class="tab" data-view="dispatch-agent">Disposition &amp; Werkstatt</button>
       <button class="tab" data-view="reports">Auswertung</button>
     </nav>
     
@@ -402,6 +403,30 @@
     <div id="staff-duty-feedback" class="control-footnote" role="status"></div>
   </section>
 </section>
+      <section class="view" id="view-dispatch-agent">
+  <div class="page-heading"><div><p class="eyebrow">BETRIEBSSTEUERUNG</p><h1>Disposition &amp; Werkstatt</h1><p class="subheading">Automatische Ressourcenprüfung, Tageszuweisungen und Wartungsüberwachung</p></div><div class="heading-actions"><span class="system-status"><i></i><span id="agent-status">Daten werden geladen …</span></span><button class="secondary-button" id="agent-refresh">Aktualisieren</button></div></div>
+  <div class="agent-metrics">
+    <article class="control-metric"><span>Offene Dispositionsfälle</span><strong id="agent-open-decisions">—</strong><small>Automatisch erkannte Engpässe</small></article>
+    <article class="control-metric"><span>Automatische Tageszuweisungen</span><strong id="agent-assignment-count">—</strong><small>Fahrzeug und Fahrer je Fahrt</small></article>
+    <article class="control-metric"><span>Werkstatt / außer Betrieb</span><strong id="agent-unavailable">—</strong><small>Aktuell nicht verfügbare Fahrzeuge</small></article>
+    <article class="control-metric"><span>Wartung fällig</span><strong id="agent-maintenance-due">—</strong><small>Nach Kilometerstand oder Termin</small></article>
+  </div>
+  <section class="panel agent-panel">
+    <div class="panel-heading"><div><h2>Automatische Disposition</h2><p>Prüft Fahrzeug- und Fahrerzuordnungen und erstellt tagesbezogene Ersatzzuweisungen. Der Regelumlauf bleibt unverändert.</p></div><span class="panel-tag">REGELBASIERT</span></div>
+    <div class="agent-toolbar"><label>Prüfungstag<input type="date" id="agent-service-date"></label><button class="primary-button" id="agent-scan">Betrieb auf Konflikte prüfen</button><span id="agent-scan-feedback" role="status"></span></div>
+    <div class="agent-note">Es werden nur verfügbare Fahrzeuge und aktive, passend qualifizierte Fahrer berücksichtigt. Überschneidungen werden nicht doppelt belegt. Nicht lösbare Fälle bleiben als offene Leitstellenentscheidung stehen.</div>
+    <div class="table-wrap"><table class="vehicle-table"><thead><tr><th>Fahrt</th><th>Problem</th><th>Ersatzfahrzeug</th><th>Ersatzfahrer</th><th>Status</th><th>Aktion</th></tr></thead><tbody id="agent-decision-table"><tr><td colspan="6" class="table-empty">Entscheidungen werden geladen …</td></tr></tbody></table></div>
+  </section>
+  <section class="panel agent-panel">
+    <div class="panel-heading"><div><h2>Tagesbezogene Fahrzeug- und Fahrerzuweisungen</h2><p>Automatische Ersatzzuweisungen für den ausgewählten Betriebstag</p></div><span class="panel-tag" id="agent-assignment-tag">0 ZUWEISUNGEN</span></div>
+    <div class="table-wrap"><table class="vehicle-table"><thead><tr><th>Fahrt</th><th>Linie</th><th>Abfahrt</th><th>Fahrzeug</th><th>Fahrer</th><th>Quelle</th></tr></thead><tbody id="agent-assignment-table"><tr><td colspan="6" class="table-empty">Keine tagesbezogenen Ersatzzuweisungen.</td></tr></tbody></table></div>
+  </section>
+  <section class="panel agent-panel">
+    <div class="panel-heading"><div><h2>Werkstatt- und Wartungsmonitor</h2><p>Kilometerstand, nächste Wartung und technische Verfügbarkeit je Fahrzeug</p></div><span class="panel-tag">FUHRPARK</span></div>
+    <div class="agent-note">Fälligkeiten werden anhand der eingetragenen Kilometer- und Termingrenzen berechnet. Solange keine realen Kilometerdaten vorliegen, sind die Werte Simulations- bzw. Verwaltungsdaten.</div>
+    <div class="table-wrap"><table class="vehicle-table"><thead><tr><th>Fahrzeug</th><th>Status</th><th>Kilometerstand</th><th>Wartung fällig bei km</th><th>Fällig am</th><th>Speichern</th></tr></thead><tbody id="agent-maintenance-table"><tr><td colspan="6" class="table-empty">Fahrzeugdaten werden geladen …</td></tr></tbody></table></div>
+  </section>
+</section>
       <section class="view" id="view-reports">
   <div class="page-heading"><div><p class="eyebrow">CONTROLLING</p><h1>Auswertung</h1><p class="subheading">Betriebsleistung, Personaldisposition und Störungsentwicklung</p></div><div class="heading-actions"><span class="system-status"><i></i><span id="reports-status">Auswertung wird geladen …</span></span><button class="secondary-button" id="reports-refresh">Aktualisieren</button></div></div>
   <div class="reports-metrics">
@@ -444,6 +469,7 @@
   <script src="./js/inbox.js"></script>
   <script src="./js/construction.js"></script>
   <script src="./js/staff.js"></script>
+  <script src="./js/dispatch-agent.js"></script>
   <script src="./js/reports.js"></script>
   <script src="./js/timetable.js"></script>
   <script src="./js/special-timetable.js"></script>
