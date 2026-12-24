@@ -1,4 +1,4 @@
-const CACHE_NAME = "avg-manager-shell-v89";
+const CACHE_NAME = "avg-manager-shell-v90";
 const APP_FILES = [
   "./",
   "./index.html",
@@ -9,6 +9,7 @@ const APP_FILES = [
   "./js/network.js",
   "./js/timetable.js",
   "./js/special-timetable.js",
+  "./js/dispatch-timeline.js",
   "./js/control.js",
   "./js/radio.js",
   "./js/notices.js",
