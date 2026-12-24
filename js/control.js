@@ -768,7 +768,8 @@
     if(!state.specialChannel&&db()){
       state.specialChannel=db().channel("avg-special-timetable-live")
         .on("postgres_changes",{event:"*",schema:"public",table:"avg_special_timetable",filter:"operator_id=eq."+operatorId},()=>loadAll())
-        .on("postgres_changes",{event:"*",schema:"public",table:"avg_special_timetable_settings",filter:"operator_id=eq."+operatorId},()=>loadAll()).subscribe();
+        .on("postgres_changes",{event:"*",schema:"public",table:"avg_special_timetable_settings",filter:"operator_id=eq."+operatorId},()=>loadAll())
+        .on("postgres_changes",{event:"*",schema:"public",table:"avg_daily_trip_assignments",filter:"operator_id=eq."+operatorId},()=>loadAll()).subscribe();
     }
     wireDepartureActions();
     state.initialized=true;
