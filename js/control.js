@@ -154,7 +154,11 @@
   }
   function assignmentConflict(trip,vehicleId){
     const target=tripWindow(trip);if(!target)return "Abfahrtszeit fehlt";
-    const conflicts=state.trips.filter(other=>other.id!==trip.id&&other.vehicle_id===vehicleId&&other.calendar_id===trip.calendar_id&&other.status!=="cancelled");
+    const conflicts=state.trips.filter(other=>{
+      if(other.id===trip.id||other.status==="cancelled"||!calendarRuns(state.calendars.find(x=>x.id===other.calendar_id))||specialTripCancelled(other.id))return false;
+      const assigned=state.dailyAssignments.find(a=>a.trip_id===other.id&&a.status==="active");
+      return (assigned?.vehicle_id||other.vehicle_id)===vehicleId;
+    });
     for(const other of conflicts){
       const window=tripWindow(other);if(!window)continue;
       for(const shift of [-1440,0,1440]){
@@ -222,9 +226,11 @@
     if(!vehicleCanRun(vehicle,line)){say("control-dispatch-feedback","Das Fahrzeug ist für diese Fahrt nicht geeignet oder nicht verfügbar.",true);return;}
     const conflict=assignmentConflict(trip,vehicleId);
     if(conflict){say("control-dispatch-feedback","Zuweisung nicht möglich: "+conflict,true);return;}
-    const {error}=await db().from("avg_trips").update({vehicle_id:vehicleId}).eq("id",tripId);
-    if(error){say("control-dispatch-feedback","Fahrzeug konnte nicht zugewiesen werden: "+error.message,true);return;}
-    trip.vehicle_id=vehicleId;renderDepartures();say("control-dispatch-feedback","Fahrzeug "+fleetNo(vehicle.fleet_number)+" wurde Fahrt "+(trip.trip_number||"") +" zugewiesen.");
+    const payload={operator_id:operatorId,service_date:operatingDateISO(),trip_id:tripId,vehicle_id:vehicleId,driver_id:state.dailyAssignments.find(a=>a.trip_id===tripId)?.driver_id||trip.driver_id||null,assignment_source:"manual",status:"active",notes:"Manuelle tagesbezogene Zuweisung aus der Leitstelle.",updated_at:new Date().toISOString()};
+    const {data,error}=await db().from("avg_daily_trip_assignments").upsert(payload,{onConflict:"operator_id,service_date,trip_id"}).select().single();
+    if(error){say("control-dispatch-feedback","Tagesbezogene Fahrzeugzuweisung konnte nicht gespeichert werden: "+error.message,true);return;}
+    state.dailyAssignments=state.dailyAssignments.filter(a=>a.trip_id!==tripId);state.dailyAssignments.push(data);
+    trip.vehicle_id=vehicleId;renderDepartures();say("control-dispatch-feedback","Fahrzeug "+fleetNo(vehicle.fleet_number)+" wurde Fahrt "+(trip.trip_number||"")+" nur für den Betriebstag "+operatingDateISO()+" zugewiesen. Der Grundfahrplan bleibt unverändert.");
   }
   async function publishTripCancellation(trip){
     const line=state.lines.find(item=>item.id===trip.line_id);
