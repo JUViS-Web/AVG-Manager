@@ -852,3 +852,41 @@ body.avg-live-map-mode #view-control #control-map-section>.panel-heading h2{font
 body.avg-live-map-mode #view-control #control-map-section>.panel-heading p{font-size:10px}
 body.avg-live-map-mode #view-control #control-map{height:auto!important;min-height:0;flex:1 1 auto;width:100%;border-radius:0}
 body.avg-live-map-mode .leaflet-control-attribution{font-size:9px}
+
+
+/* AVG construction management */
+.construction-metrics{margin-bottom:14px}
+.construction-create-panel,.construction-list-panel{margin-bottom:15px}
+.construction-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;padding:15px}
+.construction-form label,.construction-measure-form label{display:flex;flex-direction:column;gap:5px;font-size:10px;font-weight:650;color:#5f6d7d}
+.construction-form input,.construction-form select,.construction-form textarea,.construction-measure-form input,.construction-measure-form select,.construction-measure-form textarea,.construction-site-actions select{width:100%;min-width:0;border:1px solid #d8dee6;border-radius:4px;background:#fff;padding:8px 9px;color:#34465b;font:11px "Segoe UI",Arial}
+.construction-form textarea,.construction-measure-form textarea{resize:vertical}
+.construction-wide{grid-column:1/-1}
+.construction-form-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.construction-arrival-popup{position:sticky;top:8px;z-index:1000;margin:0 0 12px auto;max-width:430px;padding:14px 16px;border:1px solid #d6a64a;border-left:4px solid #d18a19;border-radius:6px;background:#fff9eb;box-shadow:0 8px 24px #17253624;display:flex;flex-direction:column;gap:6px;color:#39495b}
+.construction-arrival-popup[hidden]{display:none}
+.construction-arrival-popup strong{font-size:12px}.construction-arrival-popup span{font-size:13px;font-weight:700}.construction-arrival-popup small{font-size:10px;color:#687789}
+.construction-site{border-top:1px solid #e8edf2;padding:15px 16px}
+.construction-site:first-child{border-top:0}
+.construction-site>header{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.construction-site h3{margin:6px 0 3px;font-size:15px;color:#293d53}
+.construction-site header small,.construction-site-meta{font-size:10px;color:#7a8796}
+.construction-severity{display:inline-block;padding:3px 7px;border-radius:3px;background:#fff0d6;color:#97600c;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.construction-severity.critical{background:#fbe2e2;color:#a52c2c}.construction-severity.info{background:#e8eef5;color:#51677f}
+.construction-site-actions select{min-width:170px}
+.construction-site-meta{margin:8px 0}
+.construction-site>p{font-size:11px;color:#586879;white-space:pre-wrap}
+.construction-impact{display:grid;gap:5px;margin:10px 0;padding:11px 12px;background:#f4f7fa;border:1px solid #e4eaf0;border-radius:5px;font-size:10px;color:#536477}
+.construction-impact strong{color:#33485e;font-size:11px;margin-bottom:2px}
+.construction-planning{border-top:1px solid #e9edf1;padding-top:10px}
+.construction-planning summary{cursor:pointer;font-size:11px;font-weight:700;color:#354b62}
+.construction-measure-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0;padding:12px;background:#fafbfd;border:1px solid #e5eaf0;border-radius:5px}
+.construction-measure-form button{align-self:end}
+.construction-measures{display:grid;gap:7px}
+.construction-measure{display:flex;justify-content:space-between;gap:12px;padding:10px 11px;border:1px solid #e4e9ef;border-radius:4px;background:#fff}
+.construction-measure>div:first-child{display:flex;flex-direction:column;gap:4px;min-width:0}
+.construction-measure strong{font-size:11px;color:#34495e}.construction-measure small,.construction-measure p{font-size:10px;color:#718092;margin:0;white-space:pre-wrap}
+.construction-measure>div:last-child{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.measure-status{font-size:9px;color:#718092}
+@media(max-width:900px){.construction-form{grid-template-columns:repeat(2,minmax(0,1fr))}.construction-measure-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.construction-form,.construction-measure-form{grid-template-columns:1fr}.construction-wide{grid-column:auto}.construction-site>header{flex-direction:column}.construction-site-actions,.construction-site-actions select{width:100%}.construction-measure{flex-direction:column}.construction-measure>div:last-child{justify-content:space-between}}
