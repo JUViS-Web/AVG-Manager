@@ -234,47 +234,17 @@
     state.bulkPublishing=true;updateBulkPublishButton();
     const now=new Date().toISOString();
     try{
-      const tripMap=new Map(state.trips.map(t=>[t.id,t]));
-      const tripIds=[...new Set(pending.map(p=>p.trip_id).filter(id=>tripMap.has(id)))];
-      const stopRowsAll=[];
-      for(let i=0;i<tripIds.length;i+=60){
-        const batch=tripIds.slice(i,i+60);
-        for(let from=0;;from+=1000){
-          const {data,error}=await db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence").in("trip_id",batch).order("trip_id").order("stop_sequence").range(from,from+999);
-          if(error)throw error;
-          stopRowsAll.push(...(data||[]));
-          if(!data||data.length<1000)break;
-        }
-      }
-      const rowsByTrip=new Map();
-      stopRowsAll.forEach(row=>{if(!rowsByTrip.has(row.trip_id))rowsByTrip.set(row.trip_id,[]);rowsByTrip.get(row.trip_id).push(row);});
-      const noticesByKey=new Map(),publishedIds=[];
-      for(const prediction of pending){
-        const trip=tripMap.get(prediction.trip_id),tripStops=rowsByTrip.get(prediction.trip_id)||[];
-        if(!trip||!tripStops.length)continue;
-        const line=state.lines.find(x=>x.id===trip.line_id);
-        let created=0;
-        for(const row of tripStops){
-          if(!row.stop_id)continue;
-          noticesByKey.set(row.trip_id+":"+row.stop_id,{operator_id:operatorId,stop_id:row.stop_id,source_trip_id:trip.id,title:"Verspätungsprognose · Linie "+(line?.line_number||"—"),content:"Voraussichtliche Verspätung: etwa +"+Number(prediction.predicted_delay_minutes)+" Minuten. Dies ist eine Prognose und kann sich ändern.",severity:"warning",status:"published",valid_from:now,valid_until:null,updated_at:now});
-          created++;
-        }
-        if(created)publishedIds.push(prediction.id);
-      }
-      const notices=[...noticesByKey.values()];
-      if(!notices.length||!publishedIds.length)throw new Error("Für die offenen Prognosen wurden keine zugehörigen Haltestellen gefunden.");
-      for(let i=0;i<notices.length;i+=300){
-        const {error}=await db().from("avg_passenger_notices").upsert(notices.slice(i,i+300),{onConflict:"source_trip_id,stop_id"});
-        if(error)throw error;
-      }
-      const {error}=await db().from("avg_delay_predictions").update({passenger_info_status:"published",passenger_approved_at:now,updated_at:now}).in("id",publishedIds);
+      const ids=pending.map(p=>p.id);
+      const {data,error}=await db().from("avg_delay_predictions")
+        .update({passenger_info_status:"published",passenger_approved_at:now,updated_at:now})
+        .in("id",ids).select();
       if(error)throw error;
-      const publishedSet=new Set(publishedIds);
-      state.predictions=state.predictions.map(p=>publishedSet.has(p.id)?{...p,passenger_info_status:"published",passenger_approved_at:now,updated_at:now}:p);
-      $("statusboard-connection").textContent=notices.length+" Haltestellenhinweise veröffentlicht.";
+      const updated=new Map((data||[]).map(p=>[p.id,p]));
+      state.predictions=state.predictions.map(p=>updated.get(p.id)||p);
+      $("statusboard-connection").textContent=updated.size+" Verspätungen für die Abfahrtsanzeige freigegeben.";
       render();
     }catch(error){
-      $("statusboard-connection").textContent="Sammelveröffentlichung fehlgeschlagen: "+error.message;
+      $("statusboard-connection").textContent="Freigabe fehlgeschlagen: "+error.message;
     }finally{
       state.bulkPublishing=false;updateBulkPublishButton();
     }
@@ -289,18 +259,14 @@
   async function setPredictionPassengerInfo(id,action){
     const prediction=state.predictions.find(x=>x.id===id);if(!prediction)return;
     const now=new Date().toISOString();
-    if(action==="dismiss"){
-      const {data,error}=await db().from("avg_delay_predictions").update({passenger_info_status:"dismissed",updated_at:now}).eq("id",id).select().single();
-      if(error){$("statusboard-connection").textContent="Freigabe fehlgeschlagen: "+error.message;return;}
-      state.predictions=state.predictions.map(x=>x.id===id?data:x);openVehicleDetail(prediction.vehicle_id);return;
-    }
-    const trip=state.trips.find(x=>x.id===prediction.trip_id);if(!trip)return;
-    const stops=stopRows(trip.id).filter(x=>x.stop_id),line=state.lines.find(x=>x.id===trip.line_id);
-    const notices=[...new Map(stops.map(x=>[x.stop_id,{operator_id:operatorId,stop_id:x.stop_id,source_trip_id:trip.id,title:"Verspätungsprognose · Linie "+(line?.line_number||"—"),content:"Voraussichtliche Verspätung: etwa +"+Number(prediction.predicted_delay_minutes)+" Minuten. Dies ist eine Prognose und kann sich ändern.",severity:"warning",status:"published",valid_from:now,valid_until:null,updated_at:now}])).values()];
-    if(notices.length){const {error}=await db().from("avg_passenger_notices").upsert(notices,{onConflict:"source_trip_id,stop_id"});if(error){$("statusboard-connection").textContent="Fahrgastinformation fehlgeschlagen: "+error.message;return;}}
-    const {data,error}=await db().from("avg_delay_predictions").update({passenger_info_status:"published",passenger_approved_at:now,updated_at:now}).eq("id",id).select().single();
+    const passenger_info_status=action==="dismiss"?"dismissed":"published";
+    const payload={passenger_info_status,updated_at:now};
+    if(action!=="dismiss")payload.passenger_approved_at=now;
+    const {data,error}=await db().from("avg_delay_predictions").update(payload).eq("id",id).select().single();
     if(error){$("statusboard-connection").textContent="Freigabe fehlgeschlagen: "+error.message;return;}
-    state.predictions=state.predictions.map(x=>x.id===id?data:x);openVehicleDetail(prediction.vehicle_id);
+    state.predictions=state.predictions.map(x=>x.id===id?data:x);
+    openVehicleDetail(prediction.vehicle_id);
+    render();
   }
   async function applyShortTurn(tripId,vehicleId){
     const trip=state.trips.find(x=>x.id===tripId);if(!trip)return;
