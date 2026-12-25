@@ -108,7 +108,7 @@
     return state.events.filter(e=>(e.vehicle_ids||[]).includes(vehicle.id)|| (trip&&e.line_ids?.includes(trip.line_id))).sort((a,b)=>String(b.starts_at||"").localeCompare(String(a.starts_at||"")))[0]||null;
   }
   function radioFor(vehicle){
-    return state.radio.filter(m=>m.target_vehicle_id===vehicle.id&&m.direction==="driver_to_control"&&!m.acknowledged_at).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)))[0]||null;
+    return state.radio.filter(m=>m.target_vehicle_id===vehicle.id&&m.direction==="driver_to_control"&&!m.acknowledged_at&&!String(m.source_key||"").startsWith("reply:")).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)))[0]||null;
   }
   function locationFor(vehicle,trip,status){
     if(trip?.sev){
@@ -173,7 +173,7 @@
         allRows(()=>db().from("avg_trips").select("id,line_id,calendar_id,vehicle_id,trip_number,direction,scheduled_departure_time,scheduled_arrival_time,status,service_note_code,service_note_rule,service_note_text").eq("operator_id",operatorId).order("scheduled_departure_time")),
         db().from("avg_trip_dispositions").select("trip_id,action_type,delay_minutes,detour_text,passenger_text,updated_at,status").eq("operator_id",operatorId).eq("status","active").order("updated_at",{ascending:false}),
         db().from("avg_special_timetable").select("trip_id,action_type,status,created_at").eq("operator_id",operatorId).eq("service_date",date).neq("status","cancelled").order("created_at"),
-        db().from("avg_radio_messages").select("id,target_vehicle_id,direction,message_type,content,created_at,acknowledged_at").eq("operator_id",operatorId).eq("direction","driver_to_control").is("acknowledged_at",null).order("created_at",{ascending:false}).limit(300),
+        db().from("avg_radio_messages").select("id,target_vehicle_id,direction,message_type,content,source_key,created_at,acknowledged_at").eq("operator_id",operatorId).eq("direction","driver_to_control").is("acknowledged_at",null).order("created_at",{ascending:false}).limit(300),
         db().from("avg_operational_events").select("id,vehicle_ids,line_ids,action_type,delay_minutes,detour_text,title,description,status,starts_at,ends_at").eq("operator_id",operatorId).eq("status","active").order("starts_at",{ascending:false}),
         db().from("avg_special_timetable_settings").select("base_calendar,operating_start_time,operating_end_time").eq("operator_id",operatorId).eq("service_date",date).limit(1),
         db().from("avg_daily_trip_assignments").select("trip_id,vehicle_id,driver_id,status,assignment_source").eq("operator_id",operatorId).eq("service_date",date).eq("status","active"),
