@@ -39,12 +39,13 @@
   async function load(showNew=false){
     if(state.loading)return;state.loading=true;
     try{
-      const [sites,measures]=await Promise.all([
+      const [sites,measures,sevRuns]=await Promise.all([
         db().from("avg_construction_sites").select("*").eq("operator_id",operatorId).order("detected_at",{ascending:false}),
-        db().from("avg_construction_measures").select("*").eq("operator_id",operatorId).order("created_at",{ascending:false})
+        db().from("avg_construction_measures").select("*").eq("operator_id",operatorId).order("created_at",{ascending:false}),
+        db().from("avg_sev_runs").select("id,measure_id,service_date,departure_time,direction,assigned_vehicle_id,assigned_driver_id,status,assignment_notes").eq("operator_id",operatorId).eq("service_date",operatingDate()).neq("status","cancelled")
       ]);
-      if(sites.error)throw sites.error;if(measures.error)throw measures.error;
-      state.sites=sites.data||[];state.measures=measures.data||[];
+      if(sites.error)throw sites.error;if(measures.error)throw measures.error;if(sevRuns.error)throw sevRuns.error;
+      state.sites=sites.data||[];state.measures=measures.data||[];state.sevRuns=sevRuns.data||[];
       const incoming=state.sites.filter(x=>!state.known.has(x.id)&&x.status==="reported");
       state.sites.forEach(x=>state.known.add(x.id));
       render();
@@ -93,7 +94,7 @@
       '<label class="detour-field">Umleitungsweg / SEV-Konzept<textarea name="detour_description" rows="2" maxlength="1000" placeholder="Streckenführung, Ersatzbusse, Haltestellen und Hinweise"></textarea></label>'+
       '<label class="passenger-field">Fahrgastinformation<textarea name="passenger_information" rows="2" maxlength="600" placeholder="Hinweis für Fahrgäste"></textarea></label>'+
       '<button class="primary-button" type="submit">Maßnahme als Entwurf speichern</button></form>'+
-      (measures.length?'<div class="construction-measures">'+measures.map(m=>'<div class="construction-measure"><div><strong>'+safe(actionLabel[m.action_type]||m.action_type)+'</strong><small>'+safe(m.line_id?lineName(m.line_id):"Linie offen")+(m.trip_id?" · Fahrt "+safe(state.trips.find(t=>t.id===m.trip_id)?.trip_number||"zugeordnet"):"")+(m.affected_stop_id?" · "+safe(stopName(m.affected_stop_id)):"")+'</small>'+(m.replacement_stop_name?'<small>Ersatz: '+safe(m.replacement_stop_name)+'</small>':"")+(m.detour_description?'<p>'+safe(m.detour_description)+'</p>':"")+(m.passenger_information?'<p>Fahrgastinfo: '+safe(m.passenger_information)+'</p>':"")+'</div><div><span class="measure-status">'+safe(m.status==="draft"?"Entwurf":m.status==="approved"?"Freigegeben":m.status==="active"?"Betrieblich übernommen":"Abgebrochen")+'</span>'+(m.status!=="active"?'<button type="button" class="primary-button" data-apply-measure="'+m.id+'">Betrieblich übernehmen</button>':'<small>Übernommen am '+safe(m.applied_at?new Date(m.applied_at).toLocaleString("de-DE"):"—")+'</small>')+'<button type="button" class="control-action" data-measure-delete="'+m.id+'">Entfernen</button></div></div>').join("")+'</div>':"")+
+      (measures.length?'<div class="construction-measures">'+measures.map(m=>'<div class="construction-measure"><div><strong>'+safe(actionLabel[m.action_type]||m.action_type)+'</strong><small>'+safe(m.line_id?lineName(m.line_id):"Linie offen")+(m.trip_id?" · Fahrt "+safe(state.trips.find(t=>t.id===m.trip_id)?.trip_number||"zugeordnet"):"")+(m.affected_stop_id?" · "+safe(stopName(m.affected_stop_id)):"")+'</small>'+(m.replacement_stop_name?'<small>Ersatz: '+safe(m.replacement_stop_name)+'</small>':"")+(m.detour_description?'<p>'+safe(m.detour_description)+'</p>':"")+(m.passenger_information?'<p>Fahrgastinfo: '+safe(m.passenger_information)+'</p>':"")+(m.action_type==="tram_sev"?'<p>SEV-Fahrten: '+state.sevRuns.filter(r=>r.measure_id===m.id).length+' · zugewiesen: '+state.sevRuns.filter(r=>r.measure_id===m.id&&["assigned","active","completed"].includes(r.status)).length+'</p>':"")+'</div><div><span class="measure-status">'+safe(m.status==="draft"?"Entwurf":m.status==="approved"?"Freigegeben":m.status==="active"?"Betrieblich übernommen":"Abgebrochen")+'</span>'+(m.status!=="active"?'<button type="button" class="primary-button" data-apply-measure="'+m.id+'">Betrieblich übernehmen</button>':'<small>Übernommen am '+safe(m.applied_at?new Date(m.applied_at).toLocaleString("de-DE"):"—")+'</small>')+'<button type="button" class="control-action" data-measure-delete="'+m.id+'">Entfernen</button></div></div>').join("")+'</div>':"")+
       '</details></article>';
     }).join("");
   }
