@@ -3,7 +3,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = {vehicles:[],depots:[],lines:[],calendars:[],trips:[],tripStops:[],stops:[],sevRuns:[],dispositions:[],overrides:[],dailyAssignments:[],radio:[],events:[],settings:null,lastRefresh:null,loading:false,staticLoaded:false,channel:null};
+  const state = {vehicles:[],depots:[],lines:[],calendars:[],trips:[],tripStops:[],stops:[],sevRuns:[],dispositions:[],predictions:[],overrides:[],dailyAssignments:[],radio:[],events:[],settings:null,lastRefresh:null,loading:false,staticLoaded:false,channel:null};
   const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const fleet = v => Number(v.fleet_number)>=201?String(v.fleet_number):String(v.fleet_number??"").padStart(3,"0");
   const modeName = v => v.mode==="tram"?"Straßenbahn":"Bus";
@@ -64,6 +64,7 @@
   function latestDisposition(tripId){
     return state.dispositions.filter(x=>x.trip_id===tripId).sort((a,b)=>String(b.updated_at||"").localeCompare(String(a.updated_at||"")))[0]||null;
   }
+  function predictionFor(tripId){return state.predictions.find(x=>x.trip_id===tripId&&x.status==="active")||null;}
   function specialCancelled(tripId){
     const rows=state.overrides.filter(x=>x.trip_id===tripId).sort((a,b)=>String(b.created_at||"").localeCompare(String(a.created_at||"")));
     return rows[0]?.action_type==="cancel";
@@ -71,14 +72,14 @@
   function nonPassenger(t){
     return /leerfahrt|betriebshof|werkstatt|sonderfahrt|überführung|ueberfuehrung|betriebsfahrt|pause|abstellung/i.test([t.service_note_code,t.service_note_text,t.service_note_rule].join(" "));
   }
-  function statusFor(vehicle,trip,disposition,event,radio){
+  function statusFor(vehicle,trip,disposition,event,radio,prediction){
     if(!trip||trip.cancelled||trip.status==="cancelled")return {key:"white",label:trip?.cancelled?"Ausfall":"Keine Fahrt",delay:null};
     if(nonPassenger(trip))return {key:"white",label:trip.service_note_text||trip.service_note_code||"Leer-/Betriebsfahrt",delay:null};
     if(radio)return {key:"blue",label:"Sprechwunsch",detail:radio.content,delay:null};
     const changed=disposition&&["detour","short_turn","skip_stop"].includes(disposition.action_type);
     const eventChanged=event&&event.action_type&&event.action_type!=="information"&&event.action_type!=="delay";
     if(changed||eventChanged)return {key:"pink",label:disposition?.action_type==="detour"||event?.action_type==="detour"?"Umleitung":disposition?.action_type==="short_turn"||event?.action_type==="short_turn"?"Vorzeitiges Ende":"Sonstige Änderung",detail:disposition?.detour_text||event?.detour_text||disposition?.passenger_text||event?.title,delay:null};
-    const delay=Number(disposition?.delay_minutes??event?.delay_minutes??0);
+    const delay=Number(disposition?.action_type==="delay"?disposition.delay_minutes:prediction?.predicted_delay_minutes??event?.delay_minutes??0);
     if(delay<=1)return {key:"green",label:"Pünktlich",delay};
     if(delay<=3)return {key:"yellow",label:"Leichte Verspätung",delay};
     if(delay<=5)return {key:"orange",label:"Verspätet",delay};
@@ -92,9 +93,9 @@
     const candidates=state.trips.map(effectiveTrip).filter(t=>t.vehicle_id===vehicle.id&&tripRuns(t)&&t.status!=="completed").map(t=>{
       const dep=minutes(t.scheduled_departure_time),arr=minutes(t.scheduled_arrival_time);
       if(dep===null)return null;
-      const d=latestDisposition(t.id),delay=d?.action_type==="delay"?Number(d.delay_minutes||0):0;
-      const start=dep+delay,end=(arr===null?dep+90:arr)+(delay);
-      return {...t,dep,start,end,delay,disposition:d,cancelled:t.status==="cancelled"||specialCancelled(t.id)};
+      const d=latestDisposition(t.id),p=predictionFor(t.id),delay=d?.action_type==="delay"?Number(d.delay_minutes||0):Number(p?.predicted_delay_minutes||0);
+      const start=dep,end=(arr===null?dep+90:arr)+delay;
+      return {...t,dep,start,end,delay,disposition:d,prediction:p,cancelled:t.status==="cancelled"||specialCancelled(t.id)};
     }).filter(Boolean).sort((a,b)=>a.start-b.start);
     return candidates.find(t=>now>=t.start&&now<=t.end)||null;
   }
@@ -137,7 +138,8 @@
     const event=eventsFor(vehicle,active);
     const radio=radioFor(vehicle);
     const cancelled=active&&specialCancelled(active.id);
-    const status=cancelled?{key:"white",label:"Ausfall",delay:null}:radio?{key:"blue",label:"Sprechwunsch",detail:radio.content,delay:null}:trip?statusFor(vehicle,trip,disposition,event,null):{key:"white",label:vehicle.status==="maintenance"?"Werkstatt":vehicle.status==="out_of_service"?"Außer Betrieb":next?"Nächste Fahrt":"Betriebshof",delay:null};
+    const prediction=active&&!active.sev?predictionFor(active.id):null;
+    const status=cancelled?{key:"white",label:"Ausfall",delay:null}:radio?{key:"blue",label:"Sprechwunsch",detail:radio.content,delay:null}:trip?statusFor(vehicle,trip,disposition,event,null,prediction):{key:"white",label:vehicle.status==="maintenance"?"Werkstatt":vehicle.status==="out_of_service"?"Außer Betrieb":next?"Nächste Fahrt":"Betriebshof",delay:null};
     const line=active?state.lines.find(x=>x.id===active.line_id):null;
     const stops=active&&!active.sev?stopRows(active.id):[];
     const sevStart=active?.sev?state.stops.find(s=>s.id===active.start_stop_id)?.name:null;
@@ -146,7 +148,7 @@
     const origin=active?.sev?(sevStart||"—"):(stops.length?stops[0].avg_stops?.name||"—":"—");
     const location=locationFor(vehicle,trip,status);
     const kind=trip?(trip.sev?"SEV im Einsatz":"Im Einsatz"):next?(next.sev?"Nächster SEV-Umlauf":"Nächster Umlauf"):"Kein aktiver Umlauf";
-    const note=status.detail||(active?.sev?"Schienenersatzverkehr für Linie "+(line?.line_number||"—"):active?.service_note_text)||"";
+    const note=status.detail||(prediction&&status.delay>0?"Automatische Verspätungsprognose · Fahrgastinformation noch nicht freigegeben":active?.sev?"Schienenersatzverkehr für Linie "+(line?.line_number||"—"):active?.service_note_text)||"";
     const delayText=status.delay===null?"—":status.delay+" Min.";
     return '<article class="status-vehicle-card '+status.key+'"><div class="status-card-top"><div><span class="status-mode">'+(vehicle.mode==="tram"?"TRAM":"BUS")+'</span><strong class="status-fleet">'+esc(fleet(vehicle))+'</strong></div><span class="status-state">'+esc(status.label)+'</span></div><div class="status-card-route"><div><small>LINIE</small><strong>'+esc(active?.sev?"SEV "+(line?.line_number||"—"):line?.line_number||"—")+'</strong></div><div class="status-destination"><small>ZIEL</small><strong>'+esc(destination)+'</strong></div></div><div class="status-card-details"><div><small>FAHRZEUGSTATUS</small><span>'+esc(kind)+'</span></div><div><small>VERSPÄTUNG</small><span>'+esc(delayText)+'</span></div><div class="status-location"><small>AKTUELLER STANDORT</small><span>'+esc(location)+'</span></div><div><small>FAHRT</small><span>'+esc(active?(fmt(active.scheduled_departure_time&&minutes(active.scheduled_departure_time))+" · "+origin+" → "+destination):"—")+'</span></div></div>'+(note?'<div class="status-card-note">'+esc(note)+'</div>':"")+'</article>';
   }
@@ -172,6 +174,7 @@
         db().from("avg_vehicles").select("id,fleet_number,mode,vehicle_type,status,manufacturer,model,depot_id").eq("operator_id",operatorId).order("fleet_number"),
         allRows(()=>db().from("avg_trips").select("id,line_id,calendar_id,vehicle_id,trip_number,direction,scheduled_departure_time,scheduled_arrival_time,status,service_note_code,service_note_rule,service_note_text").eq("operator_id",operatorId).order("scheduled_departure_time")),
         db().from("avg_trip_dispositions").select("trip_id,action_type,delay_minutes,detour_text,passenger_text,updated_at,status").eq("operator_id",operatorId).eq("status","active").order("updated_at",{ascending:false}),
+        db().from("avg_delay_predictions").select("trip_id,vehicle_id,predicted_delay_minutes,passenger_info_status,status,updated_at").eq("operator_id",operatorId).eq("service_date",date).eq("status","active").gt("predicted_delay_minutes",0),
         db().from("avg_special_timetable").select("trip_id,action_type,status,created_at").eq("operator_id",operatorId).eq("service_date",date).neq("status","cancelled").order("created_at"),
         db().from("avg_radio_messages").select("id,target_vehicle_id,direction,message_type,content,source_key,created_at,acknowledged_at").eq("operator_id",operatorId).eq("direction","driver_to_control").is("acknowledged_at",null).order("created_at",{ascending:false}).limit(300),
         db().from("avg_operational_events").select("id,vehicle_ids,line_ids,action_type,delay_minutes,detour_text,title,description,status,starts_at,ends_at").eq("operator_id",operatorId).eq("status","active").order("starts_at",{ascending:false}),
@@ -191,8 +194,8 @@
       }
       const [dynamic,statics]=await Promise.all([dynamicPromise,staticPromise]);
       for(const r of dynamic)if(r?.error)throw r.error;
-      const [vehicles,trips,dispositions,overrides,radio,events,settings,dailyAssignments,sevRuns]=dynamic;
-      state.vehicles=vehicles.data||[];state.trips=trips;state.dispositions=dispositions.data||[];state.overrides=overrides.data||[];state.radio=radio.data||[];state.events=events.data||[];state.settings=settings.data?.[0]||null;state.dailyAssignments=dailyAssignments.data||[];state.sevRuns=sevRuns.data||[];
+      const [vehicles,trips,dispositions,predictions,overrides,radio,events,settings,dailyAssignments,sevRuns]=dynamic;
+      state.vehicles=vehicles.data||[];state.trips=trips;state.dispositions=dispositions.data||[];state.predictions=predictions.data||[];state.overrides=overrides.data||[];state.radio=radio.data||[];state.events=events.data||[];state.settings=settings.data?.[0]||null;state.dailyAssignments=dailyAssignments.data||[];state.sevRuns=sevRuns.data||[];
       if(statics){
         for(const r of statics)if(r?.error)throw r.error;
         const [depots,lines,calendars,tripStops,stops]=statics;
@@ -217,6 +220,7 @@
     if(db()){
       state.channel=db().channel("avg-statusboard-live")
         .on("postgres_changes",{event:"*",schema:"public",table:"avg_trip_dispositions",filter:"operator_id=eq."+operatorId},load)
+        .on("postgres_changes",{event:"*",schema:"public",table:"avg_delay_predictions",filter:"operator_id=eq."+operatorId},load)
         .on("postgres_changes",{event:"*",schema:"public",table:"avg_radio_messages",filter:"operator_id=eq."+operatorId},load)
         .on("postgres_changes",{event:"*",schema:"public",table:"avg_operational_events",filter:"operator_id=eq."+operatorId},load)
         .on("postgres_changes",{event:"*",schema:"public",table:"avg_special_timetable",filter:"operator_id=eq."+operatorId},load)
