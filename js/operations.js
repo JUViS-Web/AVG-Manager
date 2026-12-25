@@ -356,7 +356,7 @@
       await loadIncidentTripStops();
       render();
       if(!state.channels.length){
-        state.channels.push(db().channel("avg-ops-incidents").on("postgres_changes",{event:"*",schema:"public",table:"avg_incidents",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
+        state.channels.push(db().channel("avg-ops-incidents").on("postgres_changes",{event:"*",schema:"public",table:"avg_incidents",filter:"operator_id=eq."+operatorId},()=>{if($("view-operations")?.classList.contains("active"))load().catch(e=>feedback(e.message,true));}).subscribe());
         state.channels.push(db().channel("avg-ops-dispositions").on("postgres_changes",{event:"*",schema:"public",table:"avg_trip_dispositions",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
         state.channels.push(db().channel("avg-ops-daily-assignments").on("postgres_changes",{event:"*",schema:"public",table:"avg_daily_trip_assignments",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
         state.channels.push(db().channel("avg-ops-sev-runs").on("postgres_changes",{event:"*",schema:"public",table:"avg_sev_runs",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
