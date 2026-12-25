@@ -109,12 +109,14 @@
     if(!state.sites.length){host.innerHTML='<div class="table-empty">Noch keine Baustellenmeldungen vorhanden.</div>';return;}
     host.innerHTML=state.sites.map(site=>{
       const im=impact(site),measures=state.measures.filter(x=>x.construction_site_id===site.id);
-      const lines=im.lines.map(x=>x.line_number).join(", ")||"Keine Linie automatisch erkannt";
-      const stops=im.stops.map(x=>x.name).join(", ")||"Keine Haltestelle im Suchradius";
+      const lines=im.lines.map(x=>x.line_number).join(", ")||"Keine Linie automatisch erkannt · manuelle Auswahl verfügbar";
+      const stops=im.stops.map(x=>x.name).join(", ")||"Keine Haltestelle im Suchradius · manuelle Auswahl verfügbar";
       const start=site.starts_at?new Date(site.starts_at).toLocaleString("de-DE"):"Beginn offen",end=site.ends_at?new Date(site.ends_at).toLocaleString("de-DE"):"Ende offen";
       const availableLines=im.lines.length?im.lines:state.lines;
       const options=availableLines.map(x=>'<option value="'+x.id+'">'+safe(x.line_number)+' · '+safe(x.name||"")+(im.lines.length?"":" · manuelle Auswahl")+'</option>').join("");
-      const stopOptions=im.stops.map(x=>'<option value="'+x.id+'">'+safe(x.name)+'</option>').join("");
+      const impactedStopIds=new Set(im.stops.map(x=>x.id));
+      const stopOptions=(im.stops.length?im.stops:state.stops).map(x=>'<option value="'+x.id+'">'+safe(x.name)+(im.stops.length?"":" · manuelle Auswahl")+'</option>').join("")+
+        (im.stops.length?state.stops.filter(x=>!impactedStopIds.has(x.id)).map(x=>'<option value="'+x.id+'">'+safe(x.name)+' · weitere Haltestelle</option>').join(""):"");
       const allStopOptions=state.stops.map(x=>'<option value="'+x.id+'">'+safe(x.name)+'</option>').join("");
       return '<article class="construction-site" id="construction-'+site.id+'"><header><div><span class="construction-severity '+safe(site.severity)+'">'+safe(site.severity==="critical"?"Betriebsbehindernd":site.severity==="info"?"Information":"Störung")+'</span><h3>'+safe(site.title)+'</h3><small>'+safe(statusLabel[site.status]||site.status)+' · '+safe(site.location_address||site.affected_area||"Standort offen")+'</small></div><div class="construction-site-actions"><select data-site-status="'+site.id+'" aria-label="Baustellenstatus"><option value="reported" '+(site.status==="reported"?"selected":"")+'>Eingegangen</option><option value="checking" '+(site.status==="checking"?"selected":"")+'>Wird geprüft</option><option value="planned" '+(site.status==="planned"?"selected":"")+'>Umplanung vorbereitet</option><option value="active" '+(site.status==="active"?"selected":"")+'>Aktiv</option><option value="completed" '+(site.status==="completed"?"selected":"")+'>Abgeschlossen</option><option value="cancelled" '+(site.status==="cancelled"?"selected":"")+'>Zurückgezogen</option></select></div></header>'+
       '<div class="construction-site-meta">'+start+' – '+end+' · Suchradius '+Number(site.impact_radius_m||500)+' m · '+safe(site.road_closure||"")+'</div>'+
