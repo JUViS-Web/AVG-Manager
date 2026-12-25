@@ -190,7 +190,7 @@ function init(){
  $("special-date").onchange=()=>{s.selected.clear();try{localStorage.setItem("avg-special-last-date",day())}catch(e){}const d=new Date(day()+"T12:00:00").getDay();$("special-base-calendar").value=d===0?"sunday_holiday":d===6?"saturday":"weekday";s.operatingSettings=null;load()};
  $("special-base-calendar").onchange=()=>{s.selected.clear();draw();saveBaseCalendar()};$("special-search").oninput=draw;$("special-filter").onchange=draw;
  $("special-extra-line").onchange=loadExtraRouteStops;$("special-extra-direction").onchange=loadExtraRouteStops;$("special-extra-start-stop").onchange=updateExtraEndStops;$("special-reload").onclick=()=>load();$("special-bulk-run").onclick=runBulk;$("special-bulk-edit").onclick=()=>{const id=[...s.selected].find(x=>$("special-board").querySelector('[data-edit="'+x+'"]'));if(id)edit(id);else msg("Keine der markierten Fahrten ist in der aktuellen Ansicht sichtbar.",true)};$("special-operating-save").onclick=saveOperatingWindow;$("special-bulk-action").onchange=()=>{$("special-bulk-minutes").hidden=$("special-bulk-action").value!=="shift"};
- document.querySelector('.tab[data-view="special"]').addEventListener("click",load);
+ window.addEventListener("avg:view-opened",event=>{if(event.detail?.name==="special")load();});
  if(!db()){
    $("special-db-status").textContent="Datenbank-Client nicht verfügbar";
    msg("Der Datenbank-Client wurde nicht geladen. Bitte Internetverbindung prüfen und neu laden.",true);
@@ -199,12 +199,10 @@ function init(){
  if(window.avgDatabaseReady&&typeof window.avgDatabaseReady.then==="function"){
    $("special-db-status").textContent="Datenbankverbindung wird geprüft …";
    window.avgDatabaseReady.then(ok=>{
-     if(ok)load();
-     else{$("special-db-status").textContent="Verbindungsprüfung fehlgeschlagen";msg("Die zentrale Datenbankprüfung ist fehlgeschlagen. Prüfe den Datenbankstatus auf der Startseite.",true)}
+     if(!ok){$("special-db-status").textContent="Verbindungsprüfung fehlgeschlagen";msg("Die zentrale Datenbankprüfung ist fehlgeschlagen. Prüfe den Datenbankstatus auf der Startseite.",true)}
    }).catch(e=>{$("special-db-status").textContent="Verbindungsfehler";msg("Datenbankprüfung fehlgeschlagen: "+e.message,true)});
  }else{
    $("special-db-status").textContent="Datenbank-Client bereit";
-   load();
  }
 }
 init();
