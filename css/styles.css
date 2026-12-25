@@ -986,3 +986,11 @@ body.avg-live-map-mode .leaflet-control-attribution{font-size:9px}
 .ops-mileage-table{width:100%;border-collapse:collapse;min-width:620px;font-size:11px}
 .ops-mileage-table th,.ops-mileage-table td{padding:8px 10px;border-bottom:1px solid var(--border,#e1e4e8);text-align:left;white-space:nowrap}
 .ops-mileage-table th{background:var(--surface-2,#f7f8fa);color:var(--muted,#667085);font-weight:650}
+
+
+/* Sichtbare betriebliche Änderungen im grafischen Umlaufplan */
+.timeline-lane:has(.timeline-trip.operational-change) .timeline-lane-track{height:68px}
+.timeline-trip.operational-change{top:7px;height:52px}
+.timeline-impact-label{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;color:#9a3e32;font-size:8px;line-height:10px;font-weight:700}
+.timeline-operational-changes{margin-top:16px}
+.timeline-operational-changes .panel-heading{padding-bottom:10px}
