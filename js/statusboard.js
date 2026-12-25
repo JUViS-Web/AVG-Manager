@@ -36,7 +36,15 @@
   async function allRows(queryFactory){
     const rows=[];for(let from=0;;from+=1000){const {data,error}=await queryFactory().range(from,from+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;}return rows;
   }
-  function stopRows(tripId){return state.tripStops.filter(x=>x.trip_id===tripId).sort((a,b)=>a.stop_sequence-b.stop_sequence);}
+  function stopRows(tripId){
+    const rows=state.tripStops.filter(x=>x.trip_id===tripId).sort((a,b)=>a.stop_sequence-b.stop_sequence);
+    const disposition=latestDisposition(tripId);
+    if(disposition?.action_type==="short_turn"&&disposition.end_stop_id){
+      const index=rows.findIndex(x=>x.stop_id===disposition.end_stop_id);
+      if(index>=0)return rows.slice(0,index+1);
+    }
+    return rows;
+  }
   async function loadRelevantTripStops(){
     const needed=new Set();
     state.vehicles.forEach(vehicle=>{
@@ -131,7 +139,13 @@
       const dep=minutes(t.scheduled_departure_time),arr=minutes(t.scheduled_arrival_time);
       if(dep===null)return null;
       const d=latestDisposition(t.id),p=predictionFor(t.id),delay=d?.action_type==="delay"?Number(d.delay_minutes||0):Number(p?.predicted_delay_minutes||0);
-      const start=dep,end=(arr===null?dep+90:arr)+delay;
+      let plannedEnd=arr===null?dep+90:arr;
+      if(d?.action_type==="short_turn"&&d.end_stop_id){
+        const endRow=state.tripStops.find(x=>x.trip_id===t.id&&x.stop_id===d.end_stop_id);
+        const shortened=minutes(endRow?.scheduled_arrival_time);
+        if(shortened!==null){plannedEnd=shortened<=dep?shortened+1440:shortened;}
+      }
+      const start=dep,end=plannedEnd+delay;
       return {...t,dep,start,end,delay,disposition:d,prediction:p,cancelled:t.status==="cancelled"||specialCancelled(t.id)};
     }).filter(Boolean).sort((a,b)=>a.start-b.start);
     return candidates.find(t=>now>=t.start&&now<=t.end)||null;
@@ -284,7 +298,7 @@
       const date=operatingDateISO();
       const dynamicPromise=Promise.all([
         db().from("avg_vehicles").select("id,fleet_number,mode,vehicle_type,status,manufacturer,model,depot_id").eq("operator_id",operatorId).order("fleet_number"),
-        db().from("avg_trip_dispositions").select("trip_id,action_type,delay_minutes,detour_text,passenger_text,updated_at,status").eq("operator_id",operatorId).eq("status","active").order("updated_at",{ascending:false}),
+        db().from("avg_trip_dispositions").select("trip_id,action_type,end_stop_id,delay_minutes,detour_text,passenger_text,updated_at,status").eq("operator_id",operatorId).eq("status","active").order("updated_at",{ascending:false}),
         db().from("avg_delay_predictions").select("id,trip_id,vehicle_id,predicted_delay_minutes,passenger_info_status,status,updated_at").eq("operator_id",operatorId).eq("service_date",date).eq("status","active").gt("predicted_delay_minutes",0),
         db().from("avg_special_timetable").select("trip_id,action_type,status,created_at").eq("operator_id",operatorId).eq("service_date",date).neq("status","cancelled").order("created_at"),
         db().from("avg_radio_messages").select("id,target_vehicle_id,direction,message_type,content,source_key,created_at,acknowledged_at").eq("operator_id",operatorId).eq("direction","driver_to_control").is("acknowledged_at",null).order("created_at",{ascending:false}).limit(300),
