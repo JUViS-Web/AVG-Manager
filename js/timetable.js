@@ -290,9 +290,7 @@
     $("tt-expand-trips").addEventListener("click",()=>createTrips(true));
     $("tt-line-select").addEventListener("change",async event=>{state.selectedLineId=event.target.value;await loadLineData();});
     $("tt-direction-select").addEventListener("change",async event=>{state.direction=Number(event.target.value);await loadLineData();});
-    document.querySelector('.tab[data-view="planning"]').addEventListener("click",loadAll);
-    document.querySelectorAll('[data-open="planning"]').forEach(button=>button.addEventListener("click",loadAll));
-    if(window.avgDatabaseReady)window.avgDatabaseReady.then(ready=>{if(ready)loadAll();});
+    window.addEventListener("avg:view-opened",event=>{if(event.detail?.name==="planning")loadAll();});
   }
   init();
 })();
