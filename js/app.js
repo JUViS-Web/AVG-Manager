@@ -112,6 +112,16 @@ async function syncRuntimeState() {
 if (clock) clock.textContent = "Serververbindung …";
 if (state) state.textContent = "Betriebsserver wird verbunden …";
 syncRuntimeState();
+async function heartbeatAvgClient(newSession=false){
+  if(!window.avgSupabase)return;
+  try{
+    if(window.avgDatabaseReady&&!(await window.avgDatabaseReady))return;
+    const {error}=await window.avgSupabase.rpc("avg_client_heartbeat",{p_new_session:newSession});
+    if(error)throw error;
+  }catch(error){console.warn("AVG-Clientstatus:",error.message);}
+}
+heartbeatAvgClient(true);
+window.setInterval(()=>heartbeatAvgClient(false),30000);
 window.setInterval(renderRuntimeClock, 1000);
 window.setInterval(syncRuntimeState, 15000);
 
