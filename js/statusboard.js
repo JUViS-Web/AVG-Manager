@@ -150,7 +150,35 @@
     const kind=trip?(trip.sev?"SEV im Einsatz":"Im Einsatz"):next?(next.sev?"Nächster SEV-Umlauf":"Nächster Umlauf"):"Kein aktiver Umlauf";
     const note=status.detail||(prediction&&status.delay>0?"Automatische Verspätungsprognose · Fahrgastinformation noch nicht freigegeben":active?.sev?"Schienenersatzverkehr für Linie "+(line?.line_number||"—"):active?.service_note_text)||"";
     const delayText=status.delay===null?"—":status.delay+" Min.";
-    return '<article class="status-vehicle-card '+status.key+'"><div class="status-card-top"><div><span class="status-mode">'+(vehicle.mode==="tram"?"TRAM":"BUS")+'</span><strong class="status-fleet">'+esc(fleet(vehicle))+'</strong></div><span class="status-state">'+esc(status.label)+'</span></div><div class="status-card-route"><div><small>LINIE</small><strong>'+esc(active?.sev?"SEV "+(line?.line_number||"—"):line?.line_number||"—")+'</strong></div><div class="status-destination"><small>ZIEL</small><strong>'+esc(destination)+'</strong></div></div><div class="status-card-details"><div><small>FAHRZEUGSTATUS</small><span>'+esc(kind)+'</span></div><div><small>VERSPÄTUNG</small><span>'+esc(delayText)+'</span></div><div class="status-location"><small>AKTUELLER STANDORT</small><span>'+esc(location)+'</span></div><div><small>FAHRT</small><span>'+esc(active?(fmt(active.scheduled_departure_time&&minutes(active.scheduled_departure_time))+" · "+origin+" → "+destination):"—")+'</span></div></div>'+(note?'<div class="status-card-note">'+esc(note)+'</div>':"")+'</article>';
+    return '<article class="status-vehicle-card compact '+status.key+'" data-vehicle-id="'+esc(vehicle.id)+'" tabindex="0" role="button" aria-label="Fahrzeug '+esc(fleet(vehicle))+' – Details öffnen"><div class="status-mini-head"><strong>'+esc(fleet(vehicle))+'</strong><span>'+(vehicle.mode==="tram"?"TRAM":"BUS")+'</span></div><div class="status-mini-line">'+esc(active?.sev?"SEV "+(line?.line_number||"—"):line?.line_number||"—")+' <span>'+esc(delayText==="—"?"":delayText)+'</span></div><div class="status-mini-dest" title="'+esc(destination)+'">'+esc(destination)+'</div><div class="status-mini-state">'+esc(status.label)+'</div></article>';
+  }
+  function detailMarkup(vehicleId){
+    const vehicle=state.vehicles.find(v=>v.id===vehicleId);if(!vehicle)return "";
+    const trip=getCurrentTrip(vehicle),next=trip?null:getNextTrip(vehicle),active=trip||next;
+    const disposition=trip?.disposition||(active?latestDisposition(active.id):null),event=eventsFor(vehicle,active),radio=radioFor(vehicle);
+    const cancelled=active&&specialCancelled(active.id),prediction=active&&!active.sev?predictionFor(active.id):null;
+    const status=cancelled?{key:"white",label:"Ausfall",delay:null}:radio?{key:"blue",label:"Sprechwunsch",detail:radio.content,delay:null}:trip?statusFor(vehicle,trip,disposition,event,null,prediction):{key:"white",label:vehicle.status==="maintenance"?"Werkstatt":vehicle.status==="out_of_service"?"Außer Betrieb":next?"Nächste Fahrt":"Betriebshof",delay:null};
+    const line=active?state.lines.find(x=>x.id===active.line_id):null;
+    const rows=active&&!active.sev?stopRows(active.id):[];
+    const origin=active?.sev?state.stops.find(s=>s.id===active.start_stop_id)?.name:rows[0]?.avg_stops?.name;
+    const destination=active?.sev?state.stops.find(s=>s.id===active.end_stop_id)?.name:rows[rows.length-1]?.avg_stops?.name;
+    const location=locationFor(vehicle,trip,status);
+    const driverId=active?state.dailyAssignments.find(x=>x.trip_id===active.id&&x.status==="active")?.driver_id||active.driver_id:null;
+    const route=rows.map((r,i)=>'<div class="status-detail-stop"><span>'+String(i+1).padStart(2,"0")+'</span><strong>'+esc(r.avg_stops?.name||"Haltestelle")+'</strong><small>'+esc(r.scheduled_departure_time||r.scheduled_arrival_time||"—")+'</small></div>').join("");
+    const delay=status.delay===null?"—":status.delay+" Minuten";
+    const note=status.detail||(prediction&&status.delay>0?"Automatische Verspätungsprognose. Fahrgastinformation ist nicht automatisch freigegeben.":active?.service_note_text)||"Keine zusätzliche Betriebsmeldung.";
+    return '<div class="status-detail-head"><div><span>'+(vehicle.mode==="tram"?"STRASSENBAHN":"BUS")+'</span><h2>Fahrzeug '+esc(fleet(vehicle))+'</h2><p>'+esc(vehicle.manufacturer||"")+' '+esc(vehicle.model||"")+'</p></div><span class="status-detail-state '+status.key+'">'+esc(status.label)+'</span></div><div class="status-detail-grid"><div><small>LINIE</small><strong>'+esc(active?(active.sev?"SEV ":"")+(line?.line_number||"—"):"—")+'</strong></div><div><small>FAHRT</small><strong>'+esc(active?.trip_number||"—")+'</strong></div><div><small>START</small><strong>'+esc(origin||"—")+'</strong></div><div><small>ZIEL</small><strong>'+esc(destination||"—")+'</strong></div><div><small>AKTUELLER STANDORT</small><strong>'+esc(location)+'</strong></div><div><small>VERSPÄTUNG</small><strong>'+esc(delay)+'</strong></div><div><small>ABFAHRT</small><strong>'+esc(active?.scheduled_departure_time||"—")+'</strong></div><div><small>ANKUNFT</small><strong>'+esc(active?.scheduled_arrival_time||"—")+'</strong></div><div><small>FAHRER-ID</small><strong>'+esc(driverId||"Nicht zugeordnet")+'</strong></div><div><small>BETRIEBSSTATUS</small><strong>'+esc(trip?(trip.sev?"Schienenersatzverkehr":"Im Einsatz"):next?"Nächster Umlauf":"Kein aktiver Umlauf")+'</strong></div></div><div class="status-detail-note">'+esc(note)+'</div>'+(route?'<h3>Haltestellenverlauf</h3><div class="status-detail-route">'+route+'</div>':'<p class="status-detail-empty">Für dieses Fahrzeug ist derzeit kein Haltestellenverlauf hinterlegt.</p>');
+  }
+  function openVehicleDetail(vehicleId){
+    const modal=$("statusboard-detail");if(!modal)return;
+    const vehicle=state.vehicles.find(v=>v.id===vehicleId);if(!vehicle)return;
+    modal.querySelector(".status-detail-content").innerHTML=detailMarkup(vehicleId);
+    modal.hidden=false;document.body.classList.add("statusboard-detail-open");
+    modal.querySelector("[data-detail-close]")?.focus();
+  }
+  function closeVehicleDetail(){
+    const modal=$("statusboard-detail");if(!modal)return;
+    modal.hidden=true;document.body.classList.remove("statusboard-detail-open");
   }
   function render(){
     const q=($("statusboard-search")?.value||"").trim().toLowerCase(),mode=$("statusboard-mode")?.value||"all";
@@ -212,6 +240,10 @@
     $("view-statusboard").classList.add("active");
     document.title="AVG · Fahrzeug-Statusplan";
     $("statusboard-search").addEventListener("input",render);
+    $("statusboard-cards").addEventListener("click",event=>{const card=event.target.closest("[data-vehicle-id]");if(card)openVehicleDetail(card.dataset.vehicleId);});
+    $("statusboard-cards").addEventListener("keydown",event=>{if((event.key==="Enter"||event.key===" ")&&event.target.matches("[data-vehicle-id]")){event.preventDefault();openVehicleDetail(event.target.dataset.vehicleId);}});
+    $("statusboard-detail").addEventListener("click",event=>{if(event.target.matches("[data-detail-close],.status-detail-backdrop"))closeVehicleDetail();});
+    document.addEventListener("keydown",event=>{if(event.key==="Escape")closeVehicleDetail();});
     $("statusboard-mode").addEventListener("change",render);
     $("statusboard-refresh").addEventListener("click",load);
     load();
