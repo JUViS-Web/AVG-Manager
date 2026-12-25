@@ -105,17 +105,61 @@
   }
   async function saveMeasure(form){
     const f=new FormData(form),siteId=form.dataset.measureForm;
-    const payload={operator_id:operatorId,construction_site_id:siteId,action_type:f.get("action_type"),line_id:f.get("line_id")||null,trip_id:f.get("trip_id")||null,affected_stop_id:f.get("affected_stop_id")||null,replacement_stop_name:f.get("replacement_stop_name")||null,detour_description:f.get("detour_description")||null,passenger_information:f.get("passenger_information")||null,status:"draft"};
+    const actionType=f.get("action_type");
+    const payload={operator_id:operatorId,construction_site_id:siteId,action_type:actionType,line_id:f.get("line_id")||null,trip_id:f.get("trip_id")||null,affected_stop_id:f.get("affected_stop_id")||null,replacement_stop_name:f.get("replacement_stop_name")||null,detour_description:f.get("detour_description")||null,passenger_information:f.get("passenger_information")||null,status:"draft",details:{}};
     if(payload.action_type==="replacement_stop"&&!payload.replacement_stop_name)throw new Error("Bitte eine Ersatzhaltestelle angeben.");
     if(["detour","tram_sev","bus_reroute"].includes(payload.action_type)&&!payload.detour_description)throw new Error("Bitte den Umleitungs- oder SEV-Plan beschreiben.");
+    if(actionType==="tram_sev"){
+      const line=state.lines.find(x=>x.id===payload.line_id);
+      const startStop=f.get("sev_start_stop_id"),endStop=f.get("sev_end_stop_id");
+      const startTime=f.get("sev_start_time"),endTime=f.get("sev_end_time");
+      const headway=Number(f.get("sev_headway")),duration=Number(f.get("sev_duration"));
+      if(!line||line.mode!=="tram")throw new Error("Für einen SEV muss eine Straßenbahnlinie ausgewählt sein.");
+      if(!startStop||!endStop||startStop===endStop)throw new Error("Bitte unterschiedliche SEV-Start- und Endhaltestellen wählen.");
+      if(!startTime||!endTime||startTime>=endTime)throw new Error("SEV-Ende muss nach dem SEV-Beginn liegen.");
+      if(!Number.isInteger(headway)||headway<10||headway>120)throw new Error("Der SEV-Takt muss zwischen 10 und 120 Minuten liegen.");
+      if(!Number.isInteger(duration)||duration<10||duration>240)throw new Error("Die SEV-Fahrzeit muss zwischen 10 und 240 Minuten liegen.");
+      payload.details={start_stop_id:startStop,end_stop_id:endStop,start_time:startTime,end_time:endTime,headway_minutes:headway,duration_minutes:duration};
+    }
     const {error}=await db().from("avg_construction_measures").insert(payload);if(error)throw error;
-    say("Dispositionsmaßnahme als Entwurf gespeichert.");await load();
+    say(actionType==="tram_sev"?"SEV-Konzept als Entwurf gespeichert. Start, Ende, Takt und Fahrzeit sind hinterlegt.":"Dispositionsmaßnahme als Entwurf gespeichert.");await load();
+  }
+  function sevRoute(lineId,direction,fromId,toId){
+    const rows=state.lineStops.filter(x=>x.line_id===lineId&&Number(x.direction)===direction).sort((a,b)=>a.stop_sequence-b.stop_sequence);
+    const from=rows.findIndex(x=>x.stop_id===fromId),to=rows.findIndex(x=>x.stop_id===toId);
+    if(from<0||to<0||from>=to)return null;
+    return rows.slice(from,to+1).map(x=>x.stop_id);
+  }
+  function clockFromMinutes(value){const n=value%1440;return String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0")+":00";}
+  async function applyTramSev(measure,site,serviceDate){
+    const d=measure.details||{},start=Number(String(d.start_time||"").slice(0,2))*60+Number(String(d.start_time||"").slice(3,5));
+    const end=Number(String(d.end_time||"").slice(0,2))*60+Number(String(d.end_time||"").slice(3,5));
+    const headway=Number(d.headway_minutes),duration=Number(d.duration_minutes);
+    if(!d.start_stop_id||!d.end_stop_id||!Number.isFinite(start)||!Number.isFinite(end)||end<=start||headway<10||duration<10)throw new Error("SEV-Plan unvollständig. Bitte Maßnahme neu konfigurieren.");
+    const route1=sevRoute(measure.line_id,1,d.start_stop_id,d.end_stop_id);
+    const route2=sevRoute(measure.line_id,2,d.end_stop_id,d.start_stop_id)||((route1||[]).slice().reverse());
+    if(!route1||route1.length<2||!route2||route2.length<2)throw new Error("Die gewählten SEV-Haltestellen liegen nicht in der richtigen Reihenfolge auf beiden Linienrichtungen.");
+    const {data:existing,error:checkError}=await db().from("avg_sev_runs").select("id").eq("operator_id",operatorId).eq("measure_id",measure.id).eq("service_date",serviceDate).limit(1);
+    if(checkError)throw checkError;
+    if(existing?.length)throw new Error("Für diese Maßnahme wurden bereits SEV-Fahrten erzeugt.");
+    const rows=[];
+    for(let dep=start;dep<end;dep+=headway){
+      rows.push({operator_id:operatorId,construction_site_id:site.id,measure_id:measure.id,service_date:serviceDate,tram_line_id:measure.line_id,start_stop_id:d.start_stop_id,end_stop_id:d.end_stop_id,direction:1,route_stop_ids:route1,departure_time:clockFromMinutes(dep),arrival_time:clockFromMinutes(dep+duration),status:"planned",passenger_information:measure.passenger_information||null});
+      rows.push({operator_id:operatorId,construction_site_id:site.id,measure_id:measure.id,service_date:serviceDate,tram_line_id:measure.line_id,start_stop_id:d.end_stop_id,end_stop_id:d.start_stop_id,direction:2,route_stop_ids:route2,departure_time:clockFromMinutes(dep),arrival_time:clockFromMinutes(dep+duration),status:"planned",passenger_information:measure.passenger_information||null});
+    }
+    const {error}=await db().from("avg_sev_runs").insert(rows);if(error)throw error;
+    const result={service_date:serviceDate,tram_line_id:measure.line_id,planned_sev_runs:rows.length,departures_each_direction:rows.length/2,headway_minutes:headway,duration_minutes:duration,dispatch_status:"awaiting_server_assignment",route_stop_count_direction_1:route1.length,route_stop_count_direction_2:route2.length};
+    const {error:updateError}=await db().from("avg_construction_measures").update({status:"active",applied_at:new Date().toISOString(),execution_result:result,updated_at:new Date().toISOString()}).eq("id",measure.id);
+    if(updateError)throw updateError;
+    say(rows.length+" SEV-Fahrten angelegt. Fahrzeug- und Fahrerzuteilung erfolgt serverseitig im nächsten Dispositionslauf.");
+    await load();
   }
   async function applyMeasure(measureId){
     const measure=state.measures.find(x=>x.id===measureId),site=state.sites.find(x=>x.id===measure?.construction_site_id);
     if(!measure||!site)throw new Error("Baustellenmaßnahme oder Baustelle nicht gefunden.");
     const rawDate=$("operating-date")?.textContent||new Date().toLocaleDateString("de-DE");
     const p=rawDate.split(".");const serviceDate=p.length===3?p[2]+"-"+p[1]+"-"+p[0]:new Date().toISOString().slice(0,10);
+    if(measure.action_type==="tram_sev"){await applyTramSev(measure,site,serviceDate);return;}
     let targetTrips=measure.trip_id?state.trips.filter(t=>t.id===measure.trip_id):state.trips.filter(t=>measure.line_id&&t.line_id===measure.line_id);
     if(!targetTrips.length)throw new Error("Keine passende Fahrt gefunden. Bitte Linie oder Einzelfahrt zuordnen.");
     if(measure.action_type==="cancel_trip"){
