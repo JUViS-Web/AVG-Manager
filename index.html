@@ -455,6 +455,14 @@
         <div class="statusboard-toolbar"><input id="statusboard-search" type="search" placeholder="Fahrzeugnummer suchen …" aria-label="Fahrzeug suchen"><select id="statusboard-mode" aria-label="Verkehrsmittel filtern"><option value="all">Alle Fahrzeuge</option><option value="bus">Nur Busse</option><option value="tram">Nur Straßenbahnen</option></select></div>
         <div class="statusboard-legend"><span><i class="green"></i> Pünktlich · 0–1 Min.</span><span><i class="yellow"></i> Leicht verspätet · 2–3 Min.</span><span><i class="orange"></i> Verspätet · 4–5 Min.</span><span><i class="red"></i> Sehr verspätet · über 5 Min.</span><span><i class="blue"></i> Sprechwunsch</span><span><i class="pink"></i> Sonstige Änderung</span><span><i class="white"></i> Leer-/Betriebsfahrt oder kein Umlauf</span></div>
         <div id="statusboard-cards" class="statusboard-cards"><div class="table-empty">Fahrzeuge werden geladen …</div></div>
+        <div id="statusboard-detail" class="statusboard-detail-modal" hidden>
+          <div class="status-detail-backdrop" data-detail-close></div>
+          <section class="status-detail-dialog" role="dialog" aria-modal="true" aria-label="Fahrzeugdetails">
+            <button type="button" class="status-detail-close" data-detail-close aria-label="Schließen">×</button>
+            <div class="status-detail-content"></div>
+          </section>
+        </div>
+
         <p class="statusboard-footnote">Die Positionsanzeige wird aus dem simulierten Fahrplan und den hinterlegten Haltestellen berechnet. Sie ist keine GPS-Echtzeitortung.</p>
       </section>
     </main>
