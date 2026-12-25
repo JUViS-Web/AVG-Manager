@@ -3,7 +3,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = {vehicles:[],depots:[],lines:[],calendars:[],trips:[],tripStops:[],stops:[],sevRuns:[],dispositions:[],predictions:[],overrides:[],dailyAssignments:[],radio:[],events:[],settings:null,lastRefresh:null,loading:false,staticLoaded:false,channel:null};
+  const state = {vehicles:[],depots:[],lines:[],calendars:[],trips:[],tripStops:[],stops:[],sevRuns:[],dispositions:[],predictions:[],overrides:[],dailyAssignments:[],employees:[],radio:[],events:[],settings:null,lastRefresh:null,loading:false,staticLoaded:false,channel:null};
   const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const fleet = v => Number(v.fleet_number)>=201?String(v.fleet_number):String(v.fleet_number??"").padStart(3,"0");
   const modeName = v => v.mode==="tram"?"Straßenbahn":"Bus";
@@ -164,10 +164,12 @@
     const destination=active?.sev?state.stops.find(s=>s.id===active.end_stop_id)?.name:rows[rows.length-1]?.avg_stops?.name;
     const location=locationFor(vehicle,trip,status);
     const driverId=active?state.dailyAssignments.find(x=>x.trip_id===active.id&&x.status==="active")?.driver_id||active.driver_id:null;
+    const driver=driverId?state.employees.find(e=>e.id===driverId):null;
+    const driverLabel=driver?[driver.first_name,driver.last_name].filter(Boolean).join(" ")+" · "+(driver.personnel_number||""):"Nicht zugeordnet";
     const route=rows.map((r,i)=>'<div class="status-detail-stop"><span>'+String(i+1).padStart(2,"0")+'</span><strong>'+esc(r.avg_stops?.name||"Haltestelle")+'</strong><small>'+esc(r.scheduled_departure_time||r.scheduled_arrival_time||"—")+'</small></div>').join("");
     const delay=status.delay===null?"—":status.delay+" Minuten";
     const note=status.detail||(prediction&&status.delay>0?"Automatische Verspätungsprognose. Fahrgastinformation ist nicht automatisch freigegeben.":active?.service_note_text)||"Keine zusätzliche Betriebsmeldung.";
-    return '<div class="status-detail-head"><div><span>'+(vehicle.mode==="tram"?"STRASSENBAHN":"BUS")+'</span><h2>Fahrzeug '+esc(fleet(vehicle))+'</h2><p>'+esc(vehicle.manufacturer||"")+' '+esc(vehicle.model||"")+'</p></div><span class="status-detail-state '+status.key+'">'+esc(status.label)+'</span></div><div class="status-detail-grid"><div><small>LINIE</small><strong>'+esc(active?(active.sev?"SEV ":"")+(line?.line_number||"—"):"—")+'</strong></div><div><small>FAHRT</small><strong>'+esc(active?.trip_number||"—")+'</strong></div><div><small>START</small><strong>'+esc(origin||"—")+'</strong></div><div><small>ZIEL</small><strong>'+esc(destination||"—")+'</strong></div><div><small>AKTUELLER STANDORT</small><strong>'+esc(location)+'</strong></div><div><small>VERSPÄTUNG</small><strong>'+esc(delay)+'</strong></div><div><small>ABFAHRT</small><strong>'+esc(active?.scheduled_departure_time||"—")+'</strong></div><div><small>ANKUNFT</small><strong>'+esc(active?.scheduled_arrival_time||"—")+'</strong></div><div><small>FAHRER-ID</small><strong>'+esc(driverId||"Nicht zugeordnet")+'</strong></div><div><small>BETRIEBSSTATUS</small><strong>'+esc(trip?(trip.sev?"Schienenersatzverkehr":"Im Einsatz"):next?"Nächster Umlauf":"Kein aktiver Umlauf")+'</strong></div></div><div class="status-detail-note">'+esc(note)+'</div>'+(route?'<h3>Haltestellenverlauf</h3><div class="status-detail-route">'+route+'</div>':'<p class="status-detail-empty">Für dieses Fahrzeug ist derzeit kein Haltestellenverlauf hinterlegt.</p>');
+    return '<div class="status-detail-head"><div><span>'+(vehicle.mode==="tram"?"STRASSENBAHN":"BUS")+'</span><h2>Fahrzeug '+esc(fleet(vehicle))+'</h2><p>'+esc(vehicle.manufacturer||"")+' '+esc(vehicle.model||"")+'</p></div><span class="status-detail-state '+status.key+'">'+esc(status.label)+'</span></div><div class="status-detail-grid"><div><small>LINIE</small><strong>'+esc(active?(active.sev?"SEV ":"")+(line?.line_number||"—"):"—")+'</strong></div><div><small>FAHRT</small><strong>'+esc(active?.trip_number||"—")+'</strong></div><div><small>START</small><strong>'+esc(origin||"—")+'</strong></div><div><small>ZIEL</small><strong>'+esc(destination||"—")+'</strong></div><div><small>AKTUELLER STANDORT</small><strong>'+esc(location)+'</strong></div><div><small>VERSPÄTUNG</small><strong>'+esc(delay)+'</strong></div><div><small>ABFAHRT</small><strong>'+esc(active?.scheduled_departure_time||"—")+'</strong></div><div><small>ANKUNFT</small><strong>'+esc(active?.scheduled_arrival_time||"—")+'</strong></div><div><small>FAHRER-ID</small><strong>'+esc(driverLabel)+'</strong></div><div><small>BETRIEBSSTATUS</small><strong>'+esc(trip?(trip.sev?"Schienenersatzverkehr":"Im Einsatz"):next?"Nächster Umlauf":"Kein aktiver Umlauf")+'</strong></div></div><div class="status-detail-note">'+esc(note)+'</div>'+(route?'<h3>Haltestellenverlauf</h3><div class="status-detail-route">'+route+'</div>':'<p class="status-detail-empty">Für dieses Fahrzeug ist derzeit kein Haltestellenverlauf hinterlegt.</p>');
   }
   function openVehicleDetail(vehicleId){
     const modal=$("statusboard-detail");if(!modal)return;
@@ -217,7 +219,8 @@
           db().from("avg_lines").select("id,line_number,name,mode,color,direction_1_name,direction_2_name").eq("operator_id",operatorId).neq("status","archived"),
           db().from("avg_service_calendars").select("id,service_type,weekdays").eq("operator_id",operatorId),
           allRows(()=>db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence,scheduled_arrival_time,scheduled_departure_time,avg_stops(name,latitude,longitude)").order("trip_id").order("stop_sequence")),
-          db().from("avg_stops").select("id,name,latitude,longitude").eq("operator_id",operatorId)
+          db().from("avg_stops").select("id,name,latitude,longitude").eq("operator_id",operatorId),
+          db().from("avg_employees").select("id,first_name,last_name,personnel_number").eq("operator_id",operatorId)
         ]);
       }
       const [dynamic,statics]=await Promise.all([dynamicPromise,staticPromise]);
@@ -226,8 +229,8 @@
       state.vehicles=vehicles.data||[];state.trips=trips;state.dispositions=dispositions.data||[];state.predictions=predictions.data||[];state.overrides=overrides.data||[];state.radio=radio.data||[];state.events=events.data||[];state.settings=settings.data?.[0]||null;state.dailyAssignments=dailyAssignments.data||[];state.sevRuns=sevRuns.data||[];
       if(statics){
         for(const r of statics)if(r?.error)throw r.error;
-        const [depots,lines,calendars,tripStops,stops]=statics;
-        state.depots=depots.data||[];state.lines=lines.data||[];state.calendars=calendars.data||[];state.tripStops=tripStops;state.stops=stops.data||[];state.staticLoaded=true;
+        const [depots,lines,calendars,tripStops,stops,employees]=statics;
+        state.depots=depots.data||[];state.lines=lines.data||[];state.calendars=calendars.data||[];state.tripStops=tripStops;state.stops=stops.data||[];state.employees=employees.data||[];state.staticLoaded=true;
       }
       state.lastRefresh=Date.now();render();$("statusboard-connection").textContent="Datenverbindung aktiv";
     }catch(error){console.error("AVG-Statusplan:",error);$("statusboard-connection").textContent="Datenfehler: "+error.message;}
