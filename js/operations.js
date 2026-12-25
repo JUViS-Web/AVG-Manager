@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = { incidents:[], lines:[], lineStops:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], duties:[], dispositions:[], specialOverrides:[], specialSettings:null, dailyAssignments:[], employees:[], mileageLog:[], sevRuns:[], delayPredictions:[], channels:[], drafts:new Map(), loading:false, staticLoaded:false };
+  const state = { incidents:[], lines:[], lineStops:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], duties:[], dispositions:[], specialOverrides:[], specialSettings:null, dailyAssignments:[], employees:[], mileageLog:[], sevRuns:[], delayPredictions:[], channels:[], drafts:new Map(), loading:false, staticLoaded:false, loadedTripStopIds:new Set() };
   const safe = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const actionLabels = { continue:"Regulär weiterfahren", delay:"Verspätung", detour:"Umleitung", short_turn:"Kurzführung / vorzeitige Wende", skip_stop:"Haltestelle auslassen", cancel:"Fahrt abbrechen", mass_cancel:"Fahrt fällt aus" };
   const areaCenters = [
@@ -17,7 +17,6 @@
   function specialTripCancelled(tripId){const latest=state.specialOverrides.filter(x=>x.trip_id===tripId).sort((a,b)=>String(b.created_at||"").localeCompare(String(a.created_at||"")))[0];return latest?.action_type==="cancel";}
   function distKm(a,b){const r=Math.PI/180,dy=(a.latitude-b.latitude)*r,dx=(a.longitude-b.longitude)*r;return 6371*2*Math.asin(Math.sqrt(Math.sin(dy/2)**2+Math.cos(a.latitude*r)*Math.cos(b.latitude*r)*Math.sin(dx/2)**2));}
   async function loadPagedTrips(){const rows=[];for(let from=0;;from+=1000){const {data,error}=await db().from("avg_trips").select("id,line_id,calendar_id,vehicle_id,trip_number,scheduled_departure_time,scheduled_arrival_time,status").eq("operator_id",operatorId).range(from,from+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;}return rows;}
-  async function loadPagedTripStops(){const rows=[];for(let from=0;;from+=1000){const {data,error}=await db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence,scheduled_arrival_time,scheduled_departure_time,avg_stops(name,latitude,longitude)").order("trip_id").order("stop_sequence").range(from,from+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;}return rows;}
   const INCIDENT_RADIUS_KM=0.5;
   function routeDistanceKm(point,rows){
     const pts=rows.map(row=>({latitude:Number(row.avg_stops?.latitude),longitude:Number(row.avg_stops?.longitude)})).filter(p=>Number.isFinite(p.latitude)&&Number.isFinite(p.longitude));
@@ -292,6 +291,22 @@
     feedback("Fahrt-Disposition gespeichert. "+(vehicle&&(action!=="continue"||(previous&&previous.action_type!=="continue"))?"Fahrer wurde per Busfunk informiert. ":"")+(passengerContent?"Fahrgastinformation wurde veröffentlicht.":""));
     render();
   }
+  async function loadIncidentTripStops(){
+    const needed=new Set();
+    const activeIncidents=state.incidents.filter(i=>i.status!=="resolved");
+    activeIncidents.forEach(incident=>{
+      const lineIds=incidentLines(incident);
+      state.trips.filter(t=>lineIds.includes(t.line_id)&&calendarRuns(t)&&overlapsIncidentTime(incident,t)&&(t.status||"planned")!=="cancelled"&&(t.status||"planned")!=="completed"&&!specialTripCancelled(t.id)&&(!incident.vehicle_id||t.vehicle_id===incident.vehicle_id)).forEach(t=>needed.add(t.id));
+      state.dispositions.filter(d=>d.incident_id===incident.id&&d.status==="active").forEach(d=>needed.add(d.trip_id));
+    });
+    const missing=[...needed].filter(id=>!state.loadedTripStopIds.has(id));
+    for(let i=0;i<missing.length;i+=100){
+      const batch=missing.slice(i,i+100);
+      const {data,error}=await db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence,scheduled_arrival_time,scheduled_departure_time,avg_stops(name,latitude,longitude)").in("trip_id",batch).order("trip_id").order("stop_sequence");
+      if(error)throw error;
+      state.tripStops.push(...(data||[]));batch.forEach(id=>state.loadedTripStopIds.add(id));
+    }
+  }
   async function load(){
     if(state.loading||!db())return;
     state.loading=true;
@@ -314,7 +329,6 @@
         db().from("avg_line_stops").select("line_id,stop_id,direction,stop_sequence,avg_stops(id,name,latitude,longitude)").order("stop_sequence"),
         db().from("avg_stops").select("id,name,latitude,longitude").eq("operator_id",operatorId).order("name"),
         loadPagedTrips(),
-        loadPagedTripStops(),
         db().from("avg_service_calendars").select("id,service_type,weekdays").eq("operator_id",operatorId)
       ]);
       const timeout=new Promise((_,reject)=>setTimeout(()=>reject(new Error("Zeitüberschreitung beim Laden des Betriebsmanagements (30 Sekunden). Bitte Verbindung prüfen.")),30000));
@@ -327,9 +341,9 @@
       state.sevRuns=sev.data||[];state.delayPredictions=delays.data||[];
       if(statics){
         for(const q of statics)if(q?.error)throw q.error;
-        const [lines,lineStops,stops,trips,tripStops,calendars]=statics;
+        const [lines,lineStops,stops,trips,calendars]=statics;
         state.lines=lines.data||[];state.lineStops=lineStops.data||[];state.stops=stops.data||[];
-        state.trips=trips;state.tripStops=tripStops;state.calendars=calendars.data||[];state.staticLoaded=true;
+        state.trips=trips;state.calendars=calendars.data||[];state.staticLoaded=true;
       }
       const resolvedIds=new Set(state.incidents.filter(i=>i.status==="resolved").map(i=>i.id));
       state.incidents=state.incidents.filter(i=>i.status!=="resolved");
@@ -339,6 +353,7 @@
         await db().from("avg_passenger_notices").update({status:"expired",updated_at:new Date().toISOString()}).eq("source_trip_id",d.trip_id);
       }
       state.dispositions=state.dispositions.filter(d=>!resolvedIds.has(d.incident_id)).sort((a,b)=>new Date(b.updated_at)-new Date(a.updated_at));
+      await loadIncidentTripStops();
       render();
       if(!state.channels.length){
         state.channels.push(db().channel("avg-ops-incidents").on("postgres_changes",{event:"*",schema:"public",table:"avg_incidents",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
