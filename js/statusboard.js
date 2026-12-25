@@ -222,7 +222,7 @@
     const delay=status.delay===null?"—":status.delay+" Minuten";
     const note=status.detail||(prediction&&status.delay>0?"Automatische Verspätungsprognose. Fahrgastinformation ist nicht automatisch freigegeben.":active?.service_note_text)||"Keine zusätzliche Betriebsmeldung.";
     const nextStop=trip?nextStopForTrip(trip,status.delay||0):null;
-    const predictionAction=prediction?(prediction.passenger_info_status==="pending"?'<div class="status-detail-actions"><strong>Verspätungsprognose: +'+Number(prediction.predicted_delay_minutes)+' Min.</strong><button type="button" class="primary-button" data-prediction-action="publish" data-prediction-id="'+esc(prediction.id)+'">Fahrgäste informieren</button><button type="button" class="secondary-button" data-prediction-action="dismiss" data-prediction-id="'+esc(prediction.id)+'">Nicht informieren</button></div>':'<div class="status-detail-note">Fahrgastinformation: '+(prediction.passenger_info_status==="published"?"Freigegeben":"Nicht veröffentlicht")+'</div>'):"";
+    const predictionAction=prediction?(prediction.passenger_info_status==="pending"?'<div class="status-detail-actions"><strong>Verspätungsprognose: +'+Number(prediction.predicted_delay_minutes)+' Min.</strong><button type="button" class="primary-button" data-prediction-action="publish" data-prediction-id="'+esc(prediction.id)+'">Fahrgäste informieren</button><button type="button" class="secondary-button" data-prediction-action="dismiss" data-prediction-id="'+esc(prediction.id)+'">Fahrgäste nicht informieren</button></div>':'<div class="status-detail-note">Fahrgastinformation: '+(prediction.passenger_info_status==="published"?"Freigegeben":"Nicht veröffentlicht")+'</div>'):"";
     const turnOptions=trip&&!trip.sev?rows.slice(0,-1).map(r=>'<option value="'+esc(r.stop_id)+'">'+esc(r.avg_stops?.name||state.stops.find(x=>x.id===r.stop_id)?.name||"Haltestelle")+'</option>').join(""):"";
     const turnAction=turnOptions?'<div class="status-detail-actions"><strong>Fahrt vorzeitig beenden</strong><p>Lege eine neue Endhaltestelle für diese Fahrt fest.</p><select data-short-turn-stop><option value="">Neue Endhaltestelle auswählen …</option>'+turnOptions+'</select><button type="button" class="primary-button" data-short-turn-save data-trip-id="'+esc(trip.id)+'" data-vehicle-id="'+esc(vehicle.id)+'">Fahrt hier beenden</button></div>':"";
 
@@ -252,7 +252,9 @@
     if(endIndex<0||endIndex>=rows.length-1){$("statusboard-connection").textContent="Die ausgewählte Haltestelle ist keine gültige vorzeitige Endhaltestelle.";return;}
     const line=state.lines.find(x=>x.id===trip.line_id),stopName=rows[endIndex].avg_stops?.name||state.stops.find(x=>x.id===stopId)?.name||"Haltestelle";
     const now=new Date().toISOString();
-    let incident=state.incidents.find(x=>x.vehicle_id===vehicleId&&x.status!=="resolved")||state.incidents.find(x=>x.line_id===trip.line_id&&x.status!=="resolved");
+    const existingDisposition=state.dispositions.find(x=>x.trip_id===tripId&&x.status==="active");
+    let incident=existingDisposition?state.incidents.find(x=>x.id===existingDisposition.incident_id):null;
+    incident=incident||state.incidents.find(x=>x.vehicle_id===vehicleId&&x.status!=="resolved")||state.incidents.find(x=>x.line_id===trip.line_id&&x.status!=="resolved");
     if(!incident){
       const {data,error}=await db().from("avg_incidents").insert({operator_id:operatorId,line_id:trip.line_id,vehicle_id:vehicleId,title:"Disposition Statusplan · vorzeitige Fahrtbeendigung",description:"Manuell durch die Disposition im Fahrzeug-Statusplan angeordnet.",severity:"warning",status:"open",started_at:now,source_type:"leitstelle",source_name:"AVG-Statusplan",confirmation_status:"confirmed",affected_area:stopName}).select("id,title,line_id,vehicle_id,affected_area,status").single();
       if(error){$("statusboard-connection").textContent="Betriebsmaßnahme konnte nicht angelegt werden: "+error.message;return;}
