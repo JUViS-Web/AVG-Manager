@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = {stops:[],notices:[],channel:null,departures:[],lines:[],trips:[],calendars:[],dispositions:[],specialOverrides:[],specialSettings:null,specialChannel:null,endStopSequences:new Map()};
+  const state = {stops:[],notices:[],channel:null,departures:[],lines:[],trips:[],calendars:[],dispositions:[],specialOverrides:[],specialSettings:null,specialChannel:null,endStopSequences:new Map(),loading:false,loaded:false,dataLoading:false};
   const safe = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const stopName = id => state.stops.find(s=>s.id===id)?.name || "Alle Haltestellen";
   const statusLabel = {draft:"Entwurf",published:"Veröffentlicht",expired:"Abgelaufen"};
@@ -177,23 +177,36 @@
     state.notices=state.notices.filter(n=>n.id!==id);render();feedback("Hinweis gelöscht.");
   }
   async function load(){
-    if(!db())return;
+    if(!db()||state.loading||state.loaded)return;
+    state.loading=true;
     try{
       const [stops,notices]=await Promise.all([
         db().from("avg_stops").select("id,name,public_code").eq("operator_id",operatorId).order("name"),
         db().from("avg_passenger_notices").select("*").eq("operator_id",operatorId).order("created_at",{ascending:false})
       ]);
       if(stops.error||notices.error)throw stops.error||notices.error;
-      state.stops=stops.data||[];state.notices=notices.data||[];fillStops();render();await loadDepartures();
-      state.channel=db().channel("avg-passenger-notices").on("postgres_changes",{event:"*",schema:"public",table:"avg_passenger_notices",filter:"operator_id=eq."+operatorId},()=>{loadDataOnly().then(()=>loadDepartures()).catch(error=>console.warn("Fahrgastanzeige aktualisieren:",error.message));}).subscribe();
-      state.specialChannel=db().channel("avg-passenger-special-timetable")
-        .on("postgres_changes",{event:"*",schema:"public",table:"avg_special_timetable",filter:"operator_id=eq."+operatorId},()=>loadDepartures().catch(error=>console.warn("Sonderfahrplan aktualisieren:",error.message)))
-        .on("postgres_changes",{event:"*",schema:"public",table:"avg_special_timetable_settings",filter:"operator_id=eq."+operatorId},()=>loadDepartures().catch(error=>console.warn("Betriebstag aktualisieren:",error.message))).subscribe();
+      state.stops=stops.data||[];state.notices=notices.data||[];fillStops();render();state.loaded=true;
+      if(!state.channel){
+        state.channel=db().channel("avg-passenger-notices")
+          .on("postgres_changes",{event:"*",schema:"public",table:"avg_passenger_notices",filter:"operator_id=eq."+operatorId},()=>{loadDataOnly().catch(error=>console.warn("Fahrgastanzeige aktualisieren:",error.message));})
+          .subscribe();
+      }
+      if(!state.specialChannel){
+        state.specialChannel=db().channel("avg-passenger-special-timetable")
+          .on("postgres_changes",{event:"*",schema:"public",table:"avg_special_timetable",filter:"operator_id=eq."+operatorId},()=>{if($("view-control")?.classList.contains("active"))loadDepartures().catch(error=>console.warn("Sonderfahrplan aktualisieren:",error.message));})
+          .on("postgres_changes",{event:"*",schema:"public",table:"avg_special_timetable_settings",filter:"operator_id=eq."+operatorId},()=>{if($("view-control")?.classList.contains("active"))loadDepartures().catch(error=>console.warn("Betriebstag aktualisieren:",error.message));})
+          .subscribe();
+      }
+      // Die Fahrgasttafel darf das Laden der Verwaltungsoberfläche nicht blockieren.
+      if($("view-control")?.classList.contains("active"))loadDepartures().catch(error=>console.warn("Abfahrten konnten nicht geladen werden:",error.message));
     }catch(error){feedback("Fahrgastinformationen konnten nicht geladen werden: "+error.message,true);}
+    finally{state.loading=false;}
   }
   async function loadDataOnly(){
-    const {data,error}=await db().from("avg_passenger_notices").select("*").eq("operator_id",operatorId).order("created_at",{ascending:false});
-    if(error){feedback(error.message,true);return;}state.notices=data||[];render();
+    if(state.dataLoading)return;state.dataLoading=true;
+    try{const {data,error}=await db().from("avg_passenger_notices").select("*").eq("operator_id",operatorId).order("created_at",{ascending:false});
+      if(error)throw error;state.notices=data||[];render();
+    }catch(error){feedback(error.message,true);}finally{state.dataLoading=false;}
   }
   function init(){
     if(!db())return;
