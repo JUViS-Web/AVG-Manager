@@ -10,6 +10,7 @@
   const stopName = id => state.stops.find(x=>x.id===id)?.name || "Haltestelle";
   const statusLabel = {reported:"Eingegangen",checking:"Wird geprüft",planned:"Umplanung vorbereitet",active:"Aktiv",completed:"Abgeschlossen",cancelled:"Zurückgezogen"};
   const actionLabel = {cancel_trip:"Fahrt streichen",skip_stop:"Haltestelle auslassen",replacement_stop:"Ersatzhaltestelle",detour:"Umleitung",tram_sev:"Schienenersatzverkehr (SEV)",bus_reroute:"Busumleitung"};
+  function operatingDate(){const raw=$("operating-date")?.textContent||"";const p=raw.split(".");return p.length===3?p[2]+"-"+p[1]+"-"+p[0]:new Date().toISOString().slice(0,10);}
   async function loadBase(){
     const [lines,stops,lineStops,trips] = await Promise.all([
       db().from("avg_lines").select("id,line_number,name,mode").eq("operator_id",operatorId).order("line_number"),
