@@ -18,8 +18,8 @@
         db().from("avg_daily_trip_assignments").select("*").eq("operator_id",operatorId).eq("service_date",day).eq("status","active").order("created_at",{ascending:false}).limit(500),
         db().from("avg_trips").select("id,trip_number,line_id,scheduled_departure_time,scheduled_arrival_time").eq("operator_id",operatorId).limit(5000),
         db().from("avg_lines").select("id,line_number,mode").eq("operator_id",operatorId),
-        db().from("avg_vehicles").select("id,fleet_number,mode,status,odometer_km,next_service_due_km,next_service_due_date").eq("operator_id",operatorId).order("fleet_number"),
-        db().from("avg_employees").select("id,first_name,last_name,personnel_number").eq("operator_id",operatorId)
+        db().from("avg_vehicles").select("id,fleet_number,mode,status,vehicle_type,odometer_km,next_service_due_km,next_service_due_date").eq("operator_id",operatorId).order("fleet_number"),
+        db().from("avg_employees").select("id,first_name,last_name,personnel_number,qualifications,employment_status").eq("operator_id",operatorId)
       ]);
       for(const x of [d,a,t,l,v,e])if(x.error)throw x.error;
       state.decisions=d.data||[];state.assignments=a.data||[];state.trips=t.data||[];state.lines=l.data||[];state.vehicles=v.data||[];state.employees=e.data||[];
@@ -36,9 +36,13 @@
     $("agent-unavailable").textContent=unavailable.length;$("agent-maintenance-due").textContent=due.length;
     $("agent-assignment-tag").textContent=state.assignments.length+" ZUWEISUNGEN";
     $("agent-decision-table").innerHTML=state.decisions.length?state.decisions.map(d=>{
-      const t=state.trips.find(x=>x.id===d.trip_id);
+      const t=state.trips.find(x=>x.id===d.trip_id),line=state.lines.find(x=>x.id===t?.line_id),mode=line?.mode||d.details?.required_mode;
       const status=d.status==="implemented"?"Umgesetzt":d.status==="resolved"?"Erledigt":d.status==="open"?"Offen":d.status;
-      return '<tr><td>'+esc(t?.trip_number||d.trip_id?.slice(0,8)||"—")+'</td><td>'+esc(d.reason)+'</td><td>'+esc(fleetNo(d.assigned_vehicle_id))+'</td><td>'+esc(employeeName(d.assigned_driver_id))+'</td><td><span class="agent-status '+(d.status==="open"?"warning":"good")+'">'+esc(status)+'</span></td><td>'+(d.status==="open"?'<button class="text-button" data-resolve="'+d.id+'">Als geprüft markieren</button>':"—")+'</td></tr>';
+      const vehicles=state.vehicles.filter(v=>v.status==="available"&&v.mode===mode);
+      const drivers=state.employees.filter(e=>e.employment_status==="active"&&(e.qualifications||[]).includes(mode==="tram"?"tram_driver":"bus_driver"));
+      const vehicleOptions='<option value="">Fahrzeug wählen …</option>'+vehicles.map(v=>'<option value="'+v.id+'" '+(v.id===(d.original_vehicle_id||d.assigned_vehicle_id)?"selected":"")+'>'+(v.mode==="tram"?"Tram ":"Bus ")+String(v.fleet_number).padStart(3,"0")+(v.vehicle_type?" · "+esc(v.vehicle_type):"")+'</option>').join("");
+      const driverOptions='<option value="">Fahrer wählen …</option>'+drivers.map(e=>'<option value="'+e.id+'" '+(e.id===(d.original_driver_id||d.assigned_driver_id)?"selected":"")+'>'+esc(e.first_name+" "+e.last_name)+(e.personnel_number?" · "+esc(e.personnel_number):"")+'</option>').join("");
+      return '<tr><td><strong>'+esc(t?.trip_number||d.trip_id?.slice(0,8)||"—")+'</strong><br><small>'+esc(lineNo(t?.line_id))+' · '+esc(String(t?.scheduled_departure_time||"").slice(0,5))+'–'+esc(String(t?.scheduled_arrival_time||"").slice(0,5))+'</small></td><td>'+esc(d.reason)+'</td><td>'+esc(fleetNo(d.assigned_vehicle_id))+'</td><td>'+esc(employeeName(d.assigned_driver_id))+'</td><td><span class="agent-status '+(d.status==="open"?"warning":"good")+'">'+esc(status)+'</span></td><td>'+(d.status==="open"?'<div class="agent-decision-editor"><label>Fahrzeug<select data-decision-vehicle="'+d.id+'">'+vehicleOptions+'</select></label><label>Fahrer<select data-decision-driver="'+d.id+'">'+driverOptions+'</select></label><div><button class="primary-button" data-assign-decision="'+d.id+'">Konflikt lösen</button><button class="text-button" data-resolve="'+d.id+'">Als geprüft schließen</button></div></div>':"—")+'</td></tr>';
     }).join(""):'<tr><td colspan="6" class="table-empty">Keine Dispositionsentscheidungen für diesen Tag.</td></tr>';
     $("agent-assignment-table").innerHTML=state.assignments.length?state.assignments.map(a=>{
       const t=state.trips.find(x=>x.id===a.trip_id);
@@ -50,6 +54,7 @@
       return '<tr><td><strong>'+esc(fleetNo(v.id))+'</strong></td><td>'+esc(({available:"Einsatzbereit",in_service:"Im Einsatz",maintenance:"Werkstatt",out_of_service:"Außer Betrieb",retired:"Ausgemustert"})[v.status]||v.status)+'</td><td><input class="agent-km" type="number" min="0" data-km="'+v.id+'" value="'+Number(v.odometer_km||0)+'"></td><td><input class="agent-due-km" type="number" min="0" data-due-km="'+v.id+'" value="'+esc(dueKm)+'" placeholder="Nicht festgelegt"></td><td><input class="agent-due-date" type="date" data-due-date="'+v.id+'" value="'+esc(dueDate)+'"></td><td><button class="text-button" data-save-vehicle="'+v.id+'">Speichern</button></td></tr>';
     }).join("");
     $("agent-decision-table").querySelectorAll("[data-resolve]").forEach(b=>b.addEventListener("click",()=>resolveDecision(b.dataset.resolve)));
+    $("agent-decision-table").querySelectorAll("[data-assign-decision]").forEach(b=>b.addEventListener("click",()=>assignDecision(b.dataset.assignDecision)));
     $("agent-maintenance-table").querySelectorAll("[data-save-vehicle]").forEach(b=>b.addEventListener("click",()=>saveVehicle(b.dataset.saveVehicle)));
   }
   async function scan(){
@@ -62,6 +67,17 @@
       await load();
     }catch(err){feedback.textContent="Prüfung fehlgeschlagen: "+err.message;}
     finally{button.disabled=false;}
+  }
+  async function assignDecision(id){
+    const row=$("agent-decision-table");
+    const vehicleId=row.querySelector('[data-decision-vehicle="'+id+'"]')?.value;
+    const driverId=row.querySelector('[data-decision-driver="'+id+'"]')?.value;
+    if(!vehicleId||!driverId){setStatus("Bitte Fahrzeug und Fahrer auswählen.",true);return;}
+    setStatus("Konfliktlösung wird geprüft …");
+    const {data,error}=await db().rpc("avg_manual_assign_dispatch",{p_decision_id:id,p_vehicle_id:vehicleId,p_driver_id:driverId});
+    if(error){setStatus("Zuweisung abgelehnt: "+error.message,true);return;}
+    setStatus("Konflikt erfolgreich gelöst. Fahrzeug und Fahrer wurden tagesbezogen zugewiesen.");
+    await load();
   }
   async function resolveDecision(id){
     const {error}=await db().from("avg_dispatch_decisions").update({status:"resolved",resolved_at:new Date().toISOString()}).eq("id",id);
