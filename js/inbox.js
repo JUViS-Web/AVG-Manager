@@ -74,7 +74,7 @@
     if(!db())return;
     $("inbox-refresh").addEventListener("click",load);
     ["inbox-type-filter","inbox-status-filter","inbox-search"].forEach(id=>$(id).addEventListener(id==="inbox-search"?"input":"change",render));
-    load();
+    window.addEventListener("avg:view-opened",event=>{if(event.detail?.name==="inbox")load();});
     state.channel=db().channel("avg-event-inbox-live")
       .on("postgres_changes",{event:"*",schema:"public",table:"avg_event_inbox",filter:"operator_id=eq."+operatorId},load)
       .subscribe();
