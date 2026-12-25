@@ -980,3 +980,9 @@ body.avg-live-map-mode .leaflet-control-attribution{font-size:9px}
 .ops-sev-table td{white-space:normal;min-width:90px}
 .ops-sev-table td:nth-child(1),.ops-sev-table td:nth-child(2){white-space:nowrap}
 @media(max-width:760px){.ops-fleet-summary{gap:6px}.ops-fleet-summary span{font-size:11px;padding:7px 8px}}
+
+.ops-mileage-log{margin-top:16px}
+.ops-mileage-log h3{font-size:13px;font-weight:650;margin:0 0 8px}
+.ops-mileage-table{width:100%;border-collapse:collapse;min-width:620px;font-size:11px}
+.ops-mileage-table th,.ops-mileage-table td{padding:8px 10px;border-bottom:1px solid var(--border,#e1e4e8);text-align:left;white-space:nowrap}
+.ops-mileage-table th{background:var(--surface-2,#f7f8fa);color:var(--muted,#667085);font-weight:650}
