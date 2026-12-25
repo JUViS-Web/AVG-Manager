@@ -137,7 +137,7 @@
     const event=eventsFor(vehicle,active);
     const radio=radioFor(vehicle);
     const cancelled=active&&specialCancelled(active.id);
-    const status=cancelled?{key:"white",label:"Ausfall",delay:null}:radio?{key:"blue",label:"Sprechwunsch",detail:radio.content,delay:null}:trip?statusFor(vehicle,trip,disposition,event,radio):{key:"white",label:vehicle.status==="maintenance"?"Werkstatt":vehicle.status==="out_of_service"?"Außer Betrieb":next?"Nächste Fahrt":"Betriebshof",delay:null};
+    const status=cancelled?{key:"white",label:"Ausfall",delay:null}:radio?{key:"blue",label:"Sprechwunsch",detail:radio.content,delay:null}:trip?statusFor(vehicle,trip,disposition,event,null):{key:"white",label:vehicle.status==="maintenance"?"Werkstatt":vehicle.status==="out_of_service"?"Außer Betrieb":next?"Nächste Fahrt":"Betriebshof",delay:null};
     const line=active?state.lines.find(x=>x.id===active.line_id):null;
     const stops=active&&!active.sev?stopRows(active.id):[];
     const sevStart=active?.sev?state.stops.find(s=>s.id===active.start_stop_id)?.name:null;
