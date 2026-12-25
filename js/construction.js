@@ -12,30 +12,70 @@
   const actionLabel = {cancel_trip:"Fahrt streichen",skip_stop:"Haltestelle auslassen",replacement_stop:"Ersatzhaltestelle",detour:"Umleitung",tram_sev:"Schienenersatzverkehr (SEV)",bus_reroute:"Busumleitung"};
   function operatingDate(){const raw=$("operating-date")?.textContent||"";const p=raw.split(".");return p.length===3?p[2]+"-"+p[1]+"-"+p[0]:new Date().toISOString().slice(0,10);}
   async function loadBase(){
-    const [lines,stops,lineStops,trips] = await Promise.all([
-      db().from("avg_lines").select("id,line_number,name,mode").eq("operator_id",operatorId).order("line_number"),
-      db().from("avg_stops").select("id,name,latitude,longitude").eq("operator_id",operatorId).order("name"),
-      db().from("avg_line_stops").select("line_id,stop_id,direction,stop_sequence"),
-      db().from("avg_trips").select("id,line_id,trip_number,direction,scheduled_departure_time,scheduled_arrival_time,calendar_id,status").eq("operator_id",operatorId).order("scheduled_departure_time").limit(5000)
+    const [lines,stops]=await Promise.all([
+      db().from("avg_lines").select("id,line_number,name,mode,status,route_geometry").eq("operator_id",operatorId).order("line_number"),
+      db().from("avg_stops").select("id,name,latitude,longitude").eq("operator_id",operatorId).order("name")
     ]);
-    for(const x of [lines,stops,lineStops,trips])if(x.error)throw x.error;
-    state.lines=lines.data||[];state.stops=stops.data||[];state.lineStops=lineStops.data||[];state.trips=trips.data||[];
-    $("construction-line").innerHTML='<option value="">Alle betroffenen Linien</option>'+state.lines.map(x=>'<option value="'+x.id+'">'+safe(x.line_number)+' · '+safe(x.name||"")+'</option>').join("");
+    if(lines.error)throw lines.error;if(stops.error)throw stops.error;
+    state.lines=lines.data||[];state.stops=stops.data||[];
+    const lineIds=state.lines.map(x=>x.id);
+    if(lineIds.length){
+      const linked=await db().from("avg_line_stops").select("line_id,stop_id,direction,stop_sequence").in("line_id",lineIds).order("stop_sequence");
+      if(linked.error)throw linked.error;
+      state.lineStops=linked.data||[];
+    }else state.lineStops=[];
+    state.trips=[];
+    const pageSize=1000;
+    for(let from=0;;from+=pageSize){
+      const page=await db().from("avg_trips").select("id,line_id,trip_number,direction,scheduled_departure_time,scheduled_arrival_time,calendar_id,status")
+        .eq("operator_id",operatorId).order("scheduled_departure_time").range(from,from+pageSize-1);
+      if(page.error)throw page.error;
+      state.trips.push(...(page.data||[]));
+      if(!page.data||page.data.length<pageSize)break;
+    }
+  }
+  function pointSegmentDistance(point,a,b){
+    const scale=Math.cos(point.lat*Math.PI/180),ax=(a[1]-point.lng)*111320*scale,ay=(a[0]-point.lat)*111320,bx=(b[1]-point.lng)*111320*scale,by=(b[0]-point.lat)*111320;
+    const dx=bx-ax,dy=by-ay,len=dx*dx+dy*dy,t=len?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/len)):0;
+    return Math.hypot(ax+t*dx,ay+t*dy);
+  }
+  function lineNearSite(line,point,radius){
+    const geometry=line.route_geometry&&typeof line.route_geometry==="object"?line.route_geometry:{};
+    return Object.values(geometry).some(route=>Array.isArray(route)&&route.some((p,i)=>i>0&&Array.isArray(p)&&Array.isArray(route[i-1])&&pointSegmentDistance(point,route[i-1],p)<=radius));
   }
   function impact(site){
     const stopIds=new Set(Array.isArray(site.affected_stop_ids)?site.affected_stop_ids:[]);
-    const hasCoords=site.location_latitude!==null&&site.location_latitude!==undefined&&site.location_longitude!==null&&site.location_longitude!==undefined&&Number.isFinite(Number(site.location_latitude))&&Number.isFinite(Number(site.location_longitude));
-    if(hasCoords){
-      const point={lat:Number(site.location_latitude),lng:Number(site.location_longitude)},radius=Math.max(50,Number(site.impact_radius_m)||500);
-      state.stops.filter(s=>s.latitude!==null&&s.latitude!==undefined&&s.longitude!==null&&s.longitude!==undefined&&Number.isFinite(Number(s.latitude))&&Number.isFinite(Number(s.longitude))&&distance(point,{lat:Number(s.latitude),lng:Number(s.longitude)})<=radius).forEach(s=>stopIds.add(s.id));
-    }
-    const stops=state.stops.filter(s=>stopIds.has(s.id));
-    const validLineIds=new Set(state.lines.map(x=>x.id));
-    const lineIds=new Set(state.lineStops.filter(x=>stopIds.has(x.stop_id)&&validLineIds.has(x.line_id)).map(x=>x.line_id));
+    const validLineIds=new Set(state.lines.map(x=>x.id)),lineIds=new Set();
     if(Array.isArray(site.affected_line_ids))site.affected_line_ids.forEach(id=>{if(validLineIds.has(id))lineIds.add(id);});
+    const hasCoords=site.location_latitude!=null&&site.location_longitude!=null&&Number.isFinite(Number(site.location_latitude))&&Number.isFinite(Number(site.location_longitude));
+    let point=null,radius=Math.max(50,Number(site.impact_radius_m)||500);
+    if(hasCoords){
+      point={lat:Number(site.location_latitude),lng:Number(site.location_longitude)};
+      state.stops.filter(x=>x.latitude!=null&&x.longitude!=null&&distance(point,{lat:Number(x.latitude),lng:Number(x.longitude)})<=radius).forEach(x=>stopIds.add(x.id));
+      state.lines.filter(line=>lineNearSite(line,point,radius+75)).forEach(line=>lineIds.add(line.id));
+    }
+    state.lineStops.filter(x=>stopIds.has(x.stop_id)&&validLineIds.has(x.line_id)).forEach(x=>lineIds.add(x.line_id));
     const lines=state.lines.filter(x=>lineIds.has(x.id));
+    if(point&&lines.length){
+      const linkedStopIds=new Set(state.lineStops.filter(x=>lineIds.has(x.line_id)).map(x=>x.stop_id));
+      const linkedStops=state.stops.filter(x=>linkedStopIds.has(x.id)&&x.latitude!=null&&x.longitude!=null)
+        .map(x=>({stop:x,distance:distance(point,{lat:Number(x.latitude),lng:Number(x.longitude)})})).sort((a,b)=>a.distance-b.distance);
+      linkedStops.filter(x=>x.distance<=Math.max(radius*3,1500)).slice(0,12).forEach(x=>stopIds.add(x.stop.id));
+      if(![...stopIds].some(id=>linkedStopIds.has(id)))linkedStops.slice(0,Math.min(2,linkedStops.length)).forEach(x=>stopIds.add(x.stop.id));
+    }
+    const stops=state.stops.filter(x=>stopIds.has(x.id));
     const trips=state.trips.filter(t=>lineIds.has(t.line_id)&&t.status!=="cancelled");
     return {stops,lines,trips};
+  }
+  function updateTripPicker(form){
+    const lineSelect=form.elements.line_id,tripSelect=form.elements.trip_id;
+    if(!lineSelect||!tripSelect)return;
+    const lineId=lineSelect.value,current=tripSelect.value;
+    const trips=lineId?state.trips.filter(t=>t.line_id===lineId&&t.status!=="cancelled"):[];
+    tripSelect.innerHTML='<option value="">'+(lineId?'Alle Fahrten dieser Linie':'Zuerst eine betroffene Linie wählen')+'</option>'+
+      trips.map(t=>'<option value="'+t.id+'">'+safe(lineName(t.line_id))+' · '+safe(t.trip_number||t.id.slice(0,8))+' · '+safe(String(t.scheduled_departure_time||"").slice(0,5))+' · Richtung '+safe(t.direction||"—")+'</option>').join("");
+    tripSelect.disabled=!lineId;
+    if(trips.some(t=>t.id===current))tripSelect.value=current;
   }
   async function load(showNew=false){
     if(state.loading)return;state.loading=true;
@@ -72,8 +112,8 @@
       const lines=im.lines.map(x=>x.line_number).join(", ")||"Keine Linie automatisch erkannt";
       const stops=im.stops.map(x=>x.name).join(", ")||"Keine Haltestelle im Suchradius";
       const start=site.starts_at?new Date(site.starts_at).toLocaleString("de-DE"):"Beginn offen",end=site.ends_at?new Date(site.ends_at).toLocaleString("de-DE"):"Ende offen";
-      const options=state.lines.map(x=>'<option value="'+x.id+'">'+safe(x.line_number)+' · '+safe(x.name||"")+'</option>').join("");
-      const tripOptions=im.trips.slice(0,200).map(x=>'<option value="'+x.id+'">'+safe(lineName(x.line_id))+' · '+safe(x.trip_number||x.id.slice(0,8))+' · '+safe(String(x.scheduled_departure_time||"").slice(0,5))+'</option>').join("");
+      const availableLines=im.lines.length?im.lines:state.lines;
+      const options=availableLines.map(x=>'<option value="'+x.id+'">'+safe(x.line_number)+' · '+safe(x.name||"")+(im.lines.length?"":" · manuelle Auswahl")+'</option>').join("");
       const stopOptions=im.stops.map(x=>'<option value="'+x.id+'">'+safe(x.name)+'</option>').join("");
       const allStopOptions=state.stops.map(x=>'<option value="'+x.id+'">'+safe(x.name)+'</option>').join("");
       return '<article class="construction-site" id="construction-'+site.id+'"><header><div><span class="construction-severity '+safe(site.severity)+'">'+safe(site.severity==="critical"?"Betriebsbehindernd":site.severity==="info"?"Information":"Störung")+'</span><h3>'+safe(site.title)+'</h3><small>'+safe(statusLabel[site.status]||site.status)+' · '+safe(site.location_address||site.affected_area||"Standort offen")+'</small></div><div class="construction-site-actions"><select data-site-status="'+site.id+'" aria-label="Baustellenstatus"><option value="reported" '+(site.status==="reported"?"selected":"")+'>Eingegangen</option><option value="checking" '+(site.status==="checking"?"selected":"")+'>Wird geprüft</option><option value="planned" '+(site.status==="planned"?"selected":"")+'>Umplanung vorbereitet</option><option value="active" '+(site.status==="active"?"selected":"")+'>Aktiv</option><option value="completed" '+(site.status==="completed"?"selected":"")+'>Abgeschlossen</option><option value="cancelled" '+(site.status==="cancelled"?"selected":"")+'>Zurückgezogen</option></select></div></header>'+
@@ -82,8 +122,8 @@
       '<div class="construction-impact"><strong>Automatische Betroffenheitsanalyse</strong><span><b>Linien:</b> '+safe(lines)+'</span><span><b>Haltestellen:</b> '+safe(stops)+'</span><span><b>Fahrten auf diesen Linien:</b> '+im.trips.length+' (Näherungswert; Fahrtabschnitte bitte prüfen)</span></div>'+
       '<details class="construction-planning" open><summary>Disposition planen · '+measures.length+' Maßnahmen</summary>'+
       '<form class="construction-measure-form" data-measure-form="'+site.id+'"><label>Maßnahme<select name="action_type" required>'+Object.entries(actionLabel).map(([v,l])=>'<option value="'+v+'">'+l+'</option>').join("")+'</select></label>'+
-      '<label>Linie<select name="line_id"><option value="">Linie auswählen</option>'+options+'</select></label>'+
-      '<label>Betroffene Fahrt<select name="trip_id"><option value="">Alle / keine Einzelfahrt</option>'+tripOptions+'</select></label>'+
+      '<label>Betroffene Linie<select name="line_id" required data-measure-line><option value="">Betroffene Linie auswählen</option>'+options+'</select></label>'+
+      '<label>Betroffene Fahrt<select name="trip_id" data-trip-picker disabled><option value="">Zuerst eine betroffene Linie wählen</option></select></label>'+
       '<label>Haltestelle<select name="affected_stop_id"><option value="">Keine konkrete Haltestelle</option>'+stopOptions+'</select></label>'+
       '<label>SEV Start-Haltestelle<select name="sev_start_stop_id"><option value="">Start wählen …</option>'+allStopOptions+'</select></label>'+
       '<label>SEV End-Haltestelle<select name="sev_end_stop_id"><option value="">Ziel wählen …</option>'+allStopOptions+'</select></label>'+
@@ -98,6 +138,7 @@
       (measures.length?'<div class="construction-measures">'+measures.map(m=>'<div class="construction-measure"><div><strong>'+safe(actionLabel[m.action_type]||m.action_type)+'</strong><small>'+safe(m.line_id?lineName(m.line_id):"Linie offen")+(m.trip_id?" · Fahrt "+safe(state.trips.find(t=>t.id===m.trip_id)?.trip_number||"zugeordnet"):"")+(m.affected_stop_id?" · "+safe(stopName(m.affected_stop_id)):"")+'</small>'+(m.replacement_stop_name?'<small>Ersatz: '+safe(m.replacement_stop_name)+'</small>':"")+(m.detour_description?'<p>'+safe(m.detour_description)+'</p>':"")+(m.passenger_information?'<p>Fahrgastinfo: '+safe(m.passenger_information)+'</p>':"")+(m.action_type==="tram_sev"?'<p>SEV-Fahrten: '+state.sevRuns.filter(r=>r.measure_id===m.id).length+' · zugewiesen: '+state.sevRuns.filter(r=>r.measure_id===m.id&&["assigned","active","completed"].includes(r.status)).length+'</p>':"")+'</div><div><span class="measure-status">'+safe(m.status==="draft"?"Entwurf":m.status==="approved"?"Freigegeben":m.status==="active"?"Betrieblich übernommen":"Abgebrochen")+'</span>'+(m.status!=="active"?'<button type="button" class="primary-button" data-apply-measure="'+m.id+'">Betrieblich übernehmen</button>':'<small>Übernommen am '+safe(m.applied_at?new Date(m.applied_at).toLocaleString("de-DE"):"—")+'</small>')+'<button type="button" class="control-action" data-measure-delete="'+m.id+'">Entfernen</button></div></div>').join("")+'</div>':"")+
       '</details></article>';
     }).join("");
+    host.querySelectorAll("[data-measure-form]").forEach(updateTripPicker);
   }
   async function createSite(form){
     const f=new FormData(form),lat=f.get("location_latitude"),lng=f.get("location_longitude");
@@ -205,10 +246,10 @@
     if(!$("construction-site-list")||!db())return;
     $("construction-create-form").addEventListener("submit",async e=>{e.preventDefault();try{await createSite(e.currentTarget);}catch(err){say(err.message,true);}});
     $("construction-refresh").addEventListener("click",()=>load());
-    $("construction-site-list").addEventListener("change",async e=>{const id=e.target.dataset.siteStatus;if(!id)return;const {error}=await db().from("avg_construction_sites").update({status:e.target.value,updated_at:new Date().toISOString()}).eq("id",id);if(error){say(error.message,true);return;}await load();});
+    $("construction-site-list").addEventListener("change",async e=>{if(e.target.matches("[data-measure-line]")){updateTripPicker(e.target.closest("[data-measure-form]"));return;}const id=e.target.dataset.siteStatus;if(!id)return;const {error}=await db().from("avg_construction_sites").update({status:e.target.value,updated_at:new Date().toISOString()}).eq("id",id);if(error){say(error.message,true);return;}await load();});
     $("construction-site-list").addEventListener("submit",async e=>{const form=e.target.closest("[data-measure-form]");if(!form)return;e.preventDefault();try{await saveMeasure(form);}catch(err){say(err.message,true);}});
     $("construction-site-list").addEventListener("click",async e=>{const applyId=e.target.dataset.applyMeasure;if(applyId){e.target.disabled=true;try{await applyMeasure(applyId);}catch(err){say("Übernahme fehlgeschlagen: "+err.message,true);e.target.disabled=false;}return;}const id=e.target.dataset.measureDelete;if(id){const {error}=await db().from("avg_construction_measures").delete().eq("id",id);if(error){say(error.message,true);return;}await load();return;}const site=e.target.dataset.focusSite;if(site){$("construction-arrival-popup").hidden=true;$("construction-"+site)?.scrollIntoView({behavior:"smooth",block:"center"});}});
-    load();
+    (async()=>{try{await loadBase();await load();$("construction-status").textContent="Datenverbindung aktiv · "+state.lines.length+" Linien · "+state.stops.length+" Haltestellen · "+state.trips.length+" Fahrten";}catch(error){console.error("AVG Baustellen-Stammdaten:",error);$("construction-status").textContent="Stammdatenfehler";say("Linien, Haltestellen oder Fahrten konnten nicht geladen werden: "+error.message,true);}})();
     state.channel=db().channel("avg-construction-live").on("postgres_changes",{event:"*",schema:"public",table:"avg_construction_sites",filter:"operator_id=eq."+operatorId},()=>load(true)).on("postgres_changes",{event:"*",schema:"public",table:"avg_construction_measures",filter:"operator_id=eq."+operatorId},()=>load()).subscribe();
     window.setInterval(()=>load(),30000);
   }
