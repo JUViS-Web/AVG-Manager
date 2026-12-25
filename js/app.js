@@ -46,6 +46,7 @@ function openView(name) {
   if (name === "operations") showOperationsSection(document.querySelector(".operations-subtabs .subtab.active")?.dataset.opsTarget || "ops-incidents-panel");
   if (name === "control") showControlSection(document.querySelector(".subtab.active")?.dataset.controlTarget || "control-map-section");
   if (name === "vehicles" && typeof loadVehicles === "function") loadVehicles();
+  window.dispatchEvent(new CustomEvent("avg:view-opened",{detail:{name}}));
 }
 
 const liveMapMode = new URLSearchParams(window.location.search).get("livemap") === "1";
