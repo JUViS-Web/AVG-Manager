@@ -97,7 +97,7 @@
     $("agent-service-date").addEventListener("change",load);
     $("agent-scan").addEventListener("click",scan);
     window.addEventListener("avg:view-opened",event=>{if(event.detail?.name==="dispatch-agent")load();});
-    db().channel("avg-dispatch-agent-live").on("postgres_changes",{event:"*",schema:"public",table:"avg_dispatch_decisions",filter:"operator_id=eq."+operatorId},load).on("postgres_changes",{event:"*",schema:"public",table:"avg_daily_trip_assignments",filter:"operator_id=eq."+operatorId},load).subscribe();
+    db().channel("avg-dispatch-agent-live").on("postgres_changes",{event:"*",schema:"public",table:"avg_dispatch_decisions",filter:"operator_id=eq."+operatorId},()=>{if($("view-dispatch-agent")?.classList.contains("active"))load();}).on("postgres_changes",{event:"*",schema:"public",table:"avg_daily_trip_assignments",filter:"operator_id=eq."+operatorId},()=>{if($("view-dispatch-agent")?.classList.contains("active"))load();}).subscribe();
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
 })();
