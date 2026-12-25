@@ -423,9 +423,6 @@
         vehicleIds.add(trip.vehicle_id);
       }
     });
-    if(!hasWindow&&!vehicleIds.size&&incident.line_id){
-      state.trips.filter(t=>t.line_id===incident.line_id&&t.vehicle_id&&t.status!=="cancelled"&&!specialTripCancelled(t.id)).forEach(t=>vehicleIds.add(t.vehicle_id));
-    }
     const vehicles=state.vehicles.filter(v=>vehicleIds.has(v.id)&&!["maintenance","out_of_service","retired"].includes(v.status));
     return {location,stops:[...stopMap.values()].sort((a,b)=>a.distance-b.distance),lines:impactedLines,vehicles,radius};
   }
@@ -451,7 +448,7 @@
       const when=new Date(i.started_at).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
       const impact=incidentImpact(i);
       const hasWindow=!!(i.valid_from_time&&i.valid_until_time);
-      const targets=impact.vehicles.length?impact.vehicles:(hasWindow?[]:state.vehicles.filter(v=>v.status==="in_service"&&(line? v.mode===line.mode : v.mode==="bus")));
+      const targets=impact.vehicles;
       const validLabel=hasWindow?" · Gültig "+timeOnly(i.valid_from_time)+"–"+timeOnly(i.valid_until_time):" · Zeitlich unbegrenzt";
       const assignments=state.dispatches.filter(d=>d.incident_id===i.id);
       const lineNames=impact.lines.map(x=>x.line_number).join(", ");
