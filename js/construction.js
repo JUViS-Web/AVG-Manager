@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = { sites: [], measures: [], lines: [], stops: [], lineStops: [], trips: [], sevRuns: [], channel: null, known: new Set(), loading: false };
+  const state = { sites: [], measures: [], lines: [], stops: [], lineStops: [], trips: [], sevRuns: [], channel: null, known: new Set(), loading: false, baseLoaded:false };
   const safe = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const say = (message,bad=false) => { const el=$("construction-feedback"); if(el){el.textContent=message;el.className=bad?"feedback-error":"";} };
   const distance = (a,b) => { const r=Math.PI/180,dy=(a.lat-b.lat)*r,dx=(a.lng-b.lng)*r; const q=Math.sin(dy/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dx/2)**2; return 6371000*2*Math.atan2(Math.sqrt(q),Math.sqrt(1-q)); };
@@ -251,9 +251,9 @@
     $("construction-site-list").addEventListener("change",async e=>{if(e.target.matches("[data-measure-line]")){updateTripPicker(e.target.closest("[data-measure-form]"));return;}const id=e.target.dataset.siteStatus;if(!id)return;const {error}=await db().from("avg_construction_sites").update({status:e.target.value,updated_at:new Date().toISOString()}).eq("id",id);if(error){say(error.message,true);return;}await load();});
     $("construction-site-list").addEventListener("submit",async e=>{const form=e.target.closest("[data-measure-form]");if(!form)return;e.preventDefault();try{await saveMeasure(form);}catch(err){say(err.message,true);}});
     $("construction-site-list").addEventListener("click",async e=>{const applyId=e.target.dataset.applyMeasure;if(applyId){e.target.disabled=true;try{await applyMeasure(applyId);}catch(err){say("Übernahme fehlgeschlagen: "+err.message,true);e.target.disabled=false;}return;}const id=e.target.dataset.measureDelete;if(id){const {error}=await db().from("avg_construction_measures").delete().eq("id",id);if(error){say(error.message,true);return;}await load();return;}const site=e.target.dataset.focusSite;if(site){$("construction-arrival-popup").hidden=true;$("construction-"+site)?.scrollIntoView({behavior:"smooth",block:"center"});}});
-    (async()=>{try{await loadBase();await load();$("construction-status").textContent="Datenverbindung aktiv · "+state.lines.length+" Linien · "+state.stops.length+" Haltestellen · "+state.trips.length+" Fahrten";}catch(error){console.error("AVG Baustellen-Stammdaten:",error);$("construction-status").textContent="Stammdatenfehler";say("Linien, Haltestellen oder Fahrten konnten nicht geladen werden: "+error.message,true);}})();
-    state.channel=db().channel("avg-construction-live").on("postgres_changes",{event:"*",schema:"public",table:"avg_construction_sites",filter:"operator_id=eq."+operatorId},()=>load(true)).on("postgres_changes",{event:"*",schema:"public",table:"avg_construction_measures",filter:"operator_id=eq."+operatorId},()=>load()).subscribe();
-    window.setInterval(()=>load(),30000);
+    window.addEventListener("avg:view-opened",async event=>{if(event.detail?.name!=="construction")return;try{if(!state.baseLoaded){await loadBase();state.baseLoaded=true;}await load();$("construction-status").textContent="Datenverbindung aktiv · "+state.lines.length+" Linien · "+state.stops.length+" Haltestellen · "+state.trips.length+" Fahrten";}catch(error){console.error("AVG Baustellen-Stammdaten:",error);$("construction-status").textContent="Stammdatenfehler";say("Linien, Haltestellen oder Fahrten konnten nicht geladen werden: "+error.message,true);}});
+    state.channel=db().channel("avg-construction-live").on("postgres_changes",{event:"*",schema:"public",table:"avg_construction_sites",filter:"operator_id=eq."+operatorId},()=>{if(state.baseLoaded)load(true);}).on("postgres_changes",{event:"*",schema:"public",table:"avg_construction_measures",filter:"operator_id=eq."+operatorId},()=>{if(state.baseLoaded)load();}).subscribe();
+    window.setInterval(()=>{if(state.baseLoaded&&$("view-construction")?.classList.contains("active"))load();},30000);
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
 })();
