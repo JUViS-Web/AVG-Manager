@@ -761,22 +761,21 @@
     $("incident-location-clear").addEventListener("click",clearIncidentLocation);
     $("control-simulate-police").addEventListener("click",simulatePoliceReport);
     if(!state.incidentChannel&&db()){
-      state.incidentChannel=db().channel("avg-incident-inbox").on("postgres_changes",{event:"*",schema:"public",table:"avg_incidents",filter:"operator_id=eq."+operatorId},()=>loadAll()).on("postgres_changes",{event:"*",schema:"public",table:"avg_construction_sites",filter:"operator_id=eq."+operatorId},()=>loadAll()).subscribe();
+      state.incidentChannel=db().channel("avg-incident-inbox").on("postgres_changes",{event:"*",schema:"public",table:"avg_incidents",filter:"operator_id=eq."+operatorId},()=>{if($("view-control")?.classList.contains("active"))loadAll();}).on("postgres_changes",{event:"*",schema:"public",table:"avg_construction_sites",filter:"operator_id=eq."+operatorId},()=>{if($("view-control")?.classList.contains("active"))loadAll();}).subscribe();
     }
     if(!state.specialChannel&&db()){
       state.specialChannel=db().channel("avg-special-timetable-live")
-        .on("postgres_changes",{event:"*",schema:"public",table:"avg_special_timetable",filter:"operator_id=eq."+operatorId},()=>loadAll())
-        .on("postgres_changes",{event:"*",schema:"public",table:"avg_special_timetable_settings",filter:"operator_id=eq."+operatorId},()=>loadAll())
-        .on("postgres_changes",{event:"*",schema:"public",table:"avg_daily_trip_assignments",filter:"operator_id=eq."+operatorId},()=>loadAll()).subscribe();
+        .on("postgres_changes",{event:"*",schema:"public",table:"avg_special_timetable",filter:"operator_id=eq."+operatorId},()=>{if($("view-control")?.classList.contains("active"))loadAll();})
+        .on("postgres_changes",{event:"*",schema:"public",table:"avg_special_timetable_settings",filter:"operator_id=eq."+operatorId},()=>{if($("view-control")?.classList.contains("active"))loadAll();})
+        .on("postgres_changes",{event:"*",schema:"public",table:"avg_daily_trip_assignments",filter:"operator_id=eq."+operatorId},()=>{if($("view-control")?.classList.contains("active"))loadAll();}).subscribe();
     }
     wireDepartureActions();
     state.initialized=true;
-    initMap();
     window.addEventListener("avg:control-section-shown",event=>{
       if(event.detail?.id==="control-incident-section")setTimeout(()=>state.locationMap?.invalidateSize(),100);
     });
     window.addEventListener("avg:network-routes-updated",async()=>{
-      if(!db())return;
+      if(!db()||!$("view-control")?.classList.contains("active"))return;
       const {data,error}=await db().from("avg_lines").select("id,line_number,mode,name,color,status,route_geometry,direction_1_name,direction_2_name").neq("status","archived").order("line_number");
       if(!error){state.lines=data||[];renderMap();}
     });
