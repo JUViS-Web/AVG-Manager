@@ -254,7 +254,7 @@
     $("timeline-refresh").addEventListener("click",load);
     window.addEventListener("avg:view-opened",event=>{if(event.detail?.name==="timeline"&&!$("timeline-board").dataset.loaded){$("timeline-board").dataset.loaded="yes";load();}});
     window.addEventListener("avg:service-day-changed",load);
-    state.assignmentChannel=db().channel("avg-timeline-assignments").on("postgres_changes",{event:"*",schema:"public",table:"avg_daily_trip_assignments",filter:"operator_id=eq."+operatorId},load).on("postgres_changes",{event:"*",schema:"public",table:"avg_trip_dispositions",filter:"operator_id=eq."+operatorId},load).subscribe();
+    state.assignmentChannel=db().channel("avg-timeline-assignments").on("postgres_changes",{event:"*",schema:"public",table:"avg_daily_trip_assignments",filter:"operator_id=eq."+operatorId},()=>{if($("view-timeline")?.classList.contains("active"))load();}).on("postgres_changes",{event:"*",schema:"public",table:"avg_trip_dispositions",filter:"operator_id=eq."+operatorId},()=>{if($("view-timeline")?.classList.contains("active"))load();}).subscribe();
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
 })();
