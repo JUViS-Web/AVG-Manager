@@ -3,7 +3,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = {vehicles:[],depots:[],lines:[],calendars:[],trips:[],tripStops:[],stops:[],sevRuns:[],dispositions:[],predictions:[],overrides:[],dailyAssignments:[],employees:[],radio:[],events:[],incidents:[],settings:null,lastRefresh:null,loading:false,staticLoaded:false,channel:null};
+  const state = {vehicles:[],depots:[],lines:[],calendars:[],trips:[],tripStops:[],loadedTripStopIds:new Set(),stops:[],sevRuns:[],dispositions:[],predictions:[],overrides:[],dailyAssignments:[],employees:[],radio:[],events:[],incidents:[],settings:null,lastRefresh:null,loading:false,staticLoaded:false,channel:null};
   const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const fleet = v => Number(v.fleet_number)>=201?String(v.fleet_number):String(v.fleet_number??"").padStart(3,"0");
   const modeName = v => v.mode==="tram"?"Straßenbahn":"Bus";
@@ -37,6 +37,22 @@
     const rows=[];for(let from=0;;from+=1000){const {data,error}=await queryFactory().range(from,from+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;}return rows;
   }
   function stopRows(tripId){return state.tripStops.filter(x=>x.trip_id===tripId).sort((a,b)=>a.stop_sequence-b.stop_sequence);}
+  async function loadRelevantTripStops(){
+    const needed=new Set();
+    state.vehicles.forEach(vehicle=>{
+      const current=getCurrentTrip(vehicle);
+      const next=current?null:getNextTrip(vehicle);
+      [current,next].forEach(trip=>{if(trip&&!trip.sev)needed.add(trip.id);});
+    });
+    const missing=[...needed].filter(id=>!state.loadedTripStopIds.has(id));
+    for(let i=0;i<missing.length;i+=100){
+      const batch=missing.slice(i,i+100);
+      const {data,error}=await db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence,scheduled_arrival_time,scheduled_departure_time,avg_stops(name,latitude,longitude)").in("trip_id",batch).order("trip_id").order("stop_sequence");
+      if(error)throw error;
+      state.tripStops.push(...(data||[]));
+      batch.forEach(id=>state.loadedTripStopIds.add(id));
+    }
+  }
   function positionFor(trip,delay){
     const rows=stopRows(trip.id),now=simMinutes()-delay;
     if(rows.length<2)return null;
@@ -284,7 +300,6 @@
           db().from("avg_depots").select("id,name,address").eq("operator_id",operatorId),
           db().from("avg_lines").select("id,line_number,name,mode,color,direction_1_name,direction_2_name").eq("operator_id",operatorId).neq("status","archived"),
           db().from("avg_service_calendars").select("id,service_type,weekdays").eq("operator_id",operatorId),
-          allRows(()=>db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence,scheduled_arrival_time,scheduled_departure_time,avg_stops(name,latitude,longitude)").order("trip_id").order("stop_sequence")),
           db().from("avg_stops").select("id,name,latitude,longitude").eq("operator_id",operatorId),
           db().from("avg_employees").select("id,first_name,last_name,personnel_number").eq("operator_id",operatorId),
           allRows(()=>db().from("avg_trips").select("id,line_id,calendar_id,vehicle_id,trip_number,direction,scheduled_departure_time,scheduled_arrival_time,status,service_note_code,service_note_rule,service_note_text").eq("operator_id",operatorId).order("scheduled_departure_time"))
@@ -293,12 +308,13 @@
       const [dynamic,statics]=await Promise.all([dynamicPromise,staticPromise]);
       for(const r of dynamic)if(r?.error)throw r.error;
       const [vehicles,dispositions,predictions,overrides,radio,events,settings,dailyAssignments,sevRuns,incidents]=dynamic;
-      state.vehicles=vehicles.data||[];state.trips=trips;state.dispositions=dispositions.data||[];state.predictions=predictions.data||[];state.overrides=overrides.data||[];state.radio=radio.data||[];state.events=events.data||[];state.settings=settings.data?.[0]||null;state.dailyAssignments=dailyAssignments.data||[];state.sevRuns=sevRuns.data||[];state.incidents=incidents.data||[];
+      state.vehicles=vehicles.data||[];state.dispositions=dispositions.data||[];state.predictions=predictions.data||[];state.overrides=overrides.data||[];state.radio=radio.data||[];state.events=events.data||[];state.settings=settings.data?.[0]||null;state.dailyAssignments=dailyAssignments.data||[];state.sevRuns=sevRuns.data||[];state.incidents=incidents.data||[];
       if(statics){
         for(const r of statics)if(r?.error)throw r.error;
-        const [depots,lines,calendars,tripStops,stops,employees,trips]=statics;
-        state.depots=depots.data||[];state.lines=lines.data||[];state.calendars=calendars.data||[];state.tripStops=tripStops;state.stops=stops.data||[];state.employees=employees.data||[];state.trips=trips;state.staticLoaded=true;
+        const [depots,lines,calendars,stops,employees,trips]=statics;
+        state.depots=depots.data||[];state.lines=lines.data||[];state.calendars=calendars.data||[];state.stops=stops.data||[];state.employees=employees.data||[];state.trips=trips;state.staticLoaded=true;
       }
+      await loadRelevantTripStops();
       state.lastRefresh=Date.now();render();$("statusboard-connection").textContent="Datenverbindung aktiv";
     }catch(error){console.error("AVG-Statusplan:",error);$("statusboard-connection").textContent="Datenfehler: "+error.message;$("statusboard-cards").innerHTML='<div class="table-empty">Fahrzeugdaten konnten nicht geladen werden: '+esc(error.message)+'</div>';}
     finally{state.loading=false;}
