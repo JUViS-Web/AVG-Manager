@@ -154,8 +154,16 @@
     }).join("")||'<tr><td colspan="7">Keine Fahrzeuge vorhanden.</td></tr>';
     const summary=$("ops-fleet-summary");
     if(summary)summary.innerHTML='<span><strong>'+state.vehicles.length+'</strong> Fahrzeuge</span><span class="fleet-due"><strong>'+due+'</strong> Wartung fällig</span><span class="fleet-soon"><strong>'+soon+'</strong> bald fällig</span><span><strong>'+unavailable+'</strong> nicht verfügbar</span>';
+    const log=$("ops-mileage-log");
+    if(log){
+      const recent=state.mileageLog.slice(0,12);
+      log.innerHTML=recent.length?'<div class="table-wrap"><table class="ops-mileage-table"><thead><tr><th>Zeitpunkt</th><th>Fahrt</th><th>Fahrzeug</th><th>Strecke</th><th>Quelle</th></tr></thead><tbody>'+recent.map(m=>{
+        const trip=state.trips.find(t=>t.id===m.trip_id);
+        return '<tr><td>'+safe(new Date(m.recorded_at).toLocaleString("de-DE"))+'</td><td>'+safe(m.trip_source==="sev"?"SEV":trip?.trip_number||"Fahrt")+'</td><td>'+safe(vehicleName(m.vehicle_id))+'</td><td>'+Number(m.distance_km||0).toLocaleString("de-DE",{maximumFractionDigits:2})+' km</td><td>Haltestellen-Schätzung</td></tr>';
+      }).join("")+'</tbody></table></div>':'<div class="table-empty">Noch keine Kilometerbuchungen vorhanden.</div>';
+    }
     const note=$("ops-fleet-note");
-    if(note)note.textContent="Letzte Verbuchungen: "+state.mileageLog.length+" Fahrt-Datensätze geladen. Kilometer werden nach abgeschlossenen Fahrten serverseitig gebucht; die Streckenwerte basieren auf Haltestellenkoordinaten und sind Näherungen.";
+    if(note)note.textContent="Letzte Verbuchungen: "+state.mileageLog.length+" Fahrt-Datensätze geladen. Kilometer werden nach abgeschlossenen Linien- und SEV-Fahrten serverseitig gebucht; die Streckenwerte basieren auf Haltestellenkoordinaten und sind Näherungen.";
   }
   function renderSevRuns(){
     const host=$("ops-sev-runs");if(!host)return;
@@ -243,7 +251,7 @@
       db().from("avg_special_timetable_settings").select("base_calendar").eq("operator_id",operatorId).eq("service_date",operatingDate()).limit(1),
       db().from("avg_daily_trip_assignments").select("trip_id,vehicle_id,driver_id,status,assignment_source").eq("operator_id",operatorId).eq("service_date",operatingDate()).eq("status","active"),
       db().from("avg_employees").select("id,first_name,last_name,employment_status").eq("operator_id",operatorId),
-      db().from("avg_vehicle_trip_mileage").select("trip_id,vehicle_id,distance_km,distance_method,service_date,recorded_at").eq("operator_id",operatorId).order("recorded_at",{ascending:false}).limit(30),
+      db().from("avg_vehicle_trip_mileage").select("trip_id,vehicle_id,distance_km,distance_method,trip_source,service_date,recorded_at").eq("operator_id",operatorId).order("recorded_at",{ascending:false}).limit(30),
       db().from("avg_sev_runs").select("id,service_date,tram_line_id,start_stop_id,end_stop_id,direction,departure_time,arrival_time,assigned_vehicle_id,assigned_driver_id,status,assignment_notes").eq("operator_id",operatorId).eq("service_date",operatingDate()).neq("status","cancelled").order("departure_time")
     ]);
     for(const q of queries)if(q.error)throw q.error;
