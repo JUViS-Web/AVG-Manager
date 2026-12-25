@@ -6,7 +6,7 @@
   const START_MINUTE = 4 * 60;
   const END_MINUTE = 24 * 60;
   const HOUR_WIDTH = 68;
-  const state = { lines:[], vehicles:[], calendars:[], trips:[], duties:[], employees:[], overrides:[], loading:false, confirmingTrip:"" };
+  const state = { lines:[], vehicles:[], calendars:[], trips:[], duties:[], employees:[], overrides:[], dispositions:[], stops:[], loading:false, confirmingTrip:"" };
   const esc = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const say = (message,bad=false) => { const el=$("timeline-feedback"); if(el){el.textContent=message;el.className=bad?"timeline-feedback error":"timeline-feedback";} };
   const dateISO = () => $("timeline-date")?.value || new Date().toLocaleDateString("en-CA");
@@ -79,8 +79,19 @@
   function overrideFor(tripId){
     return state.overrides.filter(x=>x.trip_id===tripId).sort((a,b)=>String(b.created_at||"").localeCompare(String(a.created_at||"")))[0]||null;
   }
+  function dispositionFor(tripId){return state.dispositions.find(x=>x.trip_id===tripId)||null;}
   function isCancelled(trip){
-    return trip.status==="cancelled"||overrideFor(trip.id)?.action_type==="cancel";
+    const d=dispositionFor(trip.id);
+    return trip.status==="cancelled"||overrideFor(trip.id)?.action_type==="cancel"||["cancel","mass_cancel"].includes(d?.action_type);
+  }
+  function dispositionText(d){
+    if(!d)return "";
+    if(d.action_type==="skip_stop")return "HALT ENTFÄLLT: "+(state.stops.find(s=>s.id===d.affected_stop_id)?.name||"Haltestelle");
+    if(d.action_type==="short_turn")return "KURZFÜHRUNG BIS: "+(state.stops.find(s=>s.id===d.end_stop_id)?.name||"Endhaltestelle");
+    if(d.action_type==="detour")return "UMLEITUNG: "+(state.stops.find(s=>s.id===d.affected_stop_id)?.name||"Streckenänderung")+(d.replacement_stop_id?" → "+(state.stops.find(s=>s.id===d.replacement_stop_id)?.name||"Ersatzhalt"):"");
+    if(d.action_type==="delay")return "VERSPÄTUNG: +"+Number(d.delay_minutes||0)+" Min.";
+    if(["cancel","mass_cancel"].includes(d.action_type))return "FAHRT FÄLLT AUS";
+    return d.action_type==="continue"?"":"BETRIEBSÄNDERUNG";
   }
   async function fetchPagedTrips(){
     const rows=[];let from=0;
@@ -97,7 +108,7 @@
     if(state.loading||!db())return;
     state.loading=true;$("timeline-status").textContent="Daten werden geladen …";say("");
     try{
-      const [lines,vehicles,calendars,trips,duties,employees,overrides,settings,dailyAssignments]=await Promise.all([
+      const [lines,vehicles,calendars,trips,duties,employees,overrides,settings,dailyAssignments,dispositions,stops]=await Promise.all([
         db().from("avg_lines").select("id,line_number,name,mode,color,status,direction_1_name,direction_2_name").eq("operator_id",operatorId).neq("status","archived").order("line_number"),
         db().from("avg_vehicles").select("id,fleet_number,mode,status").eq("operator_id",operatorId).order("fleet_number"),
         db().from("avg_service_calendars").select("id,name,service_type,weekdays").eq("operator_id",operatorId),
@@ -106,10 +117,12 @@
         db().from("avg_employees").select("id,first_name,last_name,personnel_number,employment_status").eq("operator_id",operatorId),
         db().from("avg_special_timetable").select("id,trip_id,action_type,status,created_at").eq("operator_id",operatorId).eq("service_date",dateISO()).neq("status","cancelled").order("created_at"),
         db().from("avg_special_timetable_settings").select("base_calendar").eq("operator_id",operatorId).eq("service_date",dateISO()).limit(1),
-        db().from("avg_daily_trip_assignments").select("trip_id,vehicle_id,driver_id,status,assignment_source").eq("operator_id",operatorId).eq("service_date",dateISO()).eq("status","active")
+        db().from("avg_daily_trip_assignments").select("trip_id,vehicle_id,driver_id,status,assignment_source").eq("operator_id",operatorId).eq("service_date",dateISO()).eq("status","active"),
+        db().from("avg_trip_dispositions").select("trip_id,action_type,delay_minutes,affected_stop_id,end_stop_id,replacement_stop_id,detour_text,status,updated_at").eq("operator_id",operatorId).eq("status","active").order("updated_at",{ascending:false}),
+        db().from("avg_stops").select("id,name").eq("operator_id",operatorId)
       ]);
-      for(const q of [lines,vehicles,calendars,duties,employees,overrides,settings,dailyAssignments])if(q.error)throw q.error;
-      state.lines=lines.data||[];state.vehicles=vehicles.data||[];state.calendars=calendars.data||[];state.trips=trips;state.duties=duties.data||[];state.employees=employees.data||[];state.overrides=overrides.data||[];state.settings=settings.data?.[0]||null;state.dailyAssignments=dailyAssignments.data||[];
+      for(const q of [lines,vehicles,calendars,duties,employees,overrides,settings,dailyAssignments,dispositions,stops])if(q.error)throw q.error;
+      state.lines=lines.data||[];state.vehicles=vehicles.data||[];state.calendars=calendars.data||[];state.trips=trips;state.duties=duties.data||[];state.employees=employees.data||[];state.overrides=overrides.data||[];state.settings=settings.data?.[0]||null;state.dailyAssignments=dailyAssignments.data||[];state.dispositions=dispositions.data||[];state.stops=stops.data||[];
       $("timeline-status").textContent="Datenbank verbunden";
       $("timeline-day-label").textContent=new Date(dateISO()+"T12:00:00").toLocaleDateString("de-DE",{weekday:"long",day:"2-digit",month:"2-digit",year:"numeric"}).toUpperCase();
       render();
@@ -135,7 +148,7 @@
     }).map(t=>{
       const line=state.lines.find(x=>x.id===t.line_id),vehicle=state.vehicles.find(x=>x.id===t.vehicle_id);
       const duty=dutyFor(t),employee=(t.driver_id?state.employees.find(e=>e.id===t.driver_id):null)||employeeForDuty(duty),win=tripWindow(t);
-      return {...t,line,vehicle,duty,employee,win,cancelled:isCancelled(t)};
+      return {...t,line,vehicle,duty,employee,win,disposition:dispositionFor(t.id),cancelled:isCancelled(t)};
     });
   }
   function groupingKey(t,group){
@@ -193,9 +206,10 @@
         const color=/^#[0-9a-f]{6}$/i.test(t.line.color||"")?t.line.color:"#416b98";
         const missing=!t.vehicle||!t.employee;
         const classes=["timeline-trip",t.cancelled?"cancelled":"",missing?"unassigned":""].filter(Boolean).join(" ");
-        const details="Linie "+t.line.line_number+" · Fahrt "+(t.trip_number||"—")+" · "+timeLabel(t.scheduled_departure_time)+"–"+timeLabel(t.scheduled_arrival_time)+" · "+fleetLabel(t.vehicle)+" · "+(t.employee?t.employee.first_name+" "+t.employee.last_name:"Fahrer offen");
+        const impact=dispositionText(t.disposition);
+        const details="Linie "+t.line.line_number+" · Fahrt "+(t.trip_number||"—")+" · "+timeLabel(t.scheduled_departure_time)+"–"+timeLabel(t.scheduled_arrival_time)+" · "+fleetLabel(t.vehicle)+" · "+(t.employee?t.employee.first_name+" "+t.employee.last_name:"Fahrer offen")+(impact?" · "+impact:"");
         const action=t.cancelled?'<button type="button" class="timeline-restore" data-restore-trip="'+t.id+'" title="Fahrt wieder einsetzen" aria-label="Fahrt wieder einsetzen">↺</button>':'<button type="button" class="timeline-cancel" data-cancel-trip="'+t.id+'" title="'+(state.confirmingTrip===t.id?"Ausfall bestätigen":"Ausfall eintragen")+'" aria-label="'+(state.confirmingTrip===t.id?"Ausfall bestätigen":"Ausfall eintragen")+'">'+(state.confirmingTrip===t.id?"✓":"×")+'</button>';
-        return '<div class="'+classes+'" style="left:'+left+'px;width:'+barWidth+'px;--trip-color:'+esc(color)+'" title="'+esc(details)+'"><strong>'+esc(t.line.line_number)+' · '+esc(t.trip_number||"Fahrt")+'</strong><span>'+timeLabel(t.scheduled_departure_time)+'–'+timeLabel(t.scheduled_arrival_time)+'</span>'+action+'</div>';
+        return '<div class="'+classes+(impact? " operational-change":"")+'" style="left:'+left+'px;width:'+barWidth+'px;--trip-color:'+esc(color)+'" title="'+esc(details)+'"><strong>'+esc(t.line.line_number)+' · '+esc(t.trip_number||"Fahrt")+'</strong><span>'+timeLabel(t.scheduled_departure_time)+'–'+timeLabel(t.scheduled_arrival_time)+'</span>'+(impact?'<small class="timeline-impact-label">'+esc(impact)+'</small>':"")+action+'</div>';
       }).join("");
       const meta=group==="line"?row.trips.length+" Fahrten":group==="driver"?row.trips.length+" Fahrten · "+(row.trips[0]?.vehicle?fleetLabel(row.trips[0].vehicle):"Fahrzeug offen"):row.trips.length+" Fahrten";
       return '<div class="timeline-lane"><div class="timeline-lane-label"><strong>'+esc(row.label)+'</strong><small>'+esc(meta)+'</small></div><div class="timeline-lane-track" style="width:'+width+'px"><div class="timeline-hour-grid">'+Array.from({length:21},(_,i)=>'<i style="left:'+(i*HOUR_WIDTH)+'px"></i>').join("")+'</div>'+bars+'</div></div>';
@@ -203,6 +217,13 @@
     $("timeline-board").innerHTML=rows.length?'<div class="timeline-scroll">'+head+laneHtml+'</div>':'<div class="table-empty">Für diesen Betriebstag und die gewählte Filterung wurden keine Fahrten gefunden.</div>';
     $("timeline-board").querySelectorAll("[data-cancel-trip]").forEach(button=>button.addEventListener("click",()=>cancelTrip(button.dataset.cancelTrip)));
     $("timeline-board").querySelectorAll("[data-restore-trip]").forEach(button=>button.addEventListener("click",()=>restoreTrip(button.dataset.restoreTrip)));
+    renderOperationalChanges(trips);
+  }
+  function renderOperationalChanges(trips){
+    let host=$("timeline-operational-changes");
+    if(!host){host=document.createElement("section");host.id="timeline-operational-changes";host.className="panel timeline-operational-changes";$("timeline-board").insertAdjacentElement("afterend",host);}
+    const changed=trips.filter(t=>t.disposition&&t.disposition.action_type!=="continue").sort((a,b)=>a.win.start-b.win.start);
+    host.innerHTML='<div class="panel-heading"><div><h2>Betriebliche Änderungen im Umlauf</h2><p>Aktive Dispositionen für den ausgewählten Betriebstag</p></div><span class="panel-tag">'+changed.length+' ÄNDERUNGEN</span></div>'+(changed.length?'<div class="table-wrap"><table class="vehicle-table"><thead><tr><th>Linie / Fahrt</th><th>Zeit</th><th>Fahrzeug</th><th>Betriebliche Maßnahme</th><th>Nicht angefahrene Haltestelle</th></tr></thead><tbody>'+changed.map(t=>{const d=t.disposition;const skipped=d.action_type==="skip_stop"?(state.stops.find(s=>s.id===d.affected_stop_id)?.name||"Haltestelle"):d.action_type==="short_turn"?"Ab "+(state.stops.find(s=>s.id===d.end_stop_id)?.name||"neuer Endhaltestelle"):d.action_type==="detour"?(state.stops.find(s=>s.id===d.affected_stop_id)?.name||"Umleitungsstrecke"):"—";return '<tr><td><strong>'+esc(t.line.line_number)+'</strong> · '+esc(t.trip_number||"Fahrt")+'</td><td>'+timeLabel(t.scheduled_departure_time)+'–'+timeLabel(t.scheduled_arrival_time)+'</td><td>'+esc(fleetLabel(t.vehicle))+'</td><td>'+esc(dispositionText(d))+'</td><td>'+esc(skipped)+'</td></tr>';}).join("")+'</tbody></table></div>':'<p class="control-footnote">Keine aktiven betrieblichen Änderungen für diesen Tag.</p>');
   }
   async function cancelTrip(id){
     if(state.confirmingTrip!==id){state.confirmingTrip=id;say("Bitte den Ausfall durch einen zweiten Klick auf „Ausfall bestätigen“ bestätigen.");render();return;}
