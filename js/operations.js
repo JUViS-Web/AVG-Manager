@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = { incidents:[], lines:[], lineStops:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], duties:[], dispositions:[], specialOverrides:[], specialSettings:null, dailyAssignments:[], employees:[], mileageLog:[], sevRuns:[], delayPredictions:[], channels:[], drafts:new Map() };
+  const state = { incidents:[], lines:[], lineStops:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], duties:[], dispositions:[], specialOverrides:[], specialSettings:null, dailyAssignments:[], employees:[], mileageLog:[], sevRuns:[], delayPredictions:[], channels:[], drafts:new Map(), loading:false, staticLoaded:false };
   const safe = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const actionLabels = { continue:"Regulär weiterfahren", delay:"Verspätung", detour:"Umleitung", short_turn:"Kurzführung / vorzeitige Wende", skip_stop:"Haltestelle auslassen", cancel:"Fahrt abbrechen", mass_cancel:"Fahrt fällt aus" };
   const areaCenters = [
@@ -84,10 +84,16 @@
     const lineIds=incidentLines(i);
     const point=incidentPoint(i);
     const matching=state.trips.filter(t=>lineIds.includes(t.line_id)&&calendarRuns(t)&&overlapsIncidentTime(i,t)&&(t.status||"planned")!=="cancelled"&&(t.status||"planned")!=="completed"&&!specialTripCancelled(t.id)&&(!i.vehicle_id||t.vehicle_id===i.vehicle_id));
-    return matching.filter(t=>{
+    const impacted=matching.filter(t=>{
       if(!point)return Boolean(i.line_id||i.affected_stop_id||i.vehicle_id);
       return routeDistanceKm(point,tripStops(t.id))<=INCIDENT_RADIUS_KM;
-    }).sort((a,b)=>String(a.scheduled_departure_time||"").localeCompare(String(b.scheduled_departure_time||"")));
+    });
+    // Bereits gespeicherte Dispositionen bleiben sichtbar, auch wenn eine Fahrt
+    // inzwischen außerhalb des Zeitfensters liegt oder die Lageanalyse sie nicht mehr findet.
+    const savedIds=new Set(state.dispositions.filter(d=>d.incident_id===i.id&&d.status==="active").map(d=>d.trip_id));
+    const saved=state.trips.filter(t=>savedIds.has(t.id));
+    return [...new Map([...impacted,...saved].map(t=>[t.id,t])).values()]
+      .sort((a,b)=>String(a.scheduled_departure_time||"").localeCompare(String(b.scheduled_departure_time||"")));
   }
   function incidentPoint(i){
     const lat=Number(i.location_latitude),lng=Number(i.location_longitude);
@@ -287,45 +293,62 @@
     render();
   }
   async function load(){
-    const queries=await Promise.all([
-      db().from("avg_incidents").select("id,title,description,severity,status,started_at,line_id,vehicle_id,source_type,source_name,affected_area,affected_stop_id,location_latitude,location_longitude,location_address,location_precision,valid_from_time,valid_until_time").eq("operator_id",operatorId).order("started_at",{ascending:false}).limit(150),
-      db().from("avg_lines").select("id,line_number,name,mode").eq("operator_id",operatorId).neq("status","archived"),
-      db().from("avg_line_stops").select("line_id,stop_id,direction,stop_sequence,avg_stops(id,name,latitude,longitude)").order("stop_sequence"),
-      db().from("avg_stops").select("id,name,latitude,longitude").eq("operator_id",operatorId).order("name"),
-      loadPagedTrips(),
-      loadPagedTripStops(),
-      db().from("avg_service_calendars").select("id,service_type,weekdays").eq("operator_id",operatorId),
-      db().from("avg_vehicles").select("id,fleet_number,mode,status,vehicle_type,odometer_km,service_interval_km,next_service_due_km,next_service_due_date,last_service_date").eq("operator_id",operatorId),
-      db().from("avg_duties").select("vehicle_id,employee_id,start_time,end_time,status,avg_employees(first_name,last_name)").eq("operator_id",operatorId),
-      db().from("avg_trip_dispositions").select("*").eq("operator_id",operatorId).eq("status","active"),
-      db().from("avg_special_timetable").select("id,trip_id,action_type,status,created_at").eq("operator_id",operatorId).eq("service_date",operatingDate()).neq("status","cancelled").order("created_at"),
-      db().from("avg_special_timetable_settings").select("base_calendar").eq("operator_id",operatorId).eq("service_date",operatingDate()).limit(1),
-      db().from("avg_daily_trip_assignments").select("trip_id,vehicle_id,driver_id,status,assignment_source").eq("operator_id",operatorId).eq("service_date",operatingDate()).eq("status","active"),
-      db().from("avg_employees").select("id,first_name,last_name,employment_status").eq("operator_id",operatorId),
-      db().from("avg_vehicle_trip_mileage").select("trip_id,vehicle_id,distance_km,distance_method,trip_source,service_date,recorded_at").eq("operator_id",operatorId).order("recorded_at",{ascending:false}).limit(30),
-      db().from("avg_sev_runs").select("id,service_date,tram_line_id,start_stop_id,end_stop_id,direction,departure_time,arrival_time,assigned_vehicle_id,assigned_driver_id,status,assignment_notes").eq("operator_id",operatorId).eq("service_date",operatingDate()).neq("status","cancelled").order("departure_time"),
-      db().from("avg_delay_predictions").select("id,trip_id,vehicle_id,service_date,predicted_delay_minutes,confidence,reason,passenger_info_status,status,updated_at").eq("operator_id",operatorId).eq("service_date",operatingDate()).eq("status","active").gt("predicted_delay_minutes",0).order("predicted_delay_minutes",{ascending:false})
-    ]);
-    for(const q of queries)if(q.error)throw q.error;
-    [state.incidents,state.lines,state.lineStops,state.stops,state.trips,state.tripStops,state.calendars,state.vehicles,state.duties,state.dispositions]=queries.slice(0,10).map((q,index)=>index===4||index===5?q:(q.data||[]));
-    state.specialOverrides=queries[10].data||[];state.specialSettings=queries[11].data?.[0]||null;state.dailyAssignments=queries[12].data||[];state.employees=queries[13].data||[];state.mileageLog=queries[14].data||[];state.sevRuns=queries[15].data||[];state.delayPredictions=queries[16].data||[];
-    const resolvedIds=new Set(state.incidents.filter(i=>i.status==="resolved").map(i=>i.id));
-    state.incidents=state.incidents.filter(i=>i.status!=="resolved");
-    const stale=state.dispositions.filter(d=>resolvedIds.has(d.incident_id));
-    for(const d of stale){
-      await db().from("avg_trip_dispositions").update({status:"resolved",updated_at:new Date().toISOString()}).eq("id",d.id);
-      await db().from("avg_passenger_notices").update({status:"expired",updated_at:new Date().toISOString()}).eq("source_trip_id",d.trip_id);
-    }
-    state.dispositions=state.dispositions.filter(d=>!resolvedIds.has(d.incident_id)).sort((a,b)=>new Date(b.updated_at)-new Date(a.updated_at));
-    render();
-    if(!state.channels.length){
-      state.channels.push(db().channel("avg-ops-incidents").on("postgres_changes",{event:"*",schema:"public",table:"avg_incidents",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
-      state.channels.push(db().channel("avg-ops-dispositions").on("postgres_changes",{event:"*",schema:"public",table:"avg_trip_dispositions",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
-      state.channels.push(db().channel("avg-ops-daily-assignments").on("postgres_changes",{event:"*",schema:"public",table:"avg_daily_trip_assignments",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
-      state.channels.push(db().channel("avg-ops-sev-runs").on("postgres_changes",{event:"*",schema:"public",table:"avg_sev_runs",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
-      state.channels.push(db().channel("avg-ops-delay-predictions").on("postgres_changes",{event:"*",schema:"public",table:"avg_delay_predictions",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
-      state.channels.push(db().channel("avg-ops-mileage").on("postgres_changes",{event:"*",schema:"public",table:"avg_vehicle_trip_mileage",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
-    }
+    if(state.loading||!db())return;
+    state.loading=true;
+    try{
+      const dynamicPromise=Promise.all([
+        db().from("avg_incidents").select("id,title,description,severity,status,started_at,line_id,vehicle_id,source_type,source_name,affected_area,affected_stop_id,location_latitude,location_longitude,location_address,location_precision,valid_from_time,valid_until_time").eq("operator_id",operatorId).order("started_at",{ascending:false}).limit(150),
+        db().from("avg_vehicles").select("id,fleet_number,mode,status,vehicle_type,odometer_km,service_interval_km,next_service_due_km,next_service_due_date,last_service_date").eq("operator_id",operatorId),
+        db().from("avg_duties").select("vehicle_id,employee_id,start_time,end_time,status,avg_employees(first_name,last_name)").eq("operator_id",operatorId),
+        db().from("avg_trip_dispositions").select("*").eq("operator_id",operatorId).eq("status","active"),
+        db().from("avg_special_timetable").select("id,trip_id,action_type,status,created_at").eq("operator_id",operatorId).eq("service_date",operatingDate()).neq("status","cancelled").order("created_at"),
+        db().from("avg_special_timetable_settings").select("base_calendar").eq("operator_id",operatorId).eq("service_date",operatingDate()).limit(1),
+        db().from("avg_daily_trip_assignments").select("trip_id,vehicle_id,driver_id,status,assignment_source").eq("operator_id",operatorId).eq("service_date",operatingDate()).eq("status","active"),
+        db().from("avg_employees").select("id,first_name,last_name,employment_status").eq("operator_id",operatorId),
+        db().from("avg_vehicle_trip_mileage").select("trip_id,vehicle_id,distance_km,distance_method,trip_source,service_date,recorded_at").eq("operator_id",operatorId).order("recorded_at",{ascending:false}).limit(30),
+        db().from("avg_sev_runs").select("id,service_date,tram_line_id,start_stop_id,end_stop_id,direction,departure_time,arrival_time,assigned_vehicle_id,assigned_driver_id,status,assignment_notes").eq("operator_id",operatorId).eq("service_date",operatingDate()).neq("status","cancelled").order("departure_time"),
+        db().from("avg_delay_predictions").select("id,trip_id,vehicle_id,service_date,predicted_delay_minutes,confidence,reason,passenger_info_status,status,updated_at").eq("operator_id",operatorId).eq("service_date",operatingDate()).eq("status","active").gt("predicted_delay_minutes",0).order("predicted_delay_minutes",{ascending:false})
+      ]);
+      const staticPromise=state.staticLoaded?Promise.resolve(null):Promise.all([
+        db().from("avg_lines").select("id,line_number,name,mode").eq("operator_id",operatorId).neq("status","archived"),
+        db().from("avg_line_stops").select("line_id,stop_id,direction,stop_sequence,avg_stops(id,name,latitude,longitude)").order("stop_sequence"),
+        db().from("avg_stops").select("id,name,latitude,longitude").eq("operator_id",operatorId).order("name"),
+        loadPagedTrips(),
+        loadPagedTripStops(),
+        db().from("avg_service_calendars").select("id,service_type,weekdays").eq("operator_id",operatorId)
+      ]);
+      const timeout=new Promise((_,reject)=>setTimeout(()=>reject(new Error("Zeitüberschreitung beim Laden des Betriebsmanagements (30 Sekunden). Bitte Verbindung prüfen.")),30000));
+      const [dynamic,statics]=await Promise.race([Promise.all([dynamicPromise,staticPromise]),timeout]);
+      for(const q of dynamic)if(q?.error)throw q.error;
+      const [incidents,vehicles,duties,dispositions,special,settings,assignments,employees,mileage,sev,delays]=dynamic;
+      state.incidents=incidents.data||[];state.vehicles=vehicles.data||[];state.duties=duties.data||[];
+      state.dispositions=dispositions.data||[];state.specialOverrides=special.data||[];state.specialSettings=settings.data?.[0]||null;
+      state.dailyAssignments=assignments.data||[];state.employees=employees.data||[];state.mileageLog=mileage.data||[];
+      state.sevRuns=sev.data||[];state.delayPredictions=delays.data||[];
+      if(statics){
+        for(const q of statics)if(q?.error)throw q.error;
+        const [lines,lineStops,stops,trips,tripStops,calendars]=statics;
+        state.lines=lines.data||[];state.lineStops=lineStops.data||[];state.stops=stops.data||[];
+        state.trips=trips;state.tripStops=tripStops;state.calendars=calendars.data||[];state.staticLoaded=true;
+      }
+      const resolvedIds=new Set(state.incidents.filter(i=>i.status==="resolved").map(i=>i.id));
+      state.incidents=state.incidents.filter(i=>i.status!=="resolved");
+      const stale=state.dispositions.filter(d=>resolvedIds.has(d.incident_id));
+      for(const d of stale){
+        await db().from("avg_trip_dispositions").update({status:"resolved",updated_at:new Date().toISOString()}).eq("id",d.id);
+        await db().from("avg_passenger_notices").update({status:"expired",updated_at:new Date().toISOString()}).eq("source_trip_id",d.trip_id);
+      }
+      state.dispositions=state.dispositions.filter(d=>!resolvedIds.has(d.incident_id)).sort((a,b)=>new Date(b.updated_at)-new Date(a.updated_at));
+      render();
+      if(!state.channels.length){
+        state.channels.push(db().channel("avg-ops-incidents").on("postgres_changes",{event:"*",schema:"public",table:"avg_incidents",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
+        state.channels.push(db().channel("avg-ops-dispositions").on("postgres_changes",{event:"*",schema:"public",table:"avg_trip_dispositions",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
+        state.channels.push(db().channel("avg-ops-daily-assignments").on("postgres_changes",{event:"*",schema:"public",table:"avg_daily_trip_assignments",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
+        state.channels.push(db().channel("avg-ops-sev-runs").on("postgres_changes",{event:"*",schema:"public",table:"avg_sev_runs",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
+        state.channels.push(db().channel("avg-ops-delay-predictions").on("postgres_changes",{event:"*",schema:"public",table:"avg_delay_predictions",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
+        state.channels.push(db().channel("avg-ops-mileage").on("postgres_changes",{event:"*",schema:"public",table:"avg_vehicle_trip_mileage",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
+      }
+    }finally{state.loading=false;}
   }
   function init(){if(!db())return;
     const root=$("ops-incident-list");
