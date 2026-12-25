@@ -184,7 +184,7 @@
     const q=($("statusboard-search")?.value||"").trim().toLowerCase(),mode=$("statusboard-mode")?.value||"all";
     const vehicles=state.vehicles.filter(v=>(mode==="all"||v.mode===mode)&&(!q||[fleet(v),modeName(v),v.manufacturer,v.model].join(" ").toLowerCase().includes(q)));
     const counts={green:0,yellow:0,orange:0,red:0,blue:0,pink:0,white:0};
-    const cards=vehicles.map(v=>{const html=buildCard(v);const key=(html.match(/status-vehicle-card (\w+)/)||[])[1]||"white";counts[key]=(counts[key]||0)+1;return html;});
+    const cards=vehicles.map(v=>{const html=buildCard(v);const key=(html.match(/status-vehicle-card(?: compact)? (\w+)/)||[])[1]||"white";counts[key]=(counts[key]||0)+1;return html;});
     $("statusboard-cards").innerHTML=cards.join("")||'<div class="table-empty">Keine Fahrzeuge gefunden.</div>';
     $("statusboard-total").textContent=vehicles.length;
     $("statusboard-buses").textContent=vehicles.filter(v=>v.mode==="bus").length;
