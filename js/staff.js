@@ -195,8 +195,7 @@
     $("staff-plan-filter")?.addEventListener("change",renderStaffPlan);
     $("staff-duty-form").elements.employee_id.addEventListener("focus",renderDutyForm);
     $("staff-duty-form").elements.duty_type.addEventListener("change",()=>{const t=$("staff-duty-form").elements.duty_type.value;if(t!=="driving")$("staff-duty-vehicle").value="";});
-    load();
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
-  document.querySelector('[data-view="staff"]')?.addEventListener("click",load);
+  window.addEventListener("avg:view-opened",event=>{if(event.detail?.name==="staff")load();});
 })();
