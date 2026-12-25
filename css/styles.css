@@ -1180,3 +1180,18 @@ body.statusboard-mode .status-vehicle-card.compact{height:auto;min-height:82px}
 .status-detail-actions p{flex:1 0 100%;margin:0;color:#6b7888;font-size:11px}
 .status-detail-actions select{min-width:220px;max-width:100%;height:36px;padding:0 9px;border:1px solid #cbd5df;border-radius:5px;background:#fff;color:#2e4054}
 @media(max-width:650px){body.statusboard-mode #statusboard-cards{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(88px,auto)}.status-mini-next{font-size:8px}.status-detail-actions{align-items:stretch}.status-detail-actions button,.status-detail-actions select{width:100%;max-width:none}}
+
+
+/* Verspätungsfreigabe im Statusplan */
+.statusboard-publish-all{white-space:nowrap;background:#315f83;border-color:#315f83;color:#fff;font-weight:700}
+.statusboard-publish-all:disabled{opacity:.48;cursor:not-allowed}
+.statusboard-mode .statusboard-publish-all{padding:6px 10px;font-size:10px}
+.station-delay-badge{display:inline-flex;align-items:center;justify-content:center;padding:3px 6px;border-radius:3px;font-size:9px;font-weight:850;letter-spacing:.25px;white-space:nowrap}
+.station-delay-badge.green{background:#d9f0e0;color:#145b32}
+.station-delay-badge.yellow{background:#f7e6a8;color:#654b00}
+.station-delay-badge.orange{background:#f5c99f;color:#783b0a}
+.station-delay-badge.red{background:#efb2b2;color:#7a1717}
+.station-departure-row:has(.station-delay-badge.yellow){background:#423b25}
+.station-departure-row:has(.station-delay-badge.orange){background:#4b3526}
+.station-departure-row:has(.station-delay-badge.red){background:#482a2a}
+@media(max-width:700px){.statusboard-mode .statusboard-publish-all{font-size:9px;padding:6px 7px}}
