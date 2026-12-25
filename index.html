@@ -120,7 +120,7 @@
           <div id="incident-location-status" class="incident-location-status" role="status">Noch kein genauer Standort gesetzt.</div>
         </div>
 
-        <label class="control-wide">Beschreibung<textarea name="description" rows="2" maxlength="1200" placeholder="Sachverhalt, Auswirkungen und Hinweise"></textarea></label>
+        <label class="control-wide">Genaue Beschreibung des Vorfalls<textarea name="description" rows="4" minlength="30" maxlength="2500" required placeholder="Was ist genau passiert? Ursache, genauer Ablauf, betroffener Abschnitt, Auswirkungen auf Busse/Trams und Fahrgäste sowie bekannte Dauer und bereits eingeleitete Maßnahmen."></textarea></label>
         <label>Direkt zugeordnetes Fahrzeug<select name="vehicle_id" id="control-incident-vehicle"><option value="">Kein Fahrzeug</option></select></label>
         <div class="control-form-actions"><button class="primary-button" type="submit">Meldung aufnehmen</button><button class="secondary-button" type="button" id="control-simulate-police">Polizeimeldung simulieren</button><span id="control-incident-feedback" role="status"></span></div>
       </form>
@@ -199,7 +199,7 @@
       <label>Breitengrad<input name="location_latitude" type="number" step="any" placeholder="53.256"></label><label>Längengrad<input name="location_longitude" type="number" step="any" placeholder="7.927"></label>
       <label>Suchradius in Metern<input id="construction-radius" name="impact_radius_m" type="number" min="50" max="5000" value="500" step="50"></label>
       <label>Sperrungsart<select name="road_closure"><option value="partial">Teilsperrung</option><option value="full">Vollsperrung</option><option value="lane">Fahrstreifensperrung</option><option value="tram_track">Gleissperrung</option><option value="unknown">Noch unbekannt</option></select></label>
-      <label class="construction-wide">Beschreibung<textarea name="description" rows="2" maxlength="1200" placeholder="Bauarbeiten, Einschränkungen, Zeitfenster und Hinweise"></textarea></label>
+      <label class="construction-wide">Genaue Beschreibung der Bauarbeiten<textarea name="description" rows="4" minlength="30" maxlength="2500" required placeholder="Welche Arbeiten werden durchgeführt und warum? Welche Fahrbahn/Fahrstreifen oder Gleise sind betroffen? Welche Sperrungen gelten, welche Linien/Haltestellen sind betroffen und welche Umleitungen oder Einschränkungen sind vorgesehen?"></textarea></label>
       <div class="construction-wide construction-form-actions"><button class="primary-button" type="submit">Baustellenmeldung aufnehmen</button><span id="construction-feedback" role="status"></span></div>
     </form>
   </section>
