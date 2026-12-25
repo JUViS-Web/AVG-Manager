@@ -3,7 +3,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = {vehicles:[],depots:[],lines:[],calendars:[],trips:[],tripStops:[],dispositions:[],overrides:[],dailyAssignments:[],radio:[],events:[],settings:null,lastRefresh:null,loading:false,staticLoaded:false,channel:null};
+  const state = {vehicles:[],depots:[],lines:[],calendars:[],trips:[],tripStops:[],stops:[],sevRuns:[],dispositions:[],overrides:[],dailyAssignments:[],radio:[],events:[],settings:null,lastRefresh:null,loading:false,staticLoaded:false,channel:null};
   const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const fleet = v => Number(v.fleet_number)>=201?String(v.fleet_number):String(v.fleet_number??"").padStart(3,"0");
   const modeName = v => v.mode==="tram"?"Straßenbahn":"Bus";
@@ -87,6 +87,8 @@
   function effectiveTrip(t){const a=state.dailyAssignments.find(x=>x.trip_id===t.id&&x.status==="active");return a?{...t,vehicle_id:a.vehicle_id||t.vehicle_id,driver_id:a.driver_id||t.driver_id}:t;}
   function getCurrentTrip(vehicle){
     const now=simMinutes();
+    const sev=state.sevRuns.filter(r=>r.assigned_vehicle_id===vehicle.id&&["assigned","active"].includes(r.status)).map(r=>({...r,id:"sev-"+r.id,line_id:r.tram_line_id,vehicle_id:r.assigned_vehicle_id,driver_id:r.assigned_driver_id,trip_number:"SEV",scheduled_departure_time:r.departure_time,scheduled_arrival_time:r.arrival_time,sev:true})).find(r=>{const dep=minutes(r.scheduled_departure_time),arr=minutes(r.scheduled_arrival_time);return dep!==null&&arr!==null&&now>=dep&&now<=(arr<=dep?arr+1440:arr);});
+    if(sev)return sev;
     const candidates=state.trips.map(effectiveTrip).filter(t=>t.vehicle_id===vehicle.id&&tripRuns(t)&&t.status!=="completed").map(t=>{
       const dep=minutes(t.scheduled_departure_time),arr=minutes(t.scheduled_arrival_time);
       if(dep===null)return null;
@@ -98,7 +100,9 @@
   }
   function getNextTrip(vehicle){
     const now=simMinutes();
-    return state.trips.map(effectiveTrip).filter(t=>t.vehicle_id===vehicle.id&&tripRuns(t)&&t.status!=="cancelled"&&!specialCancelled(t.id)).map(t=>({...t,dep:minutes(t.scheduled_departure_time)})).filter(t=>t.dep!==null&&t.dep>now).sort((a,b)=>a.dep-b.dep)[0]||null;
+    const regular=state.trips.map(effectiveTrip).filter(t=>t.vehicle_id===vehicle.id&&tripRuns(t)&&t.status!=="cancelled"&&!specialCancelled(t.id)).map(t=>({...t,dep:minutes(t.scheduled_departure_time)})).filter(t=>t.dep!==null&&t.dep>now).sort((a,b)=>a.dep-b.dep)[0]||null;
+    const sev=state.sevRuns.filter(r=>r.assigned_vehicle_id===vehicle.id&&["assigned","active"].includes(r.status)).map(r=>({...r,id:"sev-"+r.id,line_id:r.tram_line_id,vehicle_id:r.assigned_vehicle_id,driver_id:r.assigned_driver_id,trip_number:"SEV",scheduled_departure_time:r.departure_time,scheduled_arrival_time:r.arrival_time,sev:true,dep:minutes(r.departure_time)})).filter(r=>r.dep!==null&&r.dep>now).sort((a,b)=>a.dep-b.dep)[0]||null;
+    return sev&&(!regular||sev.dep<regular.dep)?sev:regular;
   }
   function eventsFor(vehicle,trip){
     return state.events.filter(e=>(e.vehicle_ids||[]).includes(vehicle.id)|| (trip&&e.line_ids?.includes(trip.line_id))).sort((a,b)=>String(b.starts_at||"").localeCompare(String(a.starts_at||"")))[0]||null;
@@ -107,6 +111,12 @@
     return state.radio.filter(m=>m.target_vehicle_id===vehicle.id&&m.direction==="driver_to_control"&&!m.acknowledged_at).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)))[0]||null;
   }
   function locationFor(vehicle,trip,status){
+    if(trip?.sev){
+      const route=(trip.route_stop_ids||[]).map(id=>state.stops.find(s=>s.id===id)).filter(Boolean);
+      const dep=minutes(trip.scheduled_departure_time),arr=minutes(trip.scheduled_arrival_time),now=simMinutes();
+      if(route.length&&dep!==null&&arr!==null){const end=arr<=dep?arr+1440:arr,progress=Math.max(0,Math.min(0.999,(now-dep)/(end-dep))),idx=Math.min(route.length-2,Math.floor(progress*(route.length-1)));return "zwischen "+route[idx].name+" und "+route[idx+1].name;}
+      return route[0]?.name||"SEV-Start";
+    }
     if(trip){
       if(trip.cancelled)return "Ausfall · "+(stopRows(trip.id)[0]?.avg_stops?.name||"Startort");
       const pos=positionFor(trip,trip.delay||0);
@@ -129,14 +139,16 @@
     const cancelled=active&&specialCancelled(active.id);
     const status=cancelled?{key:"white",label:"Ausfall",delay:null}:radio?{key:"blue",label:"Sprechwunsch",detail:radio.content,delay:null}:trip?statusFor(vehicle,trip,disposition,event,radio):{key:"white",label:vehicle.status==="maintenance"?"Werkstatt":vehicle.status==="out_of_service"?"Außer Betrieb":next?"Nächste Fahrt":"Betriebshof",delay:null};
     const line=active?state.lines.find(x=>x.id===active.line_id):null;
-    const stops=active?stopRows(active.id):[];
-    const destination=stops.length?stops[stops.length-1].avg_stops?.name||"—":"—";
-    const origin=stops.length?stops[0].avg_stops?.name||"—":"—";
+    const stops=active&&!active.sev?stopRows(active.id):[];
+    const sevStart=active?.sev?state.stops.find(s=>s.id===active.start_stop_id)?.name:null;
+    const sevEnd=active?.sev?state.stops.find(s=>s.id===active.end_stop_id)?.name:null;
+    const destination=active?.sev?(sevEnd||"—"):(stops.length?stops[stops.length-1].avg_stops?.name||"—":"—");
+    const origin=active?.sev?(sevStart||"—"):(stops.length?stops[0].avg_stops?.name||"—":"—");
     const location=locationFor(vehicle,trip,status);
-    const kind=trip?"Im Einsatz":next?"Nächster Umlauf":"Kein aktiver Umlauf";
-    const note=status.detail||active?.service_note_text||"";
+    const kind=trip?(trip.sev?"SEV im Einsatz":"Im Einsatz"):next?(next.sev?"Nächster SEV-Umlauf":"Nächster Umlauf"):"Kein aktiver Umlauf";
+    const note=status.detail||(active?.sev?"Schienenersatzverkehr für Linie "+(line?.line_number||"—"):active?.service_note_text)||"";
     const delayText=status.delay===null?"—":status.delay+" Min.";
-    return '<article class="status-vehicle-card '+status.key+'"><div class="status-card-top"><div><span class="status-mode">'+(vehicle.mode==="tram"?"TRAM":"BUS")+'</span><strong class="status-fleet">'+esc(fleet(vehicle))+'</strong></div><span class="status-state">'+esc(status.label)+'</span></div><div class="status-card-route"><div><small>LINIE</small><strong>'+esc(line?.line_number||"—")+'</strong></div><div class="status-destination"><small>ZIEL</small><strong>'+esc(destination)+'</strong></div></div><div class="status-card-details"><div><small>FAHRZEUGSTATUS</small><span>'+esc(kind)+'</span></div><div><small>VERSPÄTUNG</small><span>'+esc(delayText)+'</span></div><div class="status-location"><small>AKTUELLER STANDORT</small><span>'+esc(location)+'</span></div><div><small>FAHRT</small><span>'+esc(active?(fmt(active.scheduled_departure_time&&minutes(active.scheduled_departure_time))+" · "+origin+" → "+destination):"—")+'</span></div></div>'+(note?'<div class="status-card-note">'+esc(note)+'</div>':"")+'</article>';
+    return '<article class="status-vehicle-card '+status.key+'"><div class="status-card-top"><div><span class="status-mode">'+(vehicle.mode==="tram"?"TRAM":"BUS")+'</span><strong class="status-fleet">'+esc(fleet(vehicle))+'</strong></div><span class="status-state">'+esc(status.label)+'</span></div><div class="status-card-route"><div><small>LINIE</small><strong>'+esc(active?.sev?"SEV "+(line?.line_number||"—"):line?.line_number||"—")+'</strong></div><div class="status-destination"><small>ZIEL</small><strong>'+esc(destination)+'</strong></div></div><div class="status-card-details"><div><small>FAHRZEUGSTATUS</small><span>'+esc(kind)+'</span></div><div><small>VERSPÄTUNG</small><span>'+esc(delayText)+'</span></div><div class="status-location"><small>AKTUELLER STANDORT</small><span>'+esc(location)+'</span></div><div><small>FAHRT</small><span>'+esc(active?(fmt(active.scheduled_departure_time&&minutes(active.scheduled_departure_time))+" · "+origin+" → "+destination):"—")+'</span></div></div>'+(note?'<div class="status-card-note">'+esc(note)+'</div>':"")+'</article>';
   }
   function render(){
     const q=($("statusboard-search")?.value||"").trim().toLowerCase(),mode=$("statusboard-mode")?.value||"all";
@@ -164,7 +176,8 @@
         db().from("avg_radio_messages").select("id,target_vehicle_id,direction,message_type,content,created_at,acknowledged_at").eq("operator_id",operatorId).eq("direction","driver_to_control").is("acknowledged_at",null).order("created_at",{ascending:false}).limit(300),
         db().from("avg_operational_events").select("id,vehicle_ids,line_ids,action_type,delay_minutes,detour_text,title,description,status,starts_at,ends_at").eq("operator_id",operatorId).eq("status","active").order("starts_at",{ascending:false}),
         db().from("avg_special_timetable_settings").select("base_calendar,operating_start_time,operating_end_time").eq("operator_id",operatorId).eq("service_date",date).limit(1),
-        db().from("avg_daily_trip_assignments").select("trip_id,vehicle_id,driver_id,status,assignment_source").eq("operator_id",operatorId).eq("service_date",date).eq("status","active")
+        db().from("avg_daily_trip_assignments").select("trip_id,vehicle_id,driver_id,status,assignment_source").eq("operator_id",operatorId).eq("service_date",date).eq("status","active"),
+        db().from("avg_sev_runs").select("id,tram_line_id,start_stop_id,end_stop_id,route_stop_ids,departure_time,arrival_time,assigned_vehicle_id,assigned_driver_id,status,service_date").eq("operator_id",operatorId).eq("service_date",date).in("status",["assigned","active"])
       ]);
       let staticPromise=Promise.resolve(null);
       if(!state.staticLoaded){
@@ -172,17 +185,18 @@
           db().from("avg_depots").select("id,name,address").eq("operator_id",operatorId),
           db().from("avg_lines").select("id,line_number,name,mode,color,direction_1_name,direction_2_name").eq("operator_id",operatorId).neq("status","archived"),
           db().from("avg_service_calendars").select("id,service_type,weekdays").eq("operator_id",operatorId),
-          allRows(()=>db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence,scheduled_arrival_time,scheduled_departure_time,avg_stops(name,latitude,longitude)").order("trip_id").order("stop_sequence"))
+          allRows(()=>db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence,scheduled_arrival_time,scheduled_departure_time,avg_stops(name,latitude,longitude)").order("trip_id").order("stop_sequence")),
+          db().from("avg_stops").select("id,name,latitude,longitude").eq("operator_id",operatorId)
         ]);
       }
       const [dynamic,statics]=await Promise.all([dynamicPromise,staticPromise]);
       for(const r of dynamic)if(r?.error)throw r.error;
-      const [vehicles,trips,dispositions,overrides,radio,events,settings,dailyAssignments]=dynamic;
-      state.vehicles=vehicles.data||[];state.trips=trips;state.dispositions=dispositions.data||[];state.overrides=overrides.data||[];state.radio=radio.data||[];state.events=events.data||[];state.settings=settings.data?.[0]||null;state.dailyAssignments=dailyAssignments.data||[];
+      const [vehicles,trips,dispositions,overrides,radio,events,settings,dailyAssignments,sevRuns]=dynamic;
+      state.vehicles=vehicles.data||[];state.trips=trips;state.dispositions=dispositions.data||[];state.overrides=overrides.data||[];state.radio=radio.data||[];state.events=events.data||[];state.settings=settings.data?.[0]||null;state.dailyAssignments=dailyAssignments.data||[];state.sevRuns=sevRuns.data||[];
       if(statics){
         for(const r of statics)if(r?.error)throw r.error;
-        const [depots,lines,calendars,tripStops]=statics;
-        state.depots=depots.data||[];state.lines=lines.data||[];state.calendars=calendars.data||[];state.tripStops=tripStops;state.staticLoaded=true;
+        const [depots,lines,calendars,tripStops,stops]=statics;
+        state.depots=depots.data||[];state.lines=lines.data||[];state.calendars=calendars.data||[];state.tripStops=tripStops;state.stops=stops.data||[];state.staticLoaded=true;
       }
       state.lastRefresh=Date.now();render();$("statusboard-connection").textContent="Datenverbindung aktiv";
     }catch(error){console.error("AVG-Statusplan:",error);$("statusboard-connection").textContent="Datenfehler: "+error.message;}
@@ -206,7 +220,8 @@
         .on("postgres_changes",{event:"*",schema:"public",table:"avg_radio_messages",filter:"operator_id=eq."+operatorId},load)
         .on("postgres_changes",{event:"*",schema:"public",table:"avg_operational_events",filter:"operator_id=eq."+operatorId},load)
         .on("postgres_changes",{event:"*",schema:"public",table:"avg_special_timetable",filter:"operator_id=eq."+operatorId},load)
-        .on("postgres_changes",{event:"*",schema:"public",table:"avg_daily_trip_assignments",filter:"operator_id=eq."+operatorId},load).subscribe();
+        .on("postgres_changes",{event:"*",schema:"public",table:"avg_daily_trip_assignments",filter:"operator_id=eq."+operatorId},load)
+        .on("postgres_changes",{event:"*",schema:"public",table:"avg_sev_runs",filter:"operator_id=eq."+operatorId},load).subscribe();
     }
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
