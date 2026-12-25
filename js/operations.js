@@ -59,21 +59,26 @@
     return match?Number(match[1])*60+Number(match[2]):null;
   }
   function overlapsIncidentTime(incident,trip){
-    const from=timeMinutes(incident.valid_from_time),until=timeMinutes(incident.valid_until_time);
-    if(from===null&&until===null)return true;
-    if(from===null||until===null)return true;
+    const rawFrom=timeMinutes(incident.valid_from_time),rawUntil=timeMinutes(incident.valid_until_time);
+    if(rawFrom===null&&rawUntil===null)return true;
     const start=timeMinutes(trip.scheduled_departure_time);
     if(start===null)return false;
     let end=timeMinutes(trip.scheduled_arrival_time);
     if(end===null)end=start+90;
     if(end<=start)end+=1440;
-    let windowEnd=until;
-    if(windowEnd<=from)windowEnd+=1440;
+    let from=rawFrom??0,until=rawUntil??1440;
+    if(until<=from)until+=1440;
     for(const shift of [-1440,0,1440]){
       const tripStart=start+shift,tripEnd=end+shift;
-      if(tripStart<=windowEnd&&tripEnd>=from)return true;
+      if(tripStart<until&&tripEnd>from)return true;
     }
     return false;
+  }
+  function incidentTimeLabel(incident){
+    const from=timeMinutes(incident.valid_from_time),until=timeMinutes(incident.valid_until_time);
+    if(from===null&&until===null)return "Zeitlich unbegrenzt";
+    const label=value=>String(Math.floor(value/60)%24).padStart(2,"0")+":"+String(value%60).padStart(2,"0");
+    return (from===null?"Tagesbeginn":label(from))+"–"+(until===null?"Tagesende":label(until))+" Uhr";
   }
   function tripsForIncident(i){
     const lineIds=incidentLines(i);
@@ -235,7 +240,7 @@
       const lineNames=lineIds.map(id=>state.lines.find(l=>l.id===id)?.line_number).filter(Boolean).join(", ");
       const area=i.affected_area||"Bereich nicht angegeben";
       const stop=i.affected_stop_id?stopName(i.affected_stop_id):"";
-      return '<section class="ops-incident-block"><header class="ops-incident-head"><div><span class="ops-incident-kicker">'+safe(i.source_name||i.source_type||"Leitstelle")+' · '+safe(i.severity||"warning")+'</span><h2>'+safe(i.title)+'</h2><p>'+safe(area)+(stop?" · Haltestelle: "+safe(stop):"")+'</p><small>'+safe(i.description||"")+'</small></div><div class="ops-incident-count"><strong>'+trips.length+'</strong><span>Fahrten im 500-m-Umkreis</span></div></header><div class="ops-impact-line"><b>Ermittelte Linien im 500-m-Umkreis:</b> '+(lineNames?"Linie "+safe(lineNames):"Keine Linie automatisch ermittelt – Störung in der Leitstelle genauer zuordnen.")+'</div>'+(trips.length?'<div class="ops-trip-list">'+trips.map(t=>renderTrip(i,t)).join("")+'</div>':'<div class="ops-no-trips">Für diese Störung konnten anhand von Linie, Haltestelle, Fahrzeug oder Ortsbereich keine Fahrten ermittelt werden.</div>')+'</section>';
+      return '<section class="ops-incident-block"><header class="ops-incident-head"><div><span class="ops-incident-kicker">'+safe(i.source_name||i.source_type||"Leitstelle")+' · '+safe(i.severity||"warning")+' · '+safe(incidentTimeLabel(i))+'</span><h2>'+safe(i.title)+'</h2><p>'+safe(area)+(stop?" · Haltestelle: "+safe(stop):"")+'</p><small>'+safe(i.description||"")+'</small></div><div class="ops-incident-count"><strong>'+trips.length+'</strong><span>Fahrten im 500-m-Umkreis</span></div></header><div class="ops-impact-line"><b>Ermittelte Linien im 500-m-Umkreis:</b> '+(lineNames?"Linie "+safe(lineNames):"Keine Linie automatisch ermittelt – Störung in der Leitstelle genauer zuordnen.")+'</div>'+(trips.length?'<div class="ops-trip-list">'+trips.map(t=>renderTrip(i,t)).join("")+'</div>':'<div class="ops-no-trips">Für diese Störung konnten anhand von Linie, Haltestelle, Fahrzeug oder Ortsbereich keine Fahrten ermittelt werden.</div>')+'</section>';
     }).join(""):'<div class="table-empty">Keine offenen Störungen aus der Leitstelle vorhanden. Neue Meldungen erscheinen hier automatisch.</div>';
     restoreDrafts(root);
     root.querySelectorAll("[data-save-disposition]").forEach(b=>b.addEventListener("click",()=>saveDisposition(b.closest("[data-trip-id]"))));
