@@ -232,7 +232,8 @@
       }
     }
     if(measure.action_type==="skip_stop"&&!affectedStopId)throw new Error("Bitte eine betroffene Haltestelle auswählen.");
-    const incidentPayload={operator_id:operatorId,title:"Baustellenmaßnahme: "+site.title,description:site.description||measure.detour_description||"Betriebliche Maßnahme aus dem Baustellenmanagement.",severity:site.severity==="critical"?"critical":"warning",status:"open",source_type:"system",source_name:"AVG-Baustellenmanagement",confirmation_status:"confirmed",affected_area:site.affected_area||site.location_address||null,affected_stop_id:affectedStopId};
+    const incidentSeverity=({info:"info",minor:"minor",warning:"major",major:"major",critical:"critical"})[site.severity]||"major";
+    const incidentPayload={operator_id:operatorId,title:"Baustellenmaßnahme: "+site.title,description:site.description||measure.detour_description||"Betriebliche Maßnahme aus dem Baustellenmanagement.",severity:incidentSeverity,status:"open",source_type:"system",source_name:"AVG-Baustellenmanagement",confirmation_status:"confirmed",affected_area:site.affected_area||site.location_address||null,affected_stop_id:affectedStopId};
     const {data:incident,error:incidentError}=await db().from("avg_incidents").insert(incidentPayload).select("id").single();
     if(incidentError)throw incidentError;
     const action=measure.action_type==="skip_stop"?"skip_stop":"detour";
