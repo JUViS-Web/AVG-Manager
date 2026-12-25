@@ -87,7 +87,7 @@
       '<label>SEV Start-Haltestelle<select name="sev_start_stop_id"><option value="">Start wählen …</option>'+allStopOptions+'</select></label>'+
       '<label>SEV End-Haltestelle<select name="sev_end_stop_id"><option value="">Ziel wählen …</option>'+allStopOptions+'</select></label>'+
       '<label>SEV Beginn<input name="sev_start_time" type="time" value="08:00"></label>'+
-      '<label>SEV Ende<input name="sev_end_time" type="time" value="20:00"></label>'+
+      '<label>SEV Ende (letzte Abfahrt)<input name="sev_end_time" type="time" value="20:00"></label>'+
       '<label>SEV-Takt (Minuten)<input name="sev_headway" type="number" min="10" max="120" step="5" value="30"></label>'+
       '<label>Fahrzeit je Richtung (Minuten)<input name="sev_duration" type="number" min="10" max="240" step="5" value="45"></label>'+
       '<label class="replacement-field">Ersatzhaltestelle<input name="replacement_stop_name" maxlength="160" placeholder="Name / Standort der Ersatzhaltestelle"></label>'+
@@ -146,7 +146,7 @@
     const rows=[];
     for(let dep=start;dep<end;dep+=headway){
       rows.push({operator_id:operatorId,construction_site_id:site.id,measure_id:measure.id,service_date:serviceDate,tram_line_id:measure.line_id,start_stop_id:d.start_stop_id,end_stop_id:d.end_stop_id,direction:1,route_stop_ids:route1,departure_time:clockFromMinutes(dep),arrival_time:clockFromMinutes(dep+duration),status:"planned",passenger_information:measure.passenger_information||null});
-      rows.push({operator_id:operatorId,construction_site_id:site.id,measure_id:measure.id,service_date:serviceDate,tram_line_id:measure.line_id,start_stop_id:d.end_stop_id,end_stop_id:d.start_stop_id,direction:2,route_stop_ids:route2,departure_time:clockFromMinutes(dep),arrival_time:clockFromMinutes(dep+duration),status:"planned",passenger_information:measure.passenger_information||null});
+      rows.push({operator_id:operatorId,construction_site_id:site.id,measure_id:measure.id,service_date:serviceDate,tram_line_id:measure.line_id,start_stop_id:d.end_stop_id,end_stop_id:d.start_stop_id,direction:2,route_stop_ids:route2,departure_time:clockFromMinutes(dep+duration),arrival_time:clockFromMinutes(dep+duration*2),status:"planned",passenger_information:measure.passenger_information||null});
     }
     const {error}=await db().from("avg_sev_runs").insert(rows);if(error)throw error;
     const result={service_date:serviceDate,tram_line_id:measure.line_id,planned_sev_runs:rows.length,departures_each_direction:rows.length/2,headway_minutes:headway,duration_minutes:duration,dispatch_status:"awaiting_server_assignment",route_stop_count_direction_1:route1.length,route_stop_count_direction_2:route2.length};
