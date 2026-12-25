@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = { sites: [], measures: [], lines: [], stops: [], lineStops: [], trips: [], channel: null, known: new Set(), loading: false };
+  const state = { sites: [], measures: [], lines: [], stops: [], lineStops: [], trips: [], sevRuns: [], channel: null, known: new Set(), loading: false };
   const safe = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const say = (message,bad=false) => { const el=$("construction-feedback"); if(el){el.textContent=message;el.className=bad?"feedback-error":"";} };
   const distance = (a,b) => { const r=Math.PI/180,dy=(a.lat-b.lat)*r,dx=(a.lng-b.lng)*r; const q=Math.sin(dy/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dx/2)**2; return 6371000*2*Math.atan2(Math.sqrt(q),Math.sqrt(1-q)); };
@@ -73,6 +73,7 @@
       const options=state.lines.map(x=>'<option value="'+x.id+'">'+safe(x.line_number)+' · '+safe(x.name||"")+'</option>').join("");
       const tripOptions=im.trips.slice(0,200).map(x=>'<option value="'+x.id+'">'+safe(lineName(x.line_id))+' · '+safe(x.trip_number||x.id.slice(0,8))+' · '+safe(String(x.scheduled_departure_time||"").slice(0,5))+'</option>').join("");
       const stopOptions=im.stops.map(x=>'<option value="'+x.id+'">'+safe(x.name)+'</option>').join("");
+      const allStopOptions=state.stops.map(x=>'<option value="'+x.id+'">'+safe(x.name)+'</option>').join("");
       return '<article class="construction-site" id="construction-'+site.id+'"><header><div><span class="construction-severity '+safe(site.severity)+'">'+safe(site.severity==="critical"?"Betriebsbehindernd":site.severity==="info"?"Information":"Störung")+'</span><h3>'+safe(site.title)+'</h3><small>'+safe(statusLabel[site.status]||site.status)+' · '+safe(site.location_address||site.affected_area||"Standort offen")+'</small></div><div class="construction-site-actions"><select data-site-status="'+site.id+'" aria-label="Baustellenstatus"><option value="reported" '+(site.status==="reported"?"selected":"")+'>Eingegangen</option><option value="checking" '+(site.status==="checking"?"selected":"")+'>Wird geprüft</option><option value="planned" '+(site.status==="planned"?"selected":"")+'>Umplanung vorbereitet</option><option value="active" '+(site.status==="active"?"selected":"")+'>Aktiv</option><option value="completed" '+(site.status==="completed"?"selected":"")+'>Abgeschlossen</option><option value="cancelled" '+(site.status==="cancelled"?"selected":"")+'>Zurückgezogen</option></select></div></header>'+
       '<div class="construction-site-meta">'+start+' – '+end+' · Suchradius '+Number(site.impact_radius_m||500)+' m · '+safe(site.road_closure||"")+'</div>'+
       (site.description?'<p>'+safe(site.description)+'</p>':"")+
@@ -82,6 +83,12 @@
       '<label>Linie<select name="line_id"><option value="">Linie auswählen</option>'+options+'</select></label>'+
       '<label>Betroffene Fahrt<select name="trip_id"><option value="">Alle / keine Einzelfahrt</option>'+tripOptions+'</select></label>'+
       '<label>Haltestelle<select name="affected_stop_id"><option value="">Keine konkrete Haltestelle</option>'+stopOptions+'</select></label>'+
+      '<label>SEV Start-Haltestelle<select name="sev_start_stop_id"><option value="">Start wählen …</option>'+allStopOptions+'</select></label>'+
+      '<label>SEV End-Haltestelle<select name="sev_end_stop_id"><option value="">Ziel wählen …</option>'+allStopOptions+'</select></label>'+
+      '<label>SEV Beginn<input name="sev_start_time" type="time" value="08:00"></label>'+
+      '<label>SEV Ende<input name="sev_end_time" type="time" value="20:00"></label>'+
+      '<label>SEV-Takt (Minuten)<input name="sev_headway" type="number" min="10" max="120" step="5" value="30"></label>'+
+      '<label>Fahrzeit je Richtung (Minuten)<input name="sev_duration" type="number" min="10" max="240" step="5" value="45"></label>'+
       '<label class="replacement-field">Ersatzhaltestelle<input name="replacement_stop_name" maxlength="160" placeholder="Name / Standort der Ersatzhaltestelle"></label>'+
       '<label class="detour-field">Umleitungsweg / SEV-Konzept<textarea name="detour_description" rows="2" maxlength="1000" placeholder="Streckenführung, Ersatzbusse, Haltestellen und Hinweise"></textarea></label>'+
       '<label class="passenger-field">Fahrgastinformation<textarea name="passenger_information" rows="2" maxlength="600" placeholder="Hinweis für Fahrgäste"></textarea></label>'+
