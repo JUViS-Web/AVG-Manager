@@ -202,7 +202,7 @@
     $("passenger-board-stop").addEventListener("change",()=>loadDepartures().catch(error=>console.warn("Haltestellenanzeige:",error.message)));
     window.addEventListener("avg:service-day-changed",()=>loadDepartures().catch(error=>console.warn("Fahrplan aktualisieren:",error.message)));
     window.setInterval(preview,1000);
-    load();
+    window.addEventListener("avg:view-opened",event=>{if(event.detail?.name==="control")load();});
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
 })();
