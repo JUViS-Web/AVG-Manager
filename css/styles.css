@@ -962,3 +962,21 @@ body.avg-live-map-mode .leaflet-control-attribution{font-size:9px}
 .inbox-item-actions{display:flex;flex-direction:column;gap:8px}.inbox-action-row{display:flex;justify-content:flex-end;gap:7px;flex-wrap:wrap}.inbox-action-row button{font-size:11px;padding:8px 10px}
 @media(max-width:850px){.inbox-item{grid-template-columns:1fr}.inbox-toolbar{grid-template-columns:1fr 1fr}.inbox-search{grid-column:1/-1}}
 @media(max-width:560px){.inbox-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.inbox-toolbar{grid-template-columns:1fr}.inbox-search{grid-column:auto}.inbox-item-top time{margin-left:0}}
+
+
+/* Fleet mileage and SEV dispatch monitors */
+.ops-fleet-health-panel,.ops-sev-panel{margin:18px 0}
+.ops-fleet-summary{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 16px}
+.ops-fleet-summary span{display:inline-flex;align-items:center;gap:7px;padding:8px 11px;border:1px solid var(--border,#d9dde3);border-radius:9px;background:var(--surface-2,#f7f8fa);font-size:12px;color:var(--muted,#667085)}
+.ops-fleet-summary strong{font-size:15px;color:var(--text,#20242b);font-variant-numeric:tabular-nums}
+.ops-fleet-summary .fleet-due strong{color:#c0392b}
+.ops-fleet-summary .fleet-soon strong{color:#b7791f}
+.ops-fleet-table,.ops-sev-table{width:100%;border-collapse:collapse;min-width:780px;font-size:12px}
+.ops-fleet-table th,.ops-fleet-table td,.ops-sev-table th,.ops-sev-table td{padding:9px 11px;border-bottom:1px solid var(--border,#e1e4e8);text-align:left;white-space:nowrap}
+.ops-fleet-table th,.ops-sev-table th{position:sticky;top:0;background:var(--surface-2,#f7f8fa);font-weight:650;color:var(--muted,#667085)}
+.ops-fleet-table tr.maintenance-due td{background:rgba(192,57,43,.07)}
+.ops-fleet-table tr.maintenance-soon td{background:rgba(183,121,31,.06)}
+.ops-fleet-note{font-size:11px;color:var(--muted,#667085);margin:10px 0 0}
+.ops-sev-table td{white-space:normal;min-width:90px}
+.ops-sev-table td:nth-child(1),.ops-sev-table td:nth-child(2){white-space:nowrap}
+@media(max-width:760px){.ops-fleet-summary{gap:6px}.ops-fleet-summary span{font-size:11px;padding:7px 8px}}
