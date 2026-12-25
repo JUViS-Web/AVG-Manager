@@ -2,6 +2,21 @@ const tabs = document.querySelectorAll(".tab");
 const views = document.querySelectorAll(".view");
 const controlSubtabs = document.getElementById("control-subtabs");
 const controlTargets = [...document.querySelectorAll("[data-control-target]")];
+const operationsSubtabs = document.getElementById("operations-subtabs");
+const operationsTargets = [...document.querySelectorAll("[data-ops-target]")];
+
+function showOperationsSection(id) {
+  const valid = operationsTargets.some(button => button.dataset.opsTarget === id);
+  if (!valid) return;
+  operationsTargets.forEach(button => {
+    const active = button.dataset.opsTarget === id;
+    button.classList.toggle("active", active);
+    const section = document.getElementById(button.dataset.opsTarget);
+    if (section) section.hidden = !active;
+  });
+  window.dispatchEvent(new CustomEvent("avg:operations-section-shown",{detail:{id}}));
+}
+
 
 function showControlSection(id) {
   const valid = controlTargets.some(button => button.dataset.controlTarget === id);
@@ -27,6 +42,8 @@ function openView(name) {
   tabs.forEach(tab => tab.classList.toggle("active", tab.dataset.view === name));
   views.forEach(view => view.classList.toggle("active", view.id === "view-" + name));
   if (controlSubtabs) controlSubtabs.hidden = name !== "control";
+  if (operationsSubtabs) operationsSubtabs.hidden = name !== "operations";
+  if (name === "operations") showOperationsSection(document.querySelector(".operations-subtabs .subtab.active")?.dataset.opsTarget || "ops-incidents-panel");
   if (name === "control") showControlSection(document.querySelector(".subtab.active")?.dataset.controlTarget || "control-map-section");
   if (name === "vehicles" && typeof loadVehicles === "function") loadVehicles();
 }
@@ -41,6 +58,7 @@ if (liveMapMode) {
 tabs.forEach(tab => tab.addEventListener("click", () => openView(tab.dataset.view)));
 document.querySelectorAll("[data-open]").forEach(button => button.addEventListener("click", () => openView(button.dataset.open)));
 controlTargets.forEach(button => button.addEventListener("click", () => showControlSection(button.dataset.controlTarget)));
+operationsTargets.forEach(button => button.addEventListener("click", () => showOperationsSection(button.dataset.opsTarget)));
 const clock = document.getElementById("simulation-clock");
 const state = document.getElementById("simulation-state");
 const operatingDate = document.getElementById("operating-date");
