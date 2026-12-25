@@ -41,7 +41,7 @@
       $("reports-status").textContent="Stand: "+new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});
     }catch(err){$("reports-status").textContent="Auswertung fehlgeschlagen: "+err.message;}
   }
-  function init(){if(!$("view-reports")||!db())return;$("reports-refresh").addEventListener("click",load);load();}
+  function init(){if(!$("view-reports")||!db())return;$("reports-refresh").addEventListener("click",load);}
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
-  document.querySelector('[data-view="reports"]')?.addEventListener("click",load);
+  window.addEventListener("avg:view-opened",event=>{if(event.detail?.name==="reports")load();});
 })();
