@@ -353,7 +353,7 @@
   function init(){if(!db())return;
     const root=$("ops-incident-list");
     if(root){const save=()=>captureDrafts(root);root.addEventListener("input",save);root.addEventListener("change",save);}
-    load().catch(e=>feedback("Betriebsmanagement konnte nicht geladen werden: "+e.message,true));window.addEventListener("avg:incident-created",()=>load().catch(e=>feedback(e.message,true)));window.setInterval(()=>{if($("view-operations")?.classList.contains("active"))load().catch(e=>feedback(e.message,true));},60000);
+    window.addEventListener("avg:view-opened",event=>{if(event.detail?.name==="operations")load().catch(e=>feedback("Betriebsmanagement konnte nicht geladen werden: "+e.message,true));});window.addEventListener("avg:incident-created",()=>{if($("view-operations")?.classList.contains("active"))load().catch(e=>feedback(e.message,true));});window.setInterval(()=>{if($("view-operations")?.classList.contains("active"))load().catch(e=>feedback(e.message,true));},60000);
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
 })();
