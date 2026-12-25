@@ -21,7 +21,7 @@
     // Fahrgastinformationen gelten nach Echtzeit-Zeitstempeln. Das Simulationsdatum
     // des Demo-Fahrplans darf aktuelle Hinweise nicht versehentlich ausblenden.
     const realNow=new Date();
-    const active=state.notices.filter(n=>n.status==="published"&&(!n.valid_until||new Date(n.valid_until)>realNow)&&(!n.valid_from||new Date(n.valid_from)<=realNow));
+    const active=state.notices.filter(n=>n.status==="published"&&!/^Verspätungsprognose\s*·/i.test(n.title||"")&&(!n.valid_until||new Date(n.valid_until)>realNow)&&(!n.valid_from||new Date(n.valid_from)<=realNow));
     const screen=$("passenger-board-screen");
     const now=simulationClock().slice(0,5);
     $("passenger-board-clock").textContent=now;
