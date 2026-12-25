@@ -3,7 +3,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = {vehicles:[],depots:[],lines:[],calendars:[],trips:[],tripStops:[],stops:[],sevRuns:[],dispositions:[],predictions:[],overrides:[],dailyAssignments:[],employees:[],radio:[],events:[],settings:null,lastRefresh:null,loading:false,staticLoaded:false,channel:null};
+  const state = {vehicles:[],depots:[],lines:[],calendars:[],trips:[],tripStops:[],stops:[],sevRuns:[],dispositions:[],predictions:[],overrides:[],dailyAssignments:[],employees:[],radio:[],events:[],incidents:[],settings:null,lastRefresh:null,loading:false,staticLoaded:false,channel:null};
   const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const fleet = v => Number(v.fleet_number)>=201?String(v.fleet_number):String(v.fleet_number??"").padStart(3,"0");
   const modeName = v => v.mode==="tram"?"Straßenbahn":"Bus";
@@ -59,6 +59,27 @@
     }
     const last=rows[rows.length-1]?.avg_stops;
     if(last&&last.latitude!=null&&now===val(rows[rows.length-1],"scheduled_arrival_time"))return {name:last.name,lat:Number(last.latitude),lng:Number(last.longitude)};
+    return null;
+  }
+  function nextStopForTrip(trip,delay=0){
+    if(!trip)return null;
+    const now=simMinutes()-Number(delay||0);
+    if(trip.sev){
+      const route=(trip.route_stop_ids||[]).map(id=>state.stops.find(x=>x.id===id)).filter(Boolean);
+      const dep=minutes(trip.scheduled_departure_time),arr=minutes(trip.scheduled_arrival_time);
+      if(route.length<2||dep===null||arr===null)return null;
+      const end=arr<=dep?arr+1440:arr;let current=now;if(current<dep-720)current+=1440;
+      const progress=Math.max(0,Math.min(.999,(current-dep)/(end-dep)));
+      return route[Math.min(route.length-1,Math.floor(progress*(route.length-1))+1)]?.name||null;
+    }
+    const rows=stopRows(trip.id);if(rows.length<2)return null;
+    const firstDep=minutes(rows[0].scheduled_departure_time)||0;
+    let current=now;if(current<firstDep-720)current+=1440;
+    for(let i=1;i<rows.length;i++){
+      const row=rows[i],raw=minutes(row.scheduled_arrival_time)??minutes(row.scheduled_departure_time);
+      if(raw===null)continue;let arrival=raw;if(arrival<firstDep-720)arrival+=1440;
+      if(current<=arrival)return row.avg_stops?.name||state.stops.find(x=>x.id===row.stop_id)?.name||null;
+    }
     return null;
   }
   function latestDisposition(tripId){
@@ -150,7 +171,8 @@
     const kind=trip?(trip.sev?"SEV im Einsatz":"Im Einsatz"):next?(next.sev?"Nächster SEV-Umlauf":"Nächster Umlauf"):"Kein aktiver Umlauf";
     const note=status.detail||(prediction&&status.delay>0?"Automatische Verspätungsprognose · Fahrgastinformation noch nicht freigegeben":active?.sev?"Schienenersatzverkehr für Linie "+(line?.line_number||"—"):active?.service_note_text)||"";
     const delayText=status.delay===null?"—":status.delay+" Min.";
-    return '<article class="status-vehicle-card compact '+status.key+'" data-vehicle-id="'+esc(vehicle.id)+'" tabindex="0" role="button" aria-label="Fahrzeug '+esc(fleet(vehicle))+' – Details öffnen"><div class="status-mini-head"><strong>'+esc(fleet(vehicle))+'</strong><span>'+(vehicle.mode==="tram"?"TRAM":"BUS")+'</span></div><div class="status-mini-line">'+esc(active?.sev?"SEV "+(line?.line_number||"—"):line?.line_number||"—")+' <span>'+esc(delayText==="—"?"":delayText)+'</span></div><div class="status-mini-dest" title="'+esc(destination)+'">'+esc(destination)+'</div><div class="status-mini-state">'+esc(status.label)+'</div></article>';
+    const nextStop=trip?nextStopForTrip(trip,status.delay||0):null;
+    return '<article class="status-vehicle-card compact '+status.key+'" data-vehicle-id="'+esc(vehicle.id)+'" tabindex="0" role="button" aria-label="Fahrzeug '+esc(fleet(vehicle))+' – Details öffnen"><div class="status-mini-head"><strong>'+esc(fleet(vehicle))+'</strong><span>'+(vehicle.mode==="tram"?"TRAM":"BUS")+'</span></div><div class="status-mini-line">'+esc(active?.sev?"SEV "+(line?.line_number||"—"):line?.line_number||"—")+' <span>'+esc(delayText==="—"?"":delayText)+'</span></div><div class="status-mini-dest" title="'+esc(destination)+'">'+esc(destination)+'</div><div class="status-mini-next" title="Nächste Haltestelle">'+esc(nextStop?"Nächster Halt: "+nextStop:"")+'</div><div class="status-mini-state">'+esc(status.label)+'</div></article>';
   }
   function detailMarkup(vehicleId){
     const vehicle=state.vehicles.find(v=>v.id===vehicleId);if(!vehicle)return "";
@@ -169,7 +191,51 @@
     const route=rows.map((r,i)=>'<div class="status-detail-stop"><span>'+String(i+1).padStart(2,"0")+'</span><strong>'+esc(r.avg_stops?.name||"Haltestelle")+'</strong><small>'+esc(r.scheduled_departure_time||r.scheduled_arrival_time||"—")+'</small></div>').join("");
     const delay=status.delay===null?"—":status.delay+" Minuten";
     const note=status.detail||(prediction&&status.delay>0?"Automatische Verspätungsprognose. Fahrgastinformation ist nicht automatisch freigegeben.":active?.service_note_text)||"Keine zusätzliche Betriebsmeldung.";
-    return '<div class="status-detail-head"><div><span>'+(vehicle.mode==="tram"?"STRASSENBAHN":"BUS")+'</span><h2>Fahrzeug '+esc(fleet(vehicle))+'</h2><p>'+esc(vehicle.manufacturer||"")+' '+esc(vehicle.model||"")+'</p></div><span class="status-detail-state '+status.key+'">'+esc(status.label)+'</span></div><div class="status-detail-grid"><div><small>LINIE</small><strong>'+esc(active?(active.sev?"SEV ":"")+(line?.line_number||"—"):"—")+'</strong></div><div><small>FAHRT</small><strong>'+esc(active?.trip_number||"—")+'</strong></div><div><small>START</small><strong>'+esc(origin||"—")+'</strong></div><div><small>ZIEL</small><strong>'+esc(destination||"—")+'</strong></div><div><small>AKTUELLER STANDORT</small><strong>'+esc(location)+'</strong></div><div><small>VERSPÄTUNG</small><strong>'+esc(delay)+'</strong></div><div><small>ABFAHRT</small><strong>'+esc(active?.scheduled_departure_time||"—")+'</strong></div><div><small>ANKUNFT</small><strong>'+esc(active?.scheduled_arrival_time||"—")+'</strong></div><div><small>FAHRER-ID</small><strong>'+esc(driverLabel)+'</strong></div><div><small>BETRIEBSSTATUS</small><strong>'+esc(trip?(trip.sev?"Schienenersatzverkehr":"Im Einsatz"):next?"Nächster Umlauf":"Kein aktiver Umlauf")+'</strong></div></div><div class="status-detail-note">'+esc(note)+'</div>'+(route?'<h3>Haltestellenverlauf</h3><div class="status-detail-route">'+route+'</div>':'<p class="status-detail-empty">Für dieses Fahrzeug ist derzeit kein Haltestellenverlauf hinterlegt.</p>');
+    const nextStop=trip?nextStopForTrip(trip,status.delay||0):null;
+    const predictionAction=prediction?(prediction.passenger_info_status==="pending"?'<div class="status-detail-actions"><strong>Verspätungsprognose: +'+Number(prediction.predicted_delay_minutes)+' Min.</strong><button type="button" class="primary-button" data-prediction-action="publish" data-prediction-id="'+esc(prediction.id)+'">Fahrgäste informieren</button><button type="button" class="secondary-button" data-prediction-action="dismiss" data-prediction-id="'+esc(prediction.id)+'">Nicht informieren</button></div>':'<div class="status-detail-note">Fahrgastinformation: '+(prediction.passenger_info_status==="published"?"Freigegeben":"Nicht veröffentlicht")+'</div>'):"";
+    const turnOptions=trip&&!trip.sev?rows.slice(0,-1).map(r=>'<option value="'+esc(r.stop_id)+'">'+esc(r.avg_stops?.name||state.stops.find(x=>x.id===r.stop_id)?.name||"Haltestelle")+'</option>').join(""):"";
+    const turnAction=turnOptions?'<div class="status-detail-actions"><strong>Fahrt vorzeitig beenden</strong><p>Lege eine neue Endhaltestelle für diese Fahrt fest.</p><select data-short-turn-stop><option value="">Neue Endhaltestelle auswählen …</option>'+turnOptions+'</select><button type="button" class="primary-button" data-short-turn-save data-trip-id="'+esc(trip.id)+'" data-vehicle-id="'+esc(vehicle.id)+'">Fahrt hier beenden</button></div>':"";
+
+    return '<div class="status-detail-head"><div><span>'+(vehicle.mode==="tram"?"STRASSENBAHN":"BUS")+'</span><h2>Fahrzeug '+esc(fleet(vehicle))+'</h2><p>'+esc(vehicle.manufacturer||"")+' '+esc(vehicle.model||"")+'</p></div><span class="status-detail-state '+status.key+'">'+esc(status.label)+'</span></div><div class="status-detail-grid"><div><small>LINIE</small><strong>'+esc(active?(active.sev?"SEV ":"")+(line?.line_number||"—"):"—")+'</strong></div><div><small>FAHRT</small><strong>'+esc(active?.trip_number||"—")+'</strong></div><div><small>START</small><strong>'+esc(origin||"—")+'</strong></div><div><small>ZIEL</small><strong>'+esc(destination||"—")+'</strong></div><div><small>AKTUELLER STANDORT</small><strong>'+esc(location)+'</strong></div><div><small>VERSPÄTUNG</small><strong>'+esc(delay)+'</strong></div><div><small>ABFAHRT</small><strong>'+esc(active?.scheduled_departure_time||"—")+'</strong></div><div><small>ANKUNFT</small><strong>'+esc(active?.scheduled_arrival_time||"—")+'</strong></div><div><small>FAHRER-ID</small><strong>'+esc(driverLabel)+'</strong></div><div><small>BETRIEBSSTATUS</small><strong>'+esc(trip?(trip.sev?"Schienenersatzverkehr":"Im Einsatz"):next?"Nächster Umlauf":"Kein aktiver Umlauf")+'</strong></div></div><div class="status-detail-next"><small>NÄCHSTE HALTESTELLE</small><strong>'+esc(nextStop||"—")+'</strong></div><div class="status-detail-note">'+esc(note)+'</div>'+predictionAction+turnAction+(route?'<h3>Haltestellenverlauf</h3><div class="status-detail-route">'+route+'</div>':'<p class="status-detail-empty">Für dieses Fahrzeug ist derzeit kein Haltestellenverlauf hinterlegt.</p>');
+  }
+  async function setPredictionPassengerInfo(id,action){
+    const prediction=state.predictions.find(x=>x.id===id);if(!prediction)return;
+    const now=new Date().toISOString();
+    if(action==="dismiss"){
+      const {data,error}=await db().from("avg_delay_predictions").update({passenger_info_status:"dismissed",updated_at:now}).eq("id",id).select().single();
+      if(error){$("statusboard-connection").textContent="Freigabe fehlgeschlagen: "+error.message;return;}
+      state.predictions=state.predictions.map(x=>x.id===id?data:x);openVehicleDetail(prediction.vehicle_id);return;
+    }
+    const trip=state.trips.find(x=>x.id===prediction.trip_id);if(!trip)return;
+    const stops=stopRows(trip.id).filter(x=>x.stop_id),line=state.lines.find(x=>x.id===trip.line_id);
+    const notices=[...new Map(stops.map(x=>[x.stop_id,{operator_id:operatorId,stop_id:x.stop_id,source_trip_id:trip.id,title:"Verspätungsprognose · Linie "+(line?.line_number||"—"),content:"Voraussichtliche Verspätung: etwa +"+Number(prediction.predicted_delay_minutes)+" Minuten. Dies ist eine Prognose und kann sich ändern.",severity:"warning",status:"published",valid_from:now,valid_until:null,updated_at:now}])).values()];
+    if(notices.length){const {error}=await db().from("avg_passenger_notices").upsert(notices,{onConflict:"source_trip_id,stop_id"});if(error){$("statusboard-connection").textContent="Fahrgastinformation fehlgeschlagen: "+error.message;return;}}
+    const {data,error}=await db().from("avg_delay_predictions").update({passenger_info_status:"published",passenger_approved_at:now,updated_at:now}).eq("id",id).select().single();
+    if(error){$("statusboard-connection").textContent="Freigabe fehlgeschlagen: "+error.message;return;}
+    state.predictions=state.predictions.map(x=>x.id===id?data:x);openVehicleDetail(prediction.vehicle_id);
+  }
+  async function applyShortTurn(tripId,vehicleId){
+    const trip=state.trips.find(x=>x.id===tripId);if(!trip)return;
+    const modal=$("statusboard-detail"),stopId=modal.querySelector("[data-short-turn-stop]")?.value;
+    if(!stopId){$("statusboard-connection").textContent="Bitte eine neue Endhaltestelle auswählen.";return;}
+    const rows=stopRows(tripId),endIndex=rows.findIndex(x=>x.stop_id===stopId);
+    if(endIndex<0||endIndex>=rows.length-1){$("statusboard-connection").textContent="Die ausgewählte Haltestelle ist keine gültige vorzeitige Endhaltestelle.";return;}
+    const line=state.lines.find(x=>x.id===trip.line_id),stopName=rows[endIndex].avg_stops?.name||state.stops.find(x=>x.id===stopId)?.name||"Haltestelle";
+    const now=new Date().toISOString();
+    let incident=state.incidents.find(x=>x.vehicle_id===vehicleId&&x.status!=="resolved")||state.incidents.find(x=>x.line_id===trip.line_id&&x.status!=="resolved");
+    if(!incident){
+      const {data,error}=await db().from("avg_incidents").insert({operator_id:operatorId,line_id:trip.line_id,vehicle_id:vehicleId,title:"Disposition Statusplan · vorzeitige Fahrtbeendigung",description:"Manuell durch die Disposition im Fahrzeug-Statusplan angeordnet.",severity:"warning",status:"open",started_at:now,source_type:"leitstelle",source_name:"AVG-Statusplan",confirmation_status:"confirmed",affected_area:stopName}).select("id,title,line_id,vehicle_id,affected_area,status").single();
+      if(error){$("statusboard-connection").textContent="Betriebsmaßnahme konnte nicht angelegt werden: "+error.message;return;}
+      incident=data;state.incidents.unshift(data);
+    }
+    const payload={operator_id:operatorId,incident_id:incident.id,trip_id:tripId,action_type:"short_turn",end_stop_id:stopId,passenger_text:"Diese Fahrt endet vorzeitig an "+stopName+".",status:"active",updated_at:now};
+    const {data,error}=await db().from("avg_trip_dispositions").upsert(payload,{onConflict:"incident_id,trip_id"}).select().single();
+    if(error){$("statusboard-connection").textContent="Fahrt konnte nicht vorzeitig beendet werden: "+error.message;return;}
+    state.dispositions=state.dispositions.filter(x=>!(x.incident_id===incident.id&&x.trip_id===tripId));state.dispositions.push(data);
+    const downstream=rows.slice(endIndex+1).filter(x=>x.stop_id);
+    const notices=[...new Map(downstream.map(x=>[x.stop_id,{operator_id:operatorId,stop_id:x.stop_id,source_trip_id:tripId,title:"Fahrt endet vorzeitig · Linie "+(line?.line_number||"—"),content:"Diese Fahrt endet vorzeitig an "+stopName+". Die folgenden Haltestellen werden nicht mehr bedient.",severity:"warning",status:"published",valid_from:now,valid_until:null,updated_at:now}])).values()];
+    if(notices.length){const result=await db().from("avg_passenger_notices").upsert(notices,{onConflict:"source_trip_id,stop_id"});if(result.error)$("statusboard-connection").textContent="Fahrt gespeichert; Fahrgastinformation fehlgeschlagen: "+result.error.message;}
+    openVehicleDetail(vehicleId);
   }
   function openVehicleDetail(vehicleId){
     const modal=$("statusboard-detail");if(!modal)return;
@@ -202,7 +268,6 @@
       const date=operatingDateISO();
       const dynamicPromise=Promise.all([
         db().from("avg_vehicles").select("id,fleet_number,mode,vehicle_type,status,manufacturer,model,depot_id").eq("operator_id",operatorId).order("fleet_number"),
-        allRows(()=>db().from("avg_trips").select("id,line_id,calendar_id,vehicle_id,trip_number,direction,scheduled_departure_time,scheduled_arrival_time,status,service_note_code,service_note_rule,service_note_text").eq("operator_id",operatorId).order("scheduled_departure_time")),
         db().from("avg_trip_dispositions").select("trip_id,action_type,delay_minutes,detour_text,passenger_text,updated_at,status").eq("operator_id",operatorId).eq("status","active").order("updated_at",{ascending:false}),
         db().from("avg_delay_predictions").select("trip_id,vehicle_id,predicted_delay_minutes,passenger_info_status,status,updated_at").eq("operator_id",operatorId).eq("service_date",date).eq("status","active").gt("predicted_delay_minutes",0),
         db().from("avg_special_timetable").select("trip_id,action_type,status,created_at").eq("operator_id",operatorId).eq("service_date",date).neq("status","cancelled").order("created_at"),
@@ -210,7 +275,8 @@
         db().from("avg_operational_events").select("id,vehicle_ids,line_ids,action_type,delay_minutes,detour_text,title,description,status,starts_at,ends_at").eq("operator_id",operatorId).eq("status","active").order("starts_at",{ascending:false}),
         db().from("avg_special_timetable_settings").select("base_calendar,operating_start_time,operating_end_time").eq("operator_id",operatorId).eq("service_date",date).limit(1),
         db().from("avg_daily_trip_assignments").select("trip_id,vehicle_id,driver_id,status,assignment_source").eq("operator_id",operatorId).eq("service_date",date).eq("status","active"),
-        db().from("avg_sev_runs").select("id,tram_line_id,start_stop_id,end_stop_id,route_stop_ids,departure_time,arrival_time,assigned_vehicle_id,assigned_driver_id,status,service_date").eq("operator_id",operatorId).eq("service_date",date).in("status",["assigned","active"])
+        db().from("avg_sev_runs").select("id,tram_line_id,start_stop_id,end_stop_id,route_stop_ids,departure_time,arrival_time,assigned_vehicle_id,assigned_driver_id,status,service_date").eq("operator_id",operatorId).eq("service_date",date).in("status",["assigned","active"]),
+        db().from("avg_incidents").select("id,title,line_id,vehicle_id,affected_area,status").eq("operator_id",operatorId).neq("status","resolved").order("started_at",{ascending:false}).limit(100)
       ]);
       let staticPromise=Promise.resolve(null);
       if(!state.staticLoaded){
@@ -220,17 +286,18 @@
           db().from("avg_service_calendars").select("id,service_type,weekdays").eq("operator_id",operatorId),
           allRows(()=>db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence,scheduled_arrival_time,scheduled_departure_time,avg_stops(name,latitude,longitude)").order("trip_id").order("stop_sequence")),
           db().from("avg_stops").select("id,name,latitude,longitude").eq("operator_id",operatorId),
-          db().from("avg_employees").select("id,first_name,last_name,personnel_number").eq("operator_id",operatorId)
+          db().from("avg_employees").select("id,first_name,last_name,personnel_number").eq("operator_id",operatorId),
+          allRows(()=>db().from("avg_trips").select("id,line_id,calendar_id,vehicle_id,trip_number,direction,scheduled_departure_time,scheduled_arrival_time,status,service_note_code,service_note_rule,service_note_text").eq("operator_id",operatorId).order("scheduled_departure_time"))
         ]);
       }
       const [dynamic,statics]=await Promise.all([dynamicPromise,staticPromise]);
       for(const r of dynamic)if(r?.error)throw r.error;
-      const [vehicles,trips,dispositions,predictions,overrides,radio,events,settings,dailyAssignments,sevRuns]=dynamic;
-      state.vehicles=vehicles.data||[];state.trips=trips;state.dispositions=dispositions.data||[];state.predictions=predictions.data||[];state.overrides=overrides.data||[];state.radio=radio.data||[];state.events=events.data||[];state.settings=settings.data?.[0]||null;state.dailyAssignments=dailyAssignments.data||[];state.sevRuns=sevRuns.data||[];
+      const [vehicles,dispositions,predictions,overrides,radio,events,settings,dailyAssignments,sevRuns,incidents]=dynamic;
+      state.vehicles=vehicles.data||[];state.trips=trips;state.dispositions=dispositions.data||[];state.predictions=predictions.data||[];state.overrides=overrides.data||[];state.radio=radio.data||[];state.events=events.data||[];state.settings=settings.data?.[0]||null;state.dailyAssignments=dailyAssignments.data||[];state.sevRuns=sevRuns.data||[];state.incidents=incidents.data||[];
       if(statics){
         for(const r of statics)if(r?.error)throw r.error;
-        const [depots,lines,calendars,tripStops,stops,employees]=statics;
-        state.depots=depots.data||[];state.lines=lines.data||[];state.calendars=calendars.data||[];state.tripStops=tripStops;state.stops=stops.data||[];state.employees=employees.data||[];state.staticLoaded=true;
+        const [depots,lines,calendars,tripStops,stops,employees,trips]=statics;
+        state.depots=depots.data||[];state.lines=lines.data||[];state.calendars=calendars.data||[];state.tripStops=tripStops;state.stops=stops.data||[];state.employees=employees.data||[];state.trips=trips;state.staticLoaded=true;
       }
       state.lastRefresh=Date.now();render();$("statusboard-connection").textContent="Datenverbindung aktiv";
     }catch(error){console.error("AVG-Statusplan:",error);$("statusboard-connection").textContent="Datenfehler: "+error.message;$("statusboard-cards").innerHTML='<div class="table-empty">Fahrzeugdaten konnten nicht geladen werden: '+esc(error.message)+'</div>';}
@@ -255,11 +322,17 @@
     $("statusboard-cards").addEventListener("click",event=>{const card=event.target.closest("[data-vehicle-id]");if(card)openVehicleDetail(card.dataset.vehicleId);});
     $("statusboard-cards").addEventListener("keydown",event=>{if((event.key==="Enter"||event.key===" ")&&event.target.matches("[data-vehicle-id]")){event.preventDefault();openVehicleDetail(event.target.dataset.vehicleId);}});
     $("statusboard-detail").addEventListener("click",event=>{if(event.target.matches("[data-detail-close],.status-detail-backdrop"))closeVehicleDetail();});
+    $("statusboard-detail").addEventListener("click",async event=>{
+      const publish=event.target.closest("[data-prediction-action]");
+      if(publish){await setPredictionPassengerInfo(publish.dataset.predictionId,publish.dataset.predictionAction);return;}
+      const turn=event.target.closest("[data-short-turn-save]");
+      if(turn)await applyShortTurn(turn.dataset.tripId,turn.dataset.vehicleId);
+    });
     document.addEventListener("keydown",event=>{if(event.key==="Escape")closeVehicleDetail();});
     $("statusboard-mode").addEventListener("change",render);
     $("statusboard-refresh").addEventListener("click",load);
     load();
-    window.setInterval(()=>{render();load();},10000);
+    window.setInterval(()=>{render();load();},30000);
     window.addEventListener("avg:service-day-changed",load);
     if(db()){
       state.channel=db().channel("avg-statusboard-live")
