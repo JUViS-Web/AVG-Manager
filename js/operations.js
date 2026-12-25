@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = { incidents:[], lines:[], lineStops:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], duties:[], dispositions:[], specialOverrides:[], specialSettings:null, dailyAssignments:[], employees:[], mileageLog:[], sevRuns:[], channels:[] };
+  const state = { incidents:[], lines:[], lineStops:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], duties:[], dispositions:[], specialOverrides:[], specialSettings:null, dailyAssignments:[], employees:[], mileageLog:[], sevRuns:[], channels:[], drafts:new Map() };
   const safe = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const actionLabels = { continue:"Regulär weiterfahren", delay:"Verspätung", detour:"Umleitung", short_turn:"Kurzführung / vorzeitige Wende", skip_stop:"Haltestelle auslassen", cancel:"Fahrt abbrechen", mass_cancel:"Fahrt fällt aus" };
   const areaCenters = [
@@ -132,7 +132,7 @@
     const endOptions=routeStops.map(s=>'<option value="'+s.id+'" '+(d.end_stop_id===s.id?"selected":"")+'>'+safe(s.name)+'</option>').join("");
     const replacementOptions=state.stops.map(s=>'<option value="'+s.id+'" '+(d.replacement_stop_id===s.id?"selected":"")+'>'+safe(s.name)+'</option>').join("");
     const passage=passageForIncident(i,t);
-    return '<article class="ops-trip-card" data-incident-id="'+i.id+'" data-trip-id="'+t.id+'"><div class="ops-trip-head"><div><strong>Linie '+safe(state.lines.find(l=>l.id===t.line_id)?.line_number||"?")+' · '+safe(t.trip_number||"Fahrt")+'</strong><span>'+safe(t.scheduled_departure_time||"—")+'–'+safe(t.scheduled_arrival_time||"—")+' · '+safe(first)+' → '+safe(last)+'</span></div><div><b>'+safe(vehicle)+'</b><small>Fahrer: '+safe(driver)+'</small></div></div><div class="ops-passage '+passage.kind+'"><strong>'+safe(passage.label)+'</strong><span>'+safe(passage.detail)+'</span></div><div class="ops-trip-controls"><label>Disposition<select name="action_type">'+Object.entries(actionLabels).map(([v,l])=>'<option value="'+v+'" '+((d.action_type||"continue")===v?"selected":"")+'>'+l+'</option>').join("")+'</select></label><label>Verspätung (Min.)<input name="delay_minutes" type="number" min="0" max="240" value="'+safe(d.delay_minutes??"")+'" placeholder="0"></label><label>Betroffene Haltestelle<select name="affected_stop_id"><option value="">Keine Auswahl</option>'+options+'</select></label><label>Ersatzhaltestelle (Umleitung)<select name="replacement_stop_id"><option value="">Keine Auswahl</option>'+replacementOptions+'</select></label><label>Neue Endhaltestelle<select name="end_stop_id"><option value="">Keine Auswahl</option>'+endOptions+'</select></label></div><details class="ops-trip-details"><summary>Umleitung und Fahrgastinformationen</summary><div class="ops-trip-detail-grid"><label>Umleitung / geänderter Fahrtweg<textarea name="detour_text" rows="2" placeholder="Neuen Fahrtweg oder Ersatzhalt beschreiben">'+safe(d.detour_text||"")+'</textarea></label><label>Hinweis für Fahrgäste<textarea name="passenger_text" rows="2" placeholder="Text für Haltestellenanzeigen">'+safe(d.passenger_text||"")+'</textarea></label><label>Barrierefreiheit<textarea name="accessibility_text" rows="2" placeholder="z. B. Keine Rollstuhlmitnahme möglich">'+safe(d.accessibility_text||"")+'</textarea></label></div></details><div class="ops-trip-footer"><span class="ops-disposition-state">'+(d.id?"Gespeicherte Maßnahme: "+safe(actionLabels[d.action_type]||d.action_type):"Noch keine individuelle Maßnahme")+'</span><button class="primary-button" type="button" data-save-disposition>Disposition speichern</button></div></article>';
+    return '<article class="ops-trip-card" data-incident-id="'+i.id+'" data-trip-id="'+t.id+'"><div class="ops-trip-head"><div><strong>Linie '+safe(state.lines.find(l=>l.id===t.line_id)?.line_number||"?")+' · '+safe(t.trip_number||"Fahrt")+'</strong><span>'+safe(t.scheduled_departure_time||"—")+'–'+safe(t.scheduled_arrival_time||"—")+' · '+safe(first)+' → '+safe(last)+'</span></div><div><b>'+safe(vehicle)+'</b><small>Fahrer: '+safe(driver)+'</small></div></div><div class="ops-passage '+passage.kind+'"><strong>'+safe(passage.label)+'</strong><span>'+safe(passage.detail)+'</span></div><div class="ops-trip-controls"><label>Disposition<select name="action_type">'+Object.entries(actionLabels).map(([v,l])=>'<option value="'+v+'" '+((d.action_type||"continue")===v?"selected":"")+'>'+l+'</option>').join("")+'</select></label><label>Verspätung (Min.)<input name="delay_minutes" type="number" min="0" max="240" value="'+safe(d.delay_minutes??"")+'" placeholder="0"></label><label>Betroffene Haltestelle<select name="affected_stop_id"><option value="">Keine Auswahl</option>'+options+'</select></label><label>Ersatzhaltestelle (Umleitung)<select name="replacement_stop_id"><option value="">Keine Auswahl</option>'+replacementOptions+'</select></label><label>Neue Endhaltestelle<select name="end_stop_id"><option value="">Keine Auswahl</option>'+endOptions+'</select></label></div><details class="ops-trip-details"><summary>Umleitung und Fahrgastinformationen</summary><div class="ops-trip-detail-grid"><label>Umleitung / geänderter Fahrtweg<textarea name="detour_text" rows="2" placeholder="Neuen Fahrtweg oder Ersatzhalt beschreiben">'+safe(d.detour_text||"")+'</textarea></label><label>Hinweis für Fahrgäste<textarea name="passenger_text" rows="2" placeholder="Text für Haltestellenanzeigen">'+safe(d.passenger_text||"")+'</textarea></label><label>Barrierefreiheit<textarea name="accessibility_text" rows="2" placeholder="z. B. Keine Rollstuhlmitnahme möglich">'+safe(d.accessibility_text||"")+'</textarea></label></div></details><div class="ops-trip-footer"><span class="ops-disposition-state">'+(d.id?"Gespeicherte Maßnahme: "+safe(actionLabels[d.action_type]||d.action_type):"Noch keine individuelle Maßnahme")+'</span><button class="primary-button" type="button" data-save-disposition>Betrieb übernehmen</button></div></article>';
   }
   function renderFleetMonitor(){
     const body=$("ops-fleet-rows");if(!body)return;
@@ -178,9 +178,22 @@
       return '<tr><td>'+safe(String(r.departure_time||"").slice(0,5))+'</td><td>SEV '+safe(line?.line_number||"—")+'</td><td>'+safe(start)+' → '+safe(end)+'</td><td>'+safe(vehicle)+'</td><td>'+safe(driver)+'</td><td>'+safe(status)+'</td><td>'+safe(r.assignment_notes||"—")+'</td></tr>';
     }).join("")+'</tbody></table></div>';
   }
+  function captureDrafts(root){
+    root.querySelectorAll("[data-trip-id]").forEach(card=>{
+      const values={};card.querySelectorAll("input[name],select[name],textarea[name]").forEach(field=>{values[field.name]=field.value;});
+      if(Object.keys(values).length)state.drafts.set(card.dataset.tripId,values);
+    });
+  }
+  function restoreDrafts(root){
+    root.querySelectorAll("[data-trip-id]").forEach(card=>{
+      const values=state.drafts.get(card.dataset.tripId);if(!values)return;
+      Object.entries(values).forEach(([name,value])=>{const field=card.querySelector('[name="'+name+'"]');if(field)field.value=value;});
+    });
+  }
   function render(){
     renderFleetMonitor();renderSevRuns();
     const root=$("ops-incident-list"); if(!root)return;
+    captureDrafts(root);
     const incidents=state.incidents.filter(i=>i.status!=="resolved").sort((a,b)=>new Date(b.started_at)-new Date(a.started_at));
     const tripsAll=incidents.reduce((n,i)=>n+tripsForIncident(i).length,0);
     $("ops-active-count").textContent=incidents.length;
@@ -193,6 +206,7 @@
       const stop=i.affected_stop_id?stopName(i.affected_stop_id):"";
       return '<section class="ops-incident-block"><header class="ops-incident-head"><div><span class="ops-incident-kicker">'+safe(i.source_name||i.source_type||"Leitstelle")+' · '+safe(i.severity||"warning")+'</span><h2>'+safe(i.title)+'</h2><p>'+safe(area)+(stop?" · Haltestelle: "+safe(stop):"")+'</p><small>'+safe(i.description||"")+'</small></div><div class="ops-incident-count"><strong>'+trips.length+'</strong><span>Fahrten im 500-m-Umkreis</span></div></header><div class="ops-impact-line"><b>Ermittelte Linien im 500-m-Umkreis:</b> '+(lineNames?"Linie "+safe(lineNames):"Keine Linie automatisch ermittelt – Störung in der Leitstelle genauer zuordnen.")+'</div>'+(trips.length?'<div class="ops-trip-list">'+trips.map(t=>renderTrip(i,t)).join("")+'</div>':'<div class="ops-no-trips">Für diese Störung konnten anhand von Linie, Haltestelle, Fahrzeug oder Ortsbereich keine Fahrten ermittelt werden.</div>')+'</section>';
     }).join(""):'<div class="table-empty">Keine offenen Störungen aus der Leitstelle vorhanden. Neue Meldungen erscheinen hier automatisch.</div>';
+    restoreDrafts(root);
     root.querySelectorAll("[data-save-disposition]").forEach(b=>b.addEventListener("click",()=>saveDisposition(b.closest("[data-trip-id]"))));
     window.avgTripDispositions=state.dispositions.filter(d=>d.status==="active");
     window.dispatchEvent(new CustomEvent("avg:trip-dispositions-updated"));
@@ -215,7 +229,7 @@
     state.dispositions=state.dispositions.filter(d=>!(d.incident_id===incidentId&&d.trip_id===tripId));state.dispositions.push(data);
     const trip=state.trips.find(t=>t.id===tripId), incident=state.incidents.find(i=>i.id===incidentId), line=state.lines.find(l=>l.id===trip?.line_id);
     const vehicle=state.vehicles.find(v=>v.id===trip?.vehicle_id);
-    const summary=actionLabels[action]+(delay?" · "+delay+" Minuten":"")+(payload.replacement_stop_id?" · Ersatzhalt: "+stopName(payload.replacement_stop_id):"")+(payload.detour_text?" · "+payload.detour_text:"");
+    const summary=actionLabels[action]+(delay?" · "+delay+" Minuten":"")+(action==="skip_stop"&&stop?" · Entfallender Halt: "+stopName(stop):"")+(action==="short_turn"&&endStop?" · Neue Endhaltestelle: "+stopName(endStop):"")+(payload.replacement_stop_id?" · Ersatzhalt: "+stopName(payload.replacement_stop_id):"")+(payload.detour_text?" · "+payload.detour_text:"");
     if(vehicle&&(action!=="continue"||(previous&&previous.action_type!=="continue"))){
       const message=action==="continue"?"Aktualisierung zur Störung "+(incident?.title||""): "Disposition zu "+(incident?.title||"einer Störung")+": "+summary;
       window.dispatchEvent(new CustomEvent("avg:dispatch-incident",{detail:{incident:{line_id:trip.line_id,title:incident?.title||"Betriebsmaßnahme"},vehicleIds:[vehicle.id],content:message+". Bitte Anweisung bestätigen."}}));
@@ -223,7 +237,7 @@
     const allStopRows=tripStops(tripId);
     const endIndex=payload.end_stop_id?allStopRows.findIndex(s=>s.stop_id===payload.end_stop_id):-1;
     const endSequence=endIndex>=0?allStopRows[endIndex].stop_sequence:null;
-    const targetStopRows=action==="skip_stop"&&payload.affected_stop_id?allStopRows.filter(s=>s.stop_id===payload.affected_stop_id):action==="short_turn"&&endSequence!==null?allStopRows.filter(s=>s.stop_sequence>endSequence):action==="detour"&&payload.replacement_stop_id?[...allStopRows,{stop_id:payload.replacement_stop_id}]:allStopRows;
+    const targetStopRows=action==="short_turn"&&endSequence!==null?allStopRows.filter(s=>s.stop_sequence>endSequence):action==="detour"&&payload.replacement_stop_id?[...allStopRows,{stop_id:payload.replacement_stop_id}]:allStopRows;
     await db().from("avg_passenger_notices").update({status:"expired",updated_at:new Date().toISOString()}).eq("source_trip_id",tripId);
     const passengerContent=[payload.passenger_text,payload.accessibility_text,action!=="continue"?"Fahrtmaßnahme: "+summary:null].filter(Boolean).join(" · ");
     if(passengerContent){
@@ -231,6 +245,7 @@
       const notices=uniqueTargetStops.map(s=>({operator_id:operatorId,stop_id:s.stop_id,source_trip_id:tripId,title:"Änderung "+(line?"Linie "+line.line_number:"Ihrer Fahrt"),content:passengerContent,severity:action==="cancel"||action==="mass_cancel"?"critical":"warning",status:"published",valid_from:new Date(operatingDate()+"T"+($("simulation-clock")?.textContent||"05:00:00")).toISOString(),valid_until:null,updated_at:new Date().toISOString()}));
       if(notices.length){const {error:noticeError}=await db().from("avg_passenger_notices").upsert(notices,{onConflict:"source_trip_id,stop_id"});if(noticeError)feedback("Disposition gespeichert, Fahrgastinformation fehlgeschlagen: "+noticeError.message,true);}
     }
+    state.drafts.delete(tripId);
     card.querySelector(".ops-disposition-state").textContent="Gespeichert: "+summary;
     feedback("Fahrt-Disposition gespeichert. "+(vehicle&&(action!=="continue"||(previous&&previous.action_type!=="continue"))?"Fahrer wurde per Busfunk informiert. ":"")+(passengerContent?"Fahrgastinformation wurde veröffentlicht.":""));
     render();
@@ -274,6 +289,10 @@
       state.channels.push(db().channel("avg-ops-mileage").on("postgres_changes",{event:"*",schema:"public",table:"avg_vehicle_trip_mileage",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
     }
   }
-  function init(){if(!db())return;load().catch(e=>feedback("Betriebsmanagement konnte nicht geladen werden: "+e.message,true));window.addEventListener("avg:incident-created",()=>load().catch(e=>feedback(e.message,true)));window.setInterval(()=>{if($("view-operations")?.classList.contains("active"))load().catch(e=>feedback(e.message,true));},60000);}
+  function init(){if(!db())return;
+    const root=$("ops-incident-list");
+    if(root){const save=()=>captureDrafts(root);root.addEventListener("input",save);root.addEventListener("change",save);}
+    load().catch(e=>feedback("Betriebsmanagement konnte nicht geladen werden: "+e.message,true));window.addEventListener("avg:incident-created",()=>load().catch(e=>feedback(e.message,true)));window.setInterval(()=>{if($("view-operations")?.classList.contains("active"))load().catch(e=>feedback(e.message,true));},60000);
+  }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
 })();
