@@ -236,9 +236,18 @@
     }catch(error){console.error("AVG-Statusplan:",error);$("statusboard-connection").textContent="Datenfehler: "+error.message;}
     finally{state.loading=false;}
   }
+  function detectStatusboardDevice(){
+    const width=window.innerWidth||document.documentElement.clientWidth;
+    const coarse=window.matchMedia?.("(pointer: coarse)").matches||false;
+    const device=width<=600?"phone":(coarse||width<=1100)?"tablet":"desktop";
+    document.body.classList.remove("statusboard-device-phone","statusboard-device-tablet","statusboard-device-desktop");
+    document.body.classList.add("statusboard-device-"+device);
+  }
   function init(){
     if(new URLSearchParams(location.search).get("statusboard")!=="1")return;
     document.body.classList.add("statusboard-mode");
+    detectStatusboardDevice();
+    window.addEventListener("resize",detectStatusboardDevice,{passive:true});
     document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));
     $("view-statusboard").classList.add("active");
     document.title="AVG · Fahrzeug-Statusplan";
