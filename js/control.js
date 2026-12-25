@@ -772,7 +772,6 @@
     wireDepartureActions();
     state.initialized=true;
     initMap();
-    loadAll();
     window.addEventListener("avg:control-section-shown",event=>{
       if(event.detail?.id==="control-incident-section")setTimeout(()=>state.locationMap?.invalidateSize(),100);
     });
@@ -781,7 +780,8 @@
       const {data,error}=await db().from("avg_lines").select("id,line_number,mode,name,color,status,route_geometry,direction_1_name,direction_2_name").neq("status","archived").order("line_number");
       if(!error){state.lines=data||[];renderMap();}
     });
-    document.querySelector('.tab[data-view="control"]')?.addEventListener("click",()=>{
+    window.addEventListener("avg:view-opened",event=>{
+      if(event.detail?.name!=="control")return;
       initMap();setTimeout(()=>state.map?.invalidateSize(),100);loadAll();
     });
     updateClock();window.setInterval(()=>{updateClock();renderDepartures();renderVehiclePositions();maybeCreatePoliceReport();},1000);
