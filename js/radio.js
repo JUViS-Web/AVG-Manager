@@ -223,7 +223,7 @@
       $("radio-send-form").addEventListener("submit",sendMessage);
       $("radio-feed").addEventListener("click",async event=>{const button=event.target.closest("[data-radio-ack]");if(!button)return;const id=button.dataset.radioAck;button.disabled=true;const {error}=await db().from("avg_radio_messages").update({acknowledged_at:new Date().toISOString()}).eq("id",id).is("acknowledged_at",null);if(error){button.disabled=false;feedback("Sprechwunsch konnte nicht quittiert werden: "+error.message,true);return;}const item=state.messages.find(m=>m.id===id);if(item)item.acknowledged_at=new Date().toISOString();render();feedback("Sprechwunsch bearbeitet. Fahrzeugstatus wird zurückgesetzt.");});
       window.addEventListener("avg:dispatch-incident",event=>dispatchIncidentToDrivers(event.detail));
-      window.addEventListener("avg:view-opened",event=>{if(event.detail?.name==="control"){loadMessages();scanAutomaticEvents();}});
+      await loadMessages();await scanAutomaticEvents();
       state.channel=db().channel("avg-radio-live").on("postgres_changes",{event:"*",schema:"public",table:"avg_radio_messages",filter:"operator_id=eq."+operatorId},payload=>{
         if(payload.eventType==="INSERT"&&!state.messages.some(m=>m.id===payload.new.id)){state.messages.push(payload.new);state.messages=state.messages.slice(-100);render();}
         if(payload.eventType==="UPDATE"){const i=state.messages.findIndex(m=>m.id===payload.new.id);if(i>=0)state.messages[i]=payload.new;render();}
