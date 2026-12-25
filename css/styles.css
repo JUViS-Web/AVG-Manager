@@ -1158,3 +1158,7 @@ body.statusboard-mode{overflow:hidden;background:#e9edf2}
   body.statusboard-mode.statusboard-device-phone #statusboard-cards{grid-template-columns:repeat(4,minmax(0,1fr))}
   body.statusboard-mode.statusboard-device-phone .statusboard-legend{display:none}
 }
+
+/* Desktop-Statusplan: Fahrzeugraster bei voller Flotte scrollbar halten */
+body.statusboard-mode #statusboard-cards{overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;align-content:start;grid-auto-rows:minmax(76px,auto);padding-right:3px;scrollbar-gutter:stable}
+body.statusboard-mode .status-vehicle-card.compact{height:auto;min-height:76px}
