@@ -1162,3 +1162,21 @@ body.statusboard-mode{overflow:hidden;background:#e9edf2}
 /* Desktop-Statusplan: Fahrzeugraster bei voller Flotte scrollbar halten */
 body.statusboard-mode #statusboard-cards{overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;align-content:start;grid-auto-rows:minmax(76px,auto);padding-right:3px;scrollbar-gutter:stable}
 body.statusboard-mode .status-vehicle-card.compact{height:auto;min-height:76px}
+
+/* Verlässliches Dokument-Scrolling im Statusplan auf Desktop, iPad und iPhone */
+body.statusboard-mode{height:auto;min-height:100%;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch}
+body.statusboard-mode .app-shell{height:auto;min-height:100dvh;overflow:visible}
+body.statusboard-mode .titlebar{position:sticky;top:0;z-index:100;flex:0 0 42px}
+body.statusboard-mode .workspace{height:auto;min-height:calc(100dvh - 42px);flex:1 0 auto;overflow:visible;padding-bottom:24px}
+body.statusboard-mode #view-statusboard{height:auto;min-height:0;overflow:visible;display:flex!important}
+body.statusboard-mode #statusboard-cards{flex:0 0 auto;height:auto;min-height:0;max-height:none;overflow:visible;display:grid;align-content:start;grid-auto-rows:minmax(82px,auto);padding-bottom:12px}
+body.statusboard-mode .status-vehicle-card.compact{height:auto;min-height:82px}
+.status-mini-next{font-size:clamp(7px,.58vw,9px);line-height:1.15;color:#375d7f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status-detail-next{display:flex;flex-direction:column;gap:3px;padding:10px 12px;margin:12px 0;background:#eaf1f7;border:1px solid #d5e0ea;border-radius:6px}
+.status-detail-next small{font-size:9px;font-weight:800;letter-spacing:.5px;color:#60768c}
+.status-detail-next strong{font-size:14px;color:#274766}
+.status-detail-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;margin:12px 0;border:1px solid #d6e0e9;border-radius:7px;background:#fff}
+.status-detail-actions>strong{flex:1 0 100%;font-size:13px;color:#30465d}
+.status-detail-actions p{flex:1 0 100%;margin:0;color:#6b7888;font-size:11px}
+.status-detail-actions select{min-width:220px;max-width:100%;height:36px;padding:0 9px;border:1px solid #cbd5df;border-radius:5px;background:#fff;color:#2e4054}
+@media(max-width:650px){body.statusboard-mode #statusboard-cards{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(88px,auto)}.status-mini-next{font-size:8px}.status-detail-actions{align-items:stretch}.status-detail-actions button,.status-detail-actions select{width:100%;max-width:none}}
