@@ -1060,3 +1060,101 @@ body.statusboard-mode{overflow:hidden;background:#e9edf2}
 .status-detail-empty{font-size:11px;color:#788698}
 @media(max-width:900px){.statusboard-mode .statusboard-heading .subheading{display:none}.statusboard-mode #statusboard-cards{grid-template-columns:repeat(auto-fit,minmax(76px,1fr))}.status-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-height:700px){.statusboard-mode .statusboard-legend{display:none}.statusboard-mode .workspace{padding:5px 8px}.statusboard-mode #view-statusboard{gap:4px}}
+
+/* Geräteadaptive Statusplan-Ansicht für iPad und iPhone */
+@media (pointer:coarse), (max-width:1100px){
+  body.statusboard-mode.statusboard-device-tablet .app-shell,
+  body.statusboard-mode.statusboard-device-phone .app-shell{height:auto;min-height:100vh;overflow:visible;display:flex;flex-direction:column}
+  body.statusboard-mode.statusboard-device-tablet .workspace,
+  body.statusboard-mode.statusboard-device-phone .workspace{height:auto;min-height:0;flex:1 0 auto;overflow:visible;padding:12px}
+  body.statusboard-mode.statusboard-device-tablet #view-statusboard,
+  body.statusboard-mode.statusboard-device-phone #view-statusboard{height:auto;min-height:0;overflow:visible;display:flex!important;flex-direction:column;gap:9px}
+  body.statusboard-mode.statusboard-device-tablet .statusboard-heading,
+  body.statusboard-mode.statusboard-device-phone .statusboard-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  body.statusboard-mode.statusboard-device-tablet .statusboard-heading h1,
+  body.statusboard-mode.statusboard-device-phone .statusboard-heading h1{font-size:clamp(18px,2.7vw,23px)}
+  body.statusboard-mode.statusboard-device-tablet .statusboard-heading .subheading,
+  body.statusboard-mode.statusboard-device-phone .statusboard-heading .subheading{display:block;font-size:10px}
+  body.statusboard-mode.statusboard-device-tablet .statusboard-heading-right,
+  body.statusboard-mode.statusboard-device-phone .statusboard-heading-right{margin-left:auto;display:flex;align-items:center;gap:7px}
+  body.statusboard-mode.statusboard-device-tablet .statusboard-topline,
+  body.statusboard-mode.statusboard-device-phone .statusboard-topline{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+  body.statusboard-mode.statusboard-device-tablet .statusboard-topline>div,
+  body.statusboard-mode.statusboard-device-phone .statusboard-topline>div{min-width:0;padding:7px 8px}
+  body.statusboard-mode.statusboard-device-tablet .statusboard-topline strong,
+  body.statusboard-mode.statusboard-device-phone .statusboard-topline strong{font-size:clamp(9px,1.5vw,12px);overflow-wrap:anywhere}
+  body.statusboard-mode.statusboard-device-tablet .statusboard-metrics,
+  body.statusboard-mode.statusboard-device-phone .statusboard-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:0}
+  body.statusboard-mode.statusboard-device-tablet .statusboard-metrics>div,
+  body.statusboard-mode.statusboard-device-phone .statusboard-metrics>div{min-width:0;padding:6px 7px}
+  body.statusboard-mode.statusboard-device-tablet .statusboard-metrics span,
+  body.statusboard-mode.statusboard-device-phone .statusboard-metrics span{font-size:8px}
+  body.statusboard-mode.statusboard-device-tablet .statusboard-metrics strong,
+  body.statusboard-mode.statusboard-device-phone .statusboard-metrics strong{font-size:14px}
+  body.statusboard-mode.statusboard-device-tablet .statusboard-toolbar,
+  body.statusboard-mode.statusboard-device-phone .statusboard-toolbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,.55fr);gap:7px;margin:0}
+  body.statusboard-mode.statusboard-device-tablet .statusboard-toolbar input,
+  body.statusboard-mode.statusboard-device-phone .statusboard-toolbar input,
+  body.statusboard-mode.statusboard-device-tablet .statusboard-toolbar select,
+  body.statusboard-mode.statusboard-device-phone .statusboard-toolbar select{max-width:none;width:100%;height:36px;font-size:12px;box-sizing:border-box}
+  body.statusboard-mode.statusboard-device-tablet .statusboard-legend,
+  body.statusboard-mode.statusboard-device-phone .statusboard-legend{display:flex;flex-wrap:wrap;gap:6px 10px;margin:0;padding:7px 9px}
+  body.statusboard-mode.statusboard-device-tablet .statusboard-legend span,
+  body.statusboard-mode.statusboard-device-phone .statusboard-legend span{font-size:9px}
+  body.statusboard-mode.statusboard-device-tablet #statusboard-cards,
+  body.statusboard-mode.statusboard-device-phone #statusboard-cards{flex:0 0 auto;height:auto;min-height:0;overflow:visible;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(88px,auto);align-content:start;gap:6px}
+  body.statusboard-mode.statusboard-device-tablet .status-vehicle-card.compact,
+  body.statusboard-mode.statusboard-device-phone .status-vehicle-card.compact{height:auto;min-height:88px;padding:7px 8px;gap:3px;border-radius:6px}
+  body.statusboard-mode.statusboard-device-tablet .status-mini-head strong,
+  body.statusboard-mode.statusboard-device-phone .status-mini-head strong{font-size:clamp(12px,1.7vw,16px)}
+  body.statusboard-mode.statusboard-device-tablet .status-mini-head span,
+  body.statusboard-mode.statusboard-device-phone .status-mini-head span{font-size:8px}
+  body.statusboard-mode.statusboard-device-tablet .status-mini-line,
+  body.statusboard-mode.statusboard-device-phone .status-mini-line{font-size:clamp(10px,1.2vw,13px)}
+  body.statusboard-mode.statusboard-device-tablet .status-mini-line span,
+  body.statusboard-mode.statusboard-device-phone .status-mini-line span{font-size:9px}
+  body.statusboard-mode.statusboard-device-tablet .status-mini-dest,
+  body.statusboard-mode.statusboard-device-phone .status-mini-dest{font-size:10px}
+  body.statusboard-mode.statusboard-device-tablet .status-mini-state,
+  body.statusboard-mode.statusboard-device-phone .status-mini-state{font-size:9px}
+  body.statusboard-mode.statusboard-device-tablet .statusboard-footnote,
+  body.statusboard-mode.statusboard-device-phone .statusboard-footnote{display:block;margin:4px 0 0;font-size:9px}
+  body.statusboard-mode.statusboard-device-tablet .statusbar,
+  body.statusboard-mode.statusboard-device-phone .statusbar{display:none}
+}
+@media (max-width:650px){
+  body.statusboard-mode.statusboard-device-phone .workspace{padding:9px}
+  body.statusboard-mode.statusboard-device-phone #view-statusboard{gap:8px}
+  body.statusboard-mode.statusboard-device-phone .statusboard-heading{align-items:flex-start}
+  body.statusboard-mode.statusboard-device-phone .statusboard-heading-right{width:100%;margin-left:0;justify-content:space-between}
+  body.statusboard-mode.statusboard-device-phone .statusboard-heading-right .secondary-button{padding:7px 10px;font-size:10px}
+  body.statusboard-mode.statusboard-device-phone .statusboard-topline>div{padding:6px}
+  body.statusboard-mode.statusboard-device-phone .statusboard-topline span{font-size:7px}
+  body.statusboard-mode.statusboard-device-phone .statusboard-topline strong{font-size:9px}
+  body.statusboard-mode.statusboard-device-phone .statusboard-metrics>div{padding:5px}
+  body.statusboard-mode.statusboard-device-phone .statusboard-metrics span{font-size:7px;line-height:1.15}
+  body.statusboard-mode.statusboard-device-phone .statusboard-metrics strong{font-size:13px}
+  body.statusboard-mode.statusboard-device-phone .statusboard-toolbar{grid-template-columns:minmax(0,1fr) 125px}
+  body.statusboard-mode.statusboard-device-phone #statusboard-cards{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(88px,auto);gap:6px}
+  body.statusboard-mode.statusboard-device-phone .status-vehicle-card.compact{min-height:88px;padding:7px}
+  body.statusboard-mode.statusboard-device-phone .status-mini-head strong{font-size:14px}
+  body.statusboard-mode.statusboard-device-phone .status-mini-line{font-size:11px}
+  body.statusboard-mode.statusboard-device-phone .status-mini-dest{font-size:10px}
+  body.statusboard-mode.statusboard-device-phone .status-mini-state{font-size:9px}
+  body.statusboard-mode.statusboard-device-phone .statusboard-legend span{font-size:8px}
+  body.statusboard-mode.statusboard-device-phone .statusboard-detail-modal{inset:0;padding:0;place-items:end center}
+  body.statusboard-mode.statusboard-device-phone .status-detail-dialog{width:100%;max-width:none;max-height:92dvh;border-radius:14px 14px 0 0;padding:18px 14px calc(18px + env(safe-area-inset-bottom));box-sizing:border-box;overflow:auto}
+  body.statusboard-mode.statusboard-device-phone .status-detail-head h2{font-size:19px}
+  body.statusboard-mode.statusboard-device-phone .status-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:11px 0}
+  body.statusboard-mode.statusboard-device-phone .status-detail-grid>div{padding:8px}
+  body.statusboard-mode.statusboard-device-phone .status-detail-grid strong{font-size:11px}
+  body.statusboard-mode.statusboard-device-phone .status-detail-route{grid-template-columns:1fr;max-height:none}
+}
+@media (min-width:651px) and (max-width:1100px){
+  body.statusboard-mode.statusboard-device-tablet .statusboard-detail-modal{inset:0}
+  body.statusboard-mode.statusboard-device-tablet .status-detail-dialog{max-height:90dvh}
+}
+@media (orientation:landscape) and (max-height:600px) and (pointer:coarse){
+  body.statusboard-mode.statusboard-device-phone #statusboard-cards{grid-template-columns:repeat(4,minmax(0,1fr))}
+  body.statusboard-mode.statusboard-device-phone .statusboard-legend{display:none}
+}
