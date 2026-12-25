@@ -197,7 +197,7 @@
     $("statusboard-date").textContent=$("operating-date")?.textContent||"";
   }
   async function load(){
-    if(state.loading||!db())return;state.loading=true;
+    if(state.loading)return;if(!db()){ $("statusboard-connection").textContent="Datenbankverbindung wird initialisiert …";return;}state.loading=true;
     try{
       const date=operatingDateISO();
       const dynamicPromise=Promise.all([
@@ -233,7 +233,7 @@
         state.depots=depots.data||[];state.lines=lines.data||[];state.calendars=calendars.data||[];state.tripStops=tripStops;state.stops=stops.data||[];state.employees=employees.data||[];state.staticLoaded=true;
       }
       state.lastRefresh=Date.now();render();$("statusboard-connection").textContent="Datenverbindung aktiv";
-    }catch(error){console.error("AVG-Statusplan:",error);$("statusboard-connection").textContent="Datenfehler: "+error.message;}
+    }catch(error){console.error("AVG-Statusplan:",error);$("statusboard-connection").textContent="Datenfehler: "+error.message;$("statusboard-cards").innerHTML='<div class="table-empty">Fahrzeugdaten konnten nicht geladen werden: '+esc(error.message)+'</div>';}
     finally{state.loading=false;}
   }
   function detectStatusboardDevice(){
