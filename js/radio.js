@@ -233,5 +233,5 @@
     }catch(error){$("radio-connection-state").textContent="Fehler: "+error.message;const feed=$("radio-feed");if(feed)feed.innerHTML='<div class="table-empty">Funkdaten konnten nicht geladen werden: '+safe(error.message)+'</div>';console.error("AVG-Busfunk:",error);}
   }
   let radioInitialized=false;
-  window.addEventListener("avg:view-opened",event=>{if(event.detail?.name==="control"&&!radioInitialized){radioInitialized=true;init();}});
+  window.addEventListener("avg:view-opened",event=>{if(["control","operations"].includes(event.detail?.name)&&!radioInitialized){radioInitialized=true;init();}});
 })();
