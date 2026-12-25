@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = { incidents:[], lines:[], lineStops:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], duties:[], dispositions:[], specialOverrides:[], specialSettings:null, channels:[] };
+  const state = { incidents:[], lines:[], lineStops:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], duties:[], dispositions:[], specialOverrides:[], specialSettings:null, dailyAssignments:[], employees:[], mileageLog:[], sevRuns:[], channels:[] };
   const safe = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const actionLabels = { continue:"Regulär weiterfahren", delay:"Verspätung", detour:"Umleitung", short_turn:"Kurzführung / vorzeitige Wende", skip_stop:"Haltestelle auslassen", cancel:"Fahrt abbrechen", mass_cancel:"Fahrt fällt aus" };
   const areaCenters = [
@@ -134,7 +134,44 @@
     const passage=passageForIncident(i,t);
     return '<article class="ops-trip-card" data-incident-id="'+i.id+'" data-trip-id="'+t.id+'"><div class="ops-trip-head"><div><strong>Linie '+safe(state.lines.find(l=>l.id===t.line_id)?.line_number||"?")+' · '+safe(t.trip_number||"Fahrt")+'</strong><span>'+safe(t.scheduled_departure_time||"—")+'–'+safe(t.scheduled_arrival_time||"—")+' · '+safe(first)+' → '+safe(last)+'</span></div><div><b>'+safe(vehicle)+'</b><small>Fahrer: '+safe(driver)+'</small></div></div><div class="ops-passage '+passage.kind+'"><strong>'+safe(passage.label)+'</strong><span>'+safe(passage.detail)+'</span></div><div class="ops-trip-controls"><label>Disposition<select name="action_type">'+Object.entries(actionLabels).map(([v,l])=>'<option value="'+v+'" '+((d.action_type||"continue")===v?"selected":"")+'>'+l+'</option>').join("")+'</select></label><label>Verspätung (Min.)<input name="delay_minutes" type="number" min="0" max="240" value="'+safe(d.delay_minutes??"")+'" placeholder="0"></label><label>Betroffene Haltestelle<select name="affected_stop_id"><option value="">Keine Auswahl</option>'+options+'</select></label><label>Ersatzhaltestelle (Umleitung)<select name="replacement_stop_id"><option value="">Keine Auswahl</option>'+replacementOptions+'</select></label><label>Neue Endhaltestelle<select name="end_stop_id"><option value="">Keine Auswahl</option>'+endOptions+'</select></label></div><details class="ops-trip-details"><summary>Umleitung und Fahrgastinformationen</summary><div class="ops-trip-detail-grid"><label>Umleitung / geänderter Fahrtweg<textarea name="detour_text" rows="2" placeholder="Neuen Fahrtweg oder Ersatzhalt beschreiben">'+safe(d.detour_text||"")+'</textarea></label><label>Hinweis für Fahrgäste<textarea name="passenger_text" rows="2" placeholder="Text für Haltestellenanzeigen">'+safe(d.passenger_text||"")+'</textarea></label><label>Barrierefreiheit<textarea name="accessibility_text" rows="2" placeholder="z. B. Keine Rollstuhlmitnahme möglich">'+safe(d.accessibility_text||"")+'</textarea></label></div></details><div class="ops-trip-footer"><span class="ops-disposition-state">'+(d.id?"Gespeicherte Maßnahme: "+safe(actionLabels[d.action_type]||d.action_type):"Noch keine individuelle Maßnahme")+'</span><button class="primary-button" type="button" data-save-disposition>Disposition speichern</button></div></article>';
   }
+  function renderFleetMonitor(){
+    const body=$("ops-fleet-rows");if(!body)return;
+    const rows=[...state.vehicles].sort((a,b)=>{
+      const dueA=(Number(a.next_service_due_km||0)-Number(a.odometer_km||0)),dueB=(Number(b.next_service_due_km||0)-Number(b.odometer_km||0));
+      const flagA=(dueA<=0||a.next_service_due_date&&a.next_service_due_date<=operatingDate())?0:dueA<=1000?1:2;
+      const flagB=(dueB<=0||b.next_service_due_date&&b.next_service_due_date<=operatingDate())?0:dueB<=1000?1:2;
+      return flagA-flagB||dueA-dueB||Number(a.fleet_number)-Number(b.fleet_number);
+    });
+    let due=0,soon=0,unavailable=0;
+    body.innerHTML=rows.map(v=>{
+      const km=Number(v.odometer_km||0),next=Number(v.next_service_due_km||km+Number(v.service_interval_km||30000)),remaining=next-km;
+      const dateDue=Boolean(v.next_service_due_date&&v.next_service_due_date<=operatingDate());
+      const isDue=remaining<=0||dateDue,isSoon=!isDue&&(remaining<=1000||v.next_service_due_date&&((new Date(v.next_service_due_date+"T00:00:00")-new Date(operatingDate()+"T00:00:00"))/86400000)<=30);
+      if(isDue)due++;else if(isSoon)soon++;
+      if(v.status!=="available")unavailable++;
+      const status=isDue?"Wartung fällig":isSoon?"Bald fällig":v.status==="available"?"Verfügbar":v.status==="maintenance"?"Werkstatt":v.status==="out_of_service"?"Außer Betrieb":safe(v.status||"Unbekannt");
+      return '<tr class="'+(isDue?"maintenance-due":isSoon?"maintenance-soon":"")+'"><td><strong>'+(v.mode==="tram"?"Tram ":"Bus ")+String(v.fleet_number).padStart(3,"0")+'</strong></td><td>'+status+'</td><td>'+km.toLocaleString("de-DE")+' km</td><td>'+next.toLocaleString("de-DE")+' km</td><td>'+Math.max(0,remaining).toLocaleString("de-DE")+' km</td><td>'+safe(v.next_service_due_date||"—")+'</td><td>'+safe(v.last_service_date||"—")+'</td></tr>';
+    }).join("")||'<tr><td colspan="7">Keine Fahrzeuge vorhanden.</td></tr>';
+    const summary=$("ops-fleet-summary");
+    if(summary)summary.innerHTML='<span><strong>'+state.vehicles.length+'</strong> Fahrzeuge</span><span class="fleet-due"><strong>'+due+'</strong> Wartung fällig</span><span class="fleet-soon"><strong>'+soon+'</strong> bald fällig</span><span><strong>'+unavailable+'</strong> nicht verfügbar</span>';
+    const note=$("ops-fleet-note");
+    if(note)note.textContent="Letzte Verbuchungen: "+state.mileageLog.length+" Fahrt-Datensätze geladen. Kilometer werden nach abgeschlossenen Fahrten serverseitig gebucht; die Streckenwerte basieren auf Haltestellenkoordinaten und sind Näherungen.";
+  }
+  function renderSevRuns(){
+    const host=$("ops-sev-runs");if(!host)return;
+    const rows=state.sevRuns||[];
+    if(!rows.length){host.innerHTML='<div class="table-empty">Für diesen Betriebstag sind keine SEV-Fahrten geplant.</div>';return;}
+    host.innerHTML='<div class="table-wrap"><table class="ops-sev-table"><thead><tr><th>Abfahrt</th><th>Linie</th><th>Strecke</th><th>Fahrzeug</th><th>Fahrer</th><th>Status</th><th>Hinweis</th></tr></thead><tbody>'+rows.map(r=>{
+      const line=state.lines.find(x=>x.id===r.tram_line_id),start=stopName(r.start_stop_id),end=stopName(r.end_stop_id);
+      const vehicle=r.assigned_vehicle_id?vehicleName(r.assigned_vehicle_id):"Noch offen";
+      const employee=state.employees.find(x=>x.id===r.assigned_driver_id);
+      const driver=employee?employee.first_name+" "+employee.last_name:"Noch offen";
+      const status=r.status==="assigned"?"Zugewiesen":r.status==="active"?"Im Einsatz":r.status==="completed"?"Abgeschlossen":r.status==="unassigned"?"Ressource fehlt":"Geplant";
+      return '<tr><td>'+safe(String(r.departure_time||"").slice(0,5))+'</td><td>SEV '+safe(line?.line_number||"—")+'</td><td>'+safe(start)+' → '+safe(end)+'</td><td>'+safe(vehicle)+'</td><td>'+safe(driver)+'</td><td>'+safe(status)+'</td><td>'+safe(r.assignment_notes||"—")+'</td></tr>';
+    }).join("")+'</tbody></table></div>';
+  }
   function render(){
+    renderFleetMonitor();renderSevRuns();
     const root=$("ops-incident-list"); if(!root)return;
     const incidents=state.incidents.filter(i=>i.status!=="resolved").sort((a,b)=>new Date(b.started_at)-new Date(a.started_at));
     const tripsAll=incidents.reduce((n,i)=>n+tripsForIncident(i).length,0);
@@ -199,17 +236,19 @@
       loadPagedTrips(),
       loadPagedTripStops(),
       db().from("avg_service_calendars").select("id,service_type,weekdays").eq("operator_id",operatorId),
-      db().from("avg_vehicles").select("id,fleet_number,mode,status").eq("operator_id",operatorId),
+      db().from("avg_vehicles").select("id,fleet_number,mode,status,vehicle_type,odometer_km,service_interval_km,next_service_due_km,next_service_due_date,last_service_date").eq("operator_id",operatorId),
       db().from("avg_duties").select("vehicle_id,employee_id,start_time,end_time,status,avg_employees(first_name,last_name)").eq("operator_id",operatorId),
       db().from("avg_trip_dispositions").select("*").eq("operator_id",operatorId).eq("status","active"),
       db().from("avg_special_timetable").select("id,trip_id,action_type,status,created_at").eq("operator_id",operatorId).eq("service_date",operatingDate()).neq("status","cancelled").order("created_at"),
       db().from("avg_special_timetable_settings").select("base_calendar").eq("operator_id",operatorId).eq("service_date",operatingDate()).limit(1),
       db().from("avg_daily_trip_assignments").select("trip_id,vehicle_id,driver_id,status,assignment_source").eq("operator_id",operatorId).eq("service_date",operatingDate()).eq("status","active"),
-      db().from("avg_employees").select("id,first_name,last_name,employment_status").eq("operator_id",operatorId)
+      db().from("avg_employees").select("id,first_name,last_name,employment_status").eq("operator_id",operatorId),
+      db().from("avg_vehicle_trip_mileage").select("trip_id,vehicle_id,distance_km,distance_method,service_date,recorded_at").eq("operator_id",operatorId).order("recorded_at",{ascending:false}).limit(30),
+      db().from("avg_sev_runs").select("id,service_date,tram_line_id,start_stop_id,end_stop_id,direction,departure_time,arrival_time,assigned_vehicle_id,assigned_driver_id,status,assignment_notes").eq("operator_id",operatorId).eq("service_date",operatingDate()).neq("status","cancelled").order("departure_time")
     ]);
     for(const q of queries)if(q.error)throw q.error;
     [state.incidents,state.lines,state.lineStops,state.stops,state.trips,state.tripStops,state.calendars,state.vehicles,state.duties,state.dispositions]=queries.slice(0,10).map((q,index)=>index===4||index===5?q:(q.data||[]));
-    state.specialOverrides=queries[10].data||[];state.specialSettings=queries[11].data?.[0]||null;state.dailyAssignments=queries[12].data||[];state.employees=queries[13].data||[];
+    state.specialOverrides=queries[10].data||[];state.specialSettings=queries[11].data?.[0]||null;state.dailyAssignments=queries[12].data||[];state.employees=queries[13].data||[];state.mileageLog=queries[14].data||[];state.sevRuns=queries[15].data||[];
     const resolvedIds=new Set(state.incidents.filter(i=>i.status==="resolved").map(i=>i.id));
     state.incidents=state.incidents.filter(i=>i.status!=="resolved");
     const stale=state.dispositions.filter(d=>resolvedIds.has(d.incident_id));
@@ -223,6 +262,8 @@
       state.channels.push(db().channel("avg-ops-incidents").on("postgres_changes",{event:"*",schema:"public",table:"avg_incidents",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
       state.channels.push(db().channel("avg-ops-dispositions").on("postgres_changes",{event:"*",schema:"public",table:"avg_trip_dispositions",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
       state.channels.push(db().channel("avg-ops-daily-assignments").on("postgres_changes",{event:"*",schema:"public",table:"avg_daily_trip_assignments",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
+      state.channels.push(db().channel("avg-ops-sev-runs").on("postgres_changes",{event:"*",schema:"public",table:"avg_sev_runs",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
+      state.channels.push(db().channel("avg-ops-mileage").on("postgres_changes",{event:"*",schema:"public",table:"avg_vehicle_trip_mileage",filter:"operator_id=eq."+operatorId},()=>load().catch(e=>feedback(e.message,true))).subscribe());
     }
   }
   function init(){if(!db())return;load().catch(e=>feedback("Betriebsmanagement konnte nicht geladen werden: "+e.message,true));window.addEventListener("avg:incident-created",()=>load().catch(e=>feedback(e.message,true)));window.setInterval(()=>{if($("view-operations")?.classList.contains("active"))load().catch(e=>feedback(e.message,true));},60000);}
