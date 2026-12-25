@@ -786,4 +786,11 @@
     updateClock();window.setInterval(()=>{updateClock();renderDepartures();renderVehiclePositions();maybeCreatePoliceReport();},1000);
   }
   wire();
+  // Die Live-Kartenansicht kann von app.js bereits vor diesem Modul aktiviert worden sein.
+  // Deshalb den aktiven Zustand nach Registrierung der Listener zusätzlich prüfen.
+  if(document.getElementById("view-control")?.classList.contains("active") || new URLSearchParams(window.location.search).get("livemap")==="1"){
+    initMap();
+    setTimeout(()=>state.map?.invalidateSize(),180);
+    loadAll();
+  }
 })();
