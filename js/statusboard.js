@@ -26,9 +26,11 @@
   }
   function tripRuns(t){
     const cal=state.calendars.find(x=>x.id===t.calendar_id);
+    const line=state.lines.find(x=>x.id===t.line_id);
     const date=operatingDateISO();
     const day=new Date(date+"T12:00:00").getDay();
     const isoDay=((day+6)%7)+1;
+    if(!line||line.status!=="active")return false;
     if(!cal||!(cal.service_type==="daily"||cal.service_type===dayType()))return false;
     if(Array.isArray(cal.weekdays)&&cal.weekdays.length&&!cal.weekdays.includes(isoDay))return false;
     if(cal.valid_from&&date<cal.valid_from)return false;
