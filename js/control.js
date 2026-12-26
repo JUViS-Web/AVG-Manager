@@ -116,6 +116,7 @@
     if(calendar.valid_from&&date<calendar.valid_from)return false;
     if(calendar.valid_until&&date>calendar.valid_until)return false;
     if((calendar.exceptions?.excluded_dates||[]).includes(date))return false;
+    if(calendar.exceptions?.exclude_dec24_31===true&&date.slice(5,7)==="12"&&Number(date.slice(8,10))>=24)return false;
     return true;
   }
   const schoolHolidayRanges=[
