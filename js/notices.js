@@ -30,7 +30,9 @@
     const rawDate=simulationDate().split(".");
     const date=rawDate.length===3?new Date(Number(rawDate[2]),Number(rawDate[1])-1,Number(rawDate[0])):new Date();
     const day=date.getDay(),dayType=state.specialSettings?.base_calendar||(typeof window.avgServiceDayType==="function"?window.avgServiceDayType():(day===0?"sunday_holiday":day===6?"saturday":"weekday"));
-    const calendarIds=new Set(state.calendars.filter(c=>c.service_type==="daily"||c.service_type===dayType).map(c=>c.id));
+    const serviceDateKey=[date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");
+    const isoDay=((day+6)%7)+1;
+    const calendarIds=new Set(state.calendars.filter(c=>(c.service_type==="daily"||c.service_type===dayType)&&(!Array.isArray(c.weekdays)||!c.weekdays.length||c.weekdays.includes(isoDay))&&(!c.valid_from||serviceDateKey>=c.valid_from)&&(!c.valid_until||serviceDateKey<=c.valid_until)&&!(c.exceptions?.excluded_dates||[]).includes(serviceDateKey)).map(c=>c.id));
     const latestOverrides=new Map();state.specialOverrides.forEach(x=>{if(!x.trip_id)return;const old=latestOverrides.get(x.trip_id);if(!old||String(x.created_at||"")>String(old.created_at||""))latestOverrides.set(x.trip_id,x)});
     const rows=state.departures.map(d=>{
       const decision=state.dispositions.find(x=>x.trip_id===d.trip?.id);
@@ -101,7 +103,7 @@
       fetchAllRows(()=>db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence,scheduled_departure_time").eq("stop_id",stopId).not("scheduled_departure_time","is",null).order("trip_id").order("stop_sequence")),
       fetchAllRows(()=>db().from("avg_trips").select("id,line_id,direction,trip_number,status,calendar_id,service_note_code,service_note_rule,scheduled_departure_time").eq("operator_id",operatorId).order("id")),
       db().from("avg_lines").select("id,line_number,direction_1_name,direction_2_name").eq("operator_id",operatorId),
-      db().from("avg_service_calendars").select("id,service_type").eq("operator_id",operatorId),
+      db().from("avg_service_calendars").select("id,service_type,weekdays,valid_from,valid_until,exceptions").eq("operator_id",operatorId),
       db().from("avg_special_timetable").select("id,trip_id,action_type,status,created_at").eq("operator_id",operatorId).eq("service_date",serviceDate).neq("status","cancelled").order("created_at"),
       db().from("avg_special_timetable_settings").select("base_calendar").eq("operator_id",operatorId).eq("service_date",serviceDate).limit(1)
     ]);
