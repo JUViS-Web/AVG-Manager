@@ -35,7 +35,14 @@
   function calendarRuns(trip){
     const cal=state.calendars.find(x=>x.id===trip.calendar_id);
     if(!cal)return false;
-    return cal.service_type==="daily"||cal.service_type===selectedCalendar();
+    const date=dateISO();const day=new Date(date+"T12:00:00").getDay();const isoDay=((day+6)%7)+1;
+    if(!(cal.service_type==="daily"||cal.service_type===selectedCalendar()))return false;
+    if(Array.isArray(cal.weekdays)&&cal.weekdays.length&&!cal.weekdays.includes(isoDay))return false;
+    if(cal.valid_from&&date<cal.valid_from)return false;
+    if(cal.valid_until&&date>cal.valid_until)return false;
+    if((cal.exceptions?.excluded_dates||[]).includes(date))return false;
+    if(cal.exceptions?.exclude_dec24_31===true&&date.slice(5,7)==="12"&&Number(date.slice(8,10))>=24)return false;
+    return true;
   }
   const schoolHolidayRanges=[
     ["2026-02-02","2026-02-03"],["2026-03-23","2026-04-07"],["2026-05-15","2026-05-15"],["2026-05-26","2026-05-26"],["2026-07-02","2026-08-12"],["2026-10-12","2026-10-24"],["2026-12-23","2027-01-09"],
@@ -111,7 +118,7 @@
       const [lines,vehicles,calendars,trips,duties,employees,overrides,settings,dailyAssignments,dispositions,stops]=await Promise.all([
         db().from("avg_lines").select("id,line_number,name,mode,color,status,direction_1_name,direction_2_name").eq("operator_id",operatorId).neq("status","archived").order("line_number"),
         db().from("avg_vehicles").select("id,fleet_number,mode,status").eq("operator_id",operatorId).order("fleet_number"),
-        db().from("avg_service_calendars").select("id,name,service_type,weekdays").eq("operator_id",operatorId),
+        db().from("avg_service_calendars").select("id,name,service_type,weekdays,valid_from,valid_until,exceptions").eq("operator_id",operatorId),
         fetchPagedTrips(),
         db().from("avg_duties").select("id,vehicle_id,employee_id,duty_type,start_time,end_time,status,duty_date").eq("operator_id",operatorId).eq("duty_date",dateISO()).order("start_time"),
         db().from("avg_employees").select("id,first_name,last_name,personnel_number,employment_status").eq("operator_id",operatorId),
