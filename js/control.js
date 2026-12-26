@@ -94,7 +94,7 @@
     const buses=state.vehicles.filter(v=>v.mode==="bus").length,trams=state.vehicles.filter(v=>v.mode==="tram").length;
     const active=state.vehicles.filter(v=>v.status==="in_service").length;
     const open=state.incidents.filter(i=>i.status!=="resolved").length;
-    const today=state.trips.filter(t=>{const c=state.calendars.find(x=>x.id===t.calendar_id);return c&&calendarRuns(c)&&serviceNoteRuns(t);});
+    const today=state.trips.filter(t=>{const c=state.calendars.find(x=>x.id===t.calendar_id);const line=state.lines.find(x=>x.id===t.line_id);return line?.status==="active"&&c&&calendarRuns(c)&&serviceNoteRuns(t);});
     const unassigned=today.filter(t=>t.status!=="cancelled"&&!specialTripCancelled(t.id)&&!t.vehicle_id).length;
     $("control-vehicle-total").textContent=state.vehicles.length;
     $("control-vehicle-detail").textContent=buses+" Busse · "+trams+" Straßenbahnen";
