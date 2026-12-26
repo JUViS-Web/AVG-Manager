@@ -26,8 +26,14 @@
   }
   function tripRuns(t){
     const cal=state.calendars.find(x=>x.id===t.calendar_id);
+    const date=operatingDateISO();
+    const day=new Date(date+"T12:00:00").getDay();
+    const isoDay=((day+6)%7)+1;
     if(!cal||!(cal.service_type==="daily"||cal.service_type===dayType()))return false;
-    const day=new Date(operatingDateISO()+"T12:00:00").getDay();
+    if(Array.isArray(cal.weekdays)&&cal.weekdays.length&&!cal.weekdays.includes(isoDay))return false;
+    if(cal.valid_from&&date<cal.valid_from)return false;
+    if(cal.valid_until&&date>cal.valid_until)return false;
+    if((cal.exceptions?.excluded_dates||[]).includes(date))return false;
     if(t.service_note_rule==="weekends"&&day!==0&&day!==6)return false;
     if(t.service_note_rule==="school_days"&&(!(day>=1&&day<=5)||schoolHoliday()))return false;
     if(t.service_note_rule==="school_holidays"&&(!(day>=1&&day<=5)||!schoolHoliday()))return false;
@@ -340,7 +346,7 @@
         staticPromise=Promise.all([
           db().from("avg_depots").select("id,name,address").eq("operator_id",operatorId),
           db().from("avg_lines").select("id,line_number,name,mode,color,direction_1_name,direction_2_name").eq("operator_id",operatorId).neq("status","archived"),
-          db().from("avg_service_calendars").select("id,service_type,weekdays").eq("operator_id",operatorId),
+          db().from("avg_service_calendars").select("id,service_type,weekdays,valid_from,valid_until,exceptions").eq("operator_id",operatorId),
           db().from("avg_stops").select("id,name,latitude,longitude").eq("operator_id",operatorId),
           db().from("avg_employees").select("id,first_name,last_name,personnel_number").eq("operator_id",operatorId),
           allRows(()=>db().from("avg_trips").select("id,line_id,calendar_id,vehicle_id,trip_number,direction,scheduled_departure_time,scheduled_arrival_time,status,service_note_code,service_note_rule,service_note_text").eq("operator_id",operatorId).order("scheduled_departure_time"))
