@@ -36,6 +36,7 @@
     if(cal.valid_from&&date<cal.valid_from)return false;
     if(cal.valid_until&&date>cal.valid_until)return false;
     if((cal.exceptions?.excluded_dates||[]).includes(date))return false;
+    if(cal.exceptions?.exclude_dec24_31===true&&date.slice(5,7)==="12"&&Number(date.slice(8,10))>=24)return false;
     if(t.service_note_rule==="weekends"&&day!==0&&day!==6)return false;
     if(t.service_note_rule==="school_days"&&(!(day>=1&&day<=5)||schoolHoliday()))return false;
     if(t.service_note_rule==="school_holidays"&&(!(day>=1&&day<=5)||!schoolHoliday()))return false;
