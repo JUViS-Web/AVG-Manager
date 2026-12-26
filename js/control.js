@@ -64,7 +64,7 @@
         db().from("avg_vehicles").select("id,operator_id,fleet_number,mode,vehicle_type,status,manufacturer,model").eq("operator_id",operatorId).order("fleet_number"),
         loadPagedTrips(),
         loadPagedTripStops(),
-        db().from("avg_service_calendars").select("id,name,service_type,weekdays,includes_public_holidays").eq("operator_id",operatorId),
+        db().from("avg_service_calendars").select("id,name,service_type,weekdays,includes_public_holidays,valid_from,valid_until,exceptions").eq("operator_id",operatorId),
         db().from("avg_incidents").select("id,title,description,severity,status,started_at,resolved_at,line_id,vehicle_id,source_type,source_name,confirmation_status,affected_area,affected_stop_id,location_latitude,location_longitude,location_address,location_precision,valid_from_time,valid_until_time").eq("operator_id",operatorId).order("started_at",{ascending:false}).limit(100),
         db().from("avg_incident_dispatches").select("id,incident_id,vehicle_id,dispatch_text,status,created_at").eq("operator_id",operatorId).order("created_at",{ascending:false}).limit(500),
         db().from("avg_stops").select("id,name,public_code").eq("operator_id",operatorId).order("name"),
@@ -105,13 +105,18 @@
     $("control-incident-detail").textContent=state.incidents.filter(i=>i.status==="open").length+" neu · "+state.incidents.filter(i=>i.status==="in_progress").length+" in Bearbeitung";
   }
   function calendarRuns(calendar){
+    if(!calendar)return false;
     const type=calendar.service_type;
     const d=dayType();
-    if(type==="daily")return true;
-    if(type==="weekday")return d==="weekday";
-    if(type==="saturday")return d==="saturday";
-    if(type==="sunday_holiday")return d==="sunday_holiday";
-    return false;
+    const date=operatingDateISO();
+    const jsDay=new Date(date+"T12:00:00").getDay();
+    const isoDay=((jsDay+6)%7)+1;
+    if(!(type==="daily"||type===d))return false;
+    if(Array.isArray(calendar.weekdays)&&calendar.weekdays.length&&!calendar.weekdays.includes(isoDay))return false;
+    if(calendar.valid_from&&date<calendar.valid_from)return false;
+    if(calendar.valid_until&&date>calendar.valid_until)return false;
+    if((calendar.exceptions?.excluded_dates||[]).includes(date))return false;
+    return true;
   }
   const schoolHolidayRanges=[
     ["2026-02-02","2026-02-03"],["2026-03-23","2026-04-07"],["2026-05-15","2026-05-15"],["2026-05-26","2026-05-26"],["2026-07-02","2026-08-12"],["2026-10-12","2026-10-24"],["2026-12-23","2027-01-09"],
