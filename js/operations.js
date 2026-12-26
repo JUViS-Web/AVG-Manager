@@ -13,7 +13,7 @@
   const feedback = (msg,bad=false) => { const el=$("ops-feedback"); if(el){el.textContent=msg;el.className=bad?"feedback-error":"";} };
   function operatingDate(){const p=($("operating-date")?.textContent||"22.12.2026").split(".");return p.length===3?p[2]+"-"+p[1]+"-"+p[0]:new Date().toISOString().slice(0,10);}
   function dayType(){if(state.specialSettings?.base_calendar)return state.specialSettings.base_calendar;const d=new Date(operatingDate()+"T12:00:00").getDay();return d===0?"sunday_holiday":d===6?"saturday":"weekday";}
-  function calendarRuns(t){const c=state.calendars.find(x=>x.id===t.calendar_id);if(!c)return true;const type=c.service_type||"weekday";return type==="daily"||type===dayType();}
+  function calendarRuns(t){const c=state.calendars.find(x=>x.id===t.calendar_id);if(!c)return true;const date=operatingDate();const day=new Date(date+"T12:00:00").getDay();const isoDay=((day+6)%7)+1;const type=c.service_type||"weekday";if(!(type==="daily"||type===dayType()))return false;if(Array.isArray(c.weekdays)&&c.weekdays.length&&!c.weekdays.includes(isoDay))return false;if(c.valid_from&&date<c.valid_from)return false;if(c.valid_until&&date>c.valid_until)return false;if((c.exceptions?.excluded_dates||[]).includes(date))return false;if(c.exceptions?.exclude_dec24_31===true&&date.slice(5,7)==="12"&&Number(date.slice(8,10))>=24)return false;return true;}
   function specialTripCancelled(tripId){const latest=state.specialOverrides.filter(x=>x.trip_id===tripId).sort((a,b)=>String(b.created_at||"").localeCompare(String(a.created_at||"")))[0];return latest?.action_type==="cancel";}
   function distKm(a,b){const r=Math.PI/180,dy=(a.latitude-b.latitude)*r,dx=(a.longitude-b.longitude)*r;return 6371*2*Math.asin(Math.sqrt(Math.sin(dy/2)**2+Math.cos(a.latitude*r)*Math.cos(b.latitude*r)*Math.sin(dx/2)**2));}
   async function fetchTripRows(query){const rows=[];for(let from=0;;from+=1000){const {data,error}=await query().range(from,from+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;}return rows;}
@@ -348,7 +348,7 @@
           db().from("avg_lines").select("id,line_number,name,mode").eq("operator_id",operatorId).neq("status","archived"),
           db().from("avg_line_stops").select("line_id,stop_id,direction,stop_sequence,avg_stops(id,name,latitude,longitude)").order("stop_sequence"),
           db().from("avg_stops").select("id,name,latitude,longitude").eq("operator_id",operatorId).order("name"),
-          db().from("avg_service_calendars").select("id,service_type,weekdays").eq("operator_id",operatorId)
+          db().from("avg_service_calendars").select("id,service_type,weekdays,valid_from,valid_until,exceptions").eq("operator_id",operatorId)
         ]);
         for(const q of [lines,lineStops,stops,calendars])if(q.error)throw q.error;
         state.lines=lines.data||[];state.lineStops=lineStops.data||[];state.stops=stops.data||[];state.calendars=calendars.data||[];state.staticLoaded=true;
