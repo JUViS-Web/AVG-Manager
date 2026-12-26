@@ -32,7 +32,7 @@
     const day=date.getDay(),dayType=state.specialSettings?.base_calendar||(typeof window.avgServiceDayType==="function"?window.avgServiceDayType():(day===0?"sunday_holiday":day===6?"saturday":"weekday"));
     const serviceDateKey=[date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");
     const isoDay=((day+6)%7)+1;
-    const calendarIds=new Set(state.calendars.filter(c=>(c.service_type==="daily"||c.service_type===dayType)&&(!Array.isArray(c.weekdays)||!c.weekdays.length||c.weekdays.includes(isoDay))&&(!c.valid_from||serviceDateKey>=c.valid_from)&&(!c.valid_until||serviceDateKey<=c.valid_until)&&!(c.exceptions?.excluded_dates||[]).includes(serviceDateKey)).map(c=>c.id));
+    const calendarIds=new Set(state.calendars.filter(c=>(c.service_type==="daily"||c.service_type===dayType)&&(!Array.isArray(c.weekdays)||!c.weekdays.length||c.weekdays.includes(isoDay))&&(!c.valid_from||serviceDateKey>=c.valid_from)&&(!c.valid_until||serviceDateKey<=c.valid_until)&&!(c.exceptions?.excluded_dates||[]).includes(serviceDateKey)&&!(c.exceptions?.exclude_dec24_31===true&&serviceDateKey.slice(5,7)==="12"&&Number(serviceDateKey.slice(8,10))>=24)).map(c=>c.id));
     const latestOverrides=new Map();state.specialOverrides.forEach(x=>{if(!x.trip_id)return;const old=latestOverrides.get(x.trip_id);if(!old||String(x.created_at||"")>String(old.created_at||""))latestOverrides.set(x.trip_id,x)});
     const rows=state.departures.map(d=>{
       const decision=state.dispositions.find(x=>x.trip_id===d.trip?.id);
