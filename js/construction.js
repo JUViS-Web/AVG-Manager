@@ -371,6 +371,17 @@
     if(rows.length){const {error:writeError}=await db().from("avg_trip_dispositions").upsert(rows,{onConflict:"incident_id,trip_id"});if(writeError)throw writeError;}
     return {propagated:rows.length,vehicle_count:vehicles.size};
   }
+  async function tripsCallingAtStop(stopId,candidates){
+    const ids=candidates.map(t=>t.id);
+    if(!ids.length)return [];
+    const served=new Set();
+    for(let i=0;i<ids.length;i+=500){
+      const {data,error}=await db().from("avg_trip_stops").select("trip_id").eq("stop_id",stopId).in("trip_id",ids.slice(i,i+500));
+      if(error)throw error;
+      (data||[]).forEach(row=>served.add(row.trip_id));
+    }
+    return candidates.filter(t=>served.has(t.id));
+  }
   async function applyMeasure(measureId){
     await writeMeasureProgress(measureId,"starting",5);
     const measure=state.measures.find(x=>x.id===measureId),site=state.sites.find(x=>x.id===measure?.construction_site_id);
@@ -430,7 +441,8 @@
       if(!skipIncident){const {data:createdSkip,error:skipIncidentError}=await db().from("avg_incidents").insert({...incidentPayload,source_key:skipSourceKey,title:"Halt entfällt: "+stop.name+" · "+site.title,affected_stop_id:stopId,description:"Haltestelle wird aufgrund der Baustellenumleitung ausgelassen."}).select("id").single();if(skipIncidentError)throw skipIncidentError;skipIncident=createdSkip;}else{const {error:refreshSkipError}=await db().from("avg_incidents").update({...incidentPayload,source_key:skipSourceKey,title:"Halt entfällt: "+stop.name+" · "+site.title,affected_stop_id:stopId,description:"Haltestelle wird aufgrund der Baustellenumleitung ausgelassen."}).eq("id",skipIncident.id);if(refreshSkipError)throw refreshSkipError;}
       const allLinesScope=Boolean(details.skip_all_lines);
       const stopLineIds=new Set(state.lineStops.filter(x=>x.stop_id===stopId).map(x=>x.line_id));
-      const skipTargetTrips=allLinesScope?state.trips.filter(t=>stopLineIds.has(t.line_id)&&t.status!=="cancelled"):targetTrips;
+      const candidateTrips=allLinesScope?state.trips.filter(t=>stopLineIds.has(t.line_id)&&t.status!=="cancelled"):targetTrips;
+      const skipTargetTrips=await tripsCallingAtStop(stopId,candidateTrips);
       if(!skipTargetTrips.length)continue;
       const skipRows=skipTargetTrips.map(trip=>({operator_id:operatorId,incident_id:skipIncident.id,trip_id:trip.id,service_date:serviceDate,action_type:"skip_stop",affected_stop_id:stopId,passenger_text:measure.passenger_information||("Die Haltestelle "+stop.name+" entfällt baustellenbedingt."),detour_text:measure.detour_description||null,status:"active",updated_at:new Date().toISOString()}));
       const {error:skipError}=await db().from("avg_trip_dispositions").upsert(skipRows,{onConflict:"incident_id,trip_id"});if(skipError)throw skipError;
