@@ -162,7 +162,7 @@
     const endOptions=routeStops.map(s=>'<option value="'+s.id+'" '+(d.end_stop_id===s.id?"selected":"")+'>'+safe(s.name)+'</option>').join("");
     const replacementOptions=state.stops.map(s=>'<option value="'+s.id+'" '+(d.replacement_stop_id===s.id?"selected":"")+'>'+safe(s.name)+'</option>').join("");
     const passage=passageForIncident(i,t);
-    return '<article class="ops-trip-card" data-incident-id="'+i.id+'" data-trip-id="'+t.id+'"><div class="ops-trip-head"><div><strong>Linie '+safe(state.lines.find(l=>l.id===t.line_id)?.line_number||"?")+' · '+safe(t.trip_number||"Fahrt")+'</strong><span>'+safe(t.scheduled_departure_time||"—")+'–'+safe(t.scheduled_arrival_time||"—")+' · '+safe(first)+' → '+safe(last)+'</span></div><div><b>'+safe(vehicle)+'</b><small>Fahrer: '+safe(driver)+'</small></div></div><div class="ops-passage '+passage.kind+'"><strong>'+safe(passage.label)+'</strong><span>'+safe(passage.detail)+'</span></div><div class="ops-trip-controls"><label>Disposition<select name="action_type">'+Object.entries(actionLabels).map(([v,l])=>'<option value="'+v+'" '+((d.action_type||"continue")===v?"selected":"")+'>'+l+'</option>').join("")+'</select></label><label>Verspätung (Min.)<input name="delay_minutes" type="number" min="0" max="240" value="'+safe(d.delay_minutes??"")+'" placeholder="0"></label><label>Betroffene Haltestelle<select name="affected_stop_id"><option value="">Keine Auswahl</option>'+options+'</select></label><label>Ersatzhaltestelle (Umleitung)<select name="replacement_stop_id"><option value="">Keine Auswahl</option>'+replacementOptions+'</select></label><label>Neue Endhaltestelle<select name="end_stop_id"><option value="">Keine Auswahl</option>'+endOptions+'</select></label></div><details class="ops-trip-details"><summary>Umleitung und Fahrgastinformationen</summary><div class="ops-trip-detail-grid"><label>Umleitung / geänderter Fahrtweg<textarea name="detour_text" rows="2" placeholder="Neuen Fahrtweg oder Ersatzhalt beschreiben">'+safe(d.detour_text||"")+'</textarea></label><label>Hinweis für Fahrgäste<textarea name="passenger_text" rows="2" placeholder="Text für Haltestellenanzeigen">'+safe(d.passenger_text||"")+'</textarea></label><label>Barrierefreiheit<textarea name="accessibility_text" rows="2" placeholder="z. B. Keine Rollstuhlmitnahme möglich">'+safe(d.accessibility_text||"")+'</textarea></label></div></details><div class="ops-trip-footer"><span class="ops-disposition-state">'+(d.id?"Gespeicherte Maßnahme: "+safe(actionLabels[d.action_type]||d.action_type):"Noch keine individuelle Maßnahme")+'</span><button class="primary-button" type="button" data-save-disposition>Betrieb übernehmen</button></div></article>';
+    return '<article class="ops-trip-card" data-incident-id="'+i.id+'" data-trip-id="'+t.id+'"><div class="ops-trip-head"><div><strong>Linie '+safe(state.lines.find(l=>l.id===t.line_id)?.line_number||"?")+' · '+safe(t.trip_number||"Fahrt")+'</strong><span>'+safe(t.scheduled_departure_time||"—")+'–'+safe(t.scheduled_arrival_time||"—")+' · '+safe(first)+' → '+safe(last)+'</span></div><div><b>'+safe(vehicle)+'</b><small>Fahrer: '+safe(driver)+'</small></div></div><div class="ops-passage '+passage.kind+'"><strong>'+safe(passage.label)+'</strong><span>'+safe(passage.detail)+'</span></div><div class="ops-trip-controls"><label class="ops-field-action">Maßnahme<select name="action_type">'+Object.entries(actionLabels).map(([v,l])=>'<option value="'+v+'" '+((d.action_type||"continue")===v?"selected":"")+'>'+l+'</option>').join("")+'</select></label><label data-op-field="delay">Verspätung (Min.)<input name="delay_minutes" type="number" min="0" max="240" value="'+safe(d.delay_minutes??"")+'" placeholder="0"></label><label data-op-field="affected-stop">Betroffene Haltestelle<select name="affected_stop_id"><option value="">Keine Auswahl</option>'+options+'</select></label><label data-op-field="replacement-stop">Ersatzhaltestelle<select name="replacement_stop_id"><option value="">Keine Auswahl</option>'+replacementOptions+'</select></label><label data-op-field="end-stop">Neue Endhaltestelle<select name="end_stop_id"><option value="">Keine Auswahl</option>'+endOptions+'</select></label></div><details class="ops-trip-details"><summary>Umleitung und Fahrgastinformationen</summary><div class="ops-trip-detail-grid"><label>Umleitung / geänderter Fahrtweg<textarea name="detour_text" rows="2" placeholder="Neuen Fahrtweg oder Ersatzhalt beschreiben">'+safe(d.detour_text||"")+'</textarea></label><label>Hinweis für Fahrgäste<textarea name="passenger_text" rows="2" placeholder="Text für Haltestellenanzeigen">'+safe(d.passenger_text||"")+'</textarea></label><label>Barrierefreiheit<textarea name="accessibility_text" rows="2" placeholder="z. B. Keine Rollstuhlmitnahme möglich">'+safe(d.accessibility_text||"")+'</textarea></label></div></details><div class="ops-trip-footer"><span class="ops-disposition-state">'+(d.id?"Gespeicherte Maßnahme: "+safe(actionLabels[d.action_type]||d.action_type):"Noch keine individuelle Maßnahme")+'</span><button class="primary-button" type="button" data-save-disposition>Maßnahme speichern</button></div></article>';
   }
   function renderFleetMonitor(){
     const body=$("ops-fleet-rows");if(!body)return;
@@ -251,23 +251,40 @@
       Object.entries(values).forEach(([name,value])=>{const field=card.querySelector('[name="'+name+'"]');if(field)field.value=value;});
     });
   }
+  function syncTripControls(card){
+    const action=card.querySelector('[name="action_type"]')?.value||"continue";
+    const visible={
+      delay:action==="delay",
+      "affected-stop":action==="skip_stop"||action==="detour",
+      "replacement-stop":action==="detour",
+      "end-stop":action==="short_turn"
+    };
+    card.querySelectorAll("[data-op-field]").forEach(field=>{field.hidden=!visible[field.dataset.opField];});
+  }
   function render(){
     renderFleetMonitor();renderSevRuns();renderDelayPredictions();
     const root=$("ops-incident-list"); if(!root)return;
     captureDrafts(root);
+    const hadIncidentDetails=Boolean(root.querySelector("details[data-incident-id]"));
+    const openIncidentIds=new Set([...root.querySelectorAll("details[data-incident-id][open]")].map(x=>x.dataset.incidentId));
     const incidents=state.incidents.filter(i=>i.status!=="resolved").sort((a,b)=>new Date(b.started_at)-new Date(a.started_at));
     const tripsAll=incidents.reduce((n,i)=>n+tripsForIncident(i).length,0);
     $("ops-active-count").textContent=incidents.length;
     $("ops-trip-count").textContent=tripsAll;
     $("ops-pending-count").textContent=state.dispositions.filter(d=>d.status==="active").length;
-    root.innerHTML=incidents.length?incidents.map(i=>{
+    root.innerHTML=incidents.length?incidents.map((i,index)=>{
       const lineIds=incidentLines(i), trips=tripsForIncident(i);
       const lineNames=lineIds.map(id=>state.lines.find(l=>l.id===id)?.line_number).filter(Boolean).join(", ");
       const area=i.affected_area||"Bereich nicht angegeben";
       const stop=i.affected_stop_id?stopName(i.affected_stop_id):"";
-      return '<section class="ops-incident-block"><header class="ops-incident-head"><div><span class="ops-incident-kicker">'+safe(i.source_name||i.source_type||"Leitstelle")+' · '+safe(i.severity||"warning")+' · '+safe(incidentTimeLabel(i))+'</span><h2>'+safe(i.title)+'</h2><p>'+safe(area)+(stop?" · Haltestelle: "+safe(stop):"")+'</p><small>'+safe(i.description||"")+'</small></div><div class="ops-incident-count"><strong>'+trips.length+'</strong><span>Fahrten im 500-m-Umkreis</span></div></header><div class="ops-impact-line"><b>Ermittelte Linien im 500-m-Umkreis:</b> '+(lineNames?"Linie "+safe(lineNames):"Keine Linie automatisch ermittelt – Störung in der Leitstelle genauer zuordnen.")+'</div>'+(trips.length?'<div class="ops-trip-list">'+trips.map(t=>renderTrip(i,t)).join("")+'</div>':'<div class="ops-no-trips">Für diese Störung konnten anhand von Linie, Haltestelle, Fahrzeug oder Ortsbereich keine Fahrten ermittelt werden.</div>')+'</section>';
-    }).join(""):'<div class="table-empty">Keine offenen Störungen aus der Leitstelle vorhanden. Neue Meldungen erscheinen hier automatisch.</div>';
+      const isOpen=openIncidentIds.has(i.id)||(!hadIncidentDetails&&index===0);
+      return '<details class="ops-incident-block" data-incident-id="'+i.id+'" '+(isOpen?'open':'')+'><summary class="ops-incident-summary"><span class="ops-incident-kicker">'+safe(i.source_name||i.source_type||"Leitstelle")+' · '+safe(i.severity||"warning")+' · '+safe(incidentTimeLabel(i))+'</span><strong>'+safe(i.title)+'</strong><span>'+safe(area)+' · '+trips.length+' betroffene Fahrten</span></summary><div class="ops-incident-body"><header class="ops-incident-head"><div><p>'+safe(area)+(stop?" · Haltestelle: "+safe(stop):"")+'</p><small>'+safe(i.description||"")+'</small></div><div class="ops-incident-count"><strong>'+trips.length+'</strong><span>Fahrten im Suchbereich</span></div></header><div class="ops-impact-line"><b>Ermittelte Linien:</b> '+(lineNames?"Linie "+safe(lineNames):"Keine Linie automatisch ermittelt – Zuordnung in der Leitstelle prüfen.")+'</div>'+(trips.length?'<div class="ops-trip-list">'+trips.map(t=>renderTrip(i,t)).join("")+'</div>':'<div class="ops-no-trips">Keine betroffenen Fahrten ermittelt.</div>')+'</div></details>';
+    }).join(""):'<div class="table-empty">Keine offenen Störungen vorhanden. Neue Leitstellenmeldungen erscheinen hier automatisch.</div>';
     restoreDrafts(root);
+    root.querySelectorAll("[data-trip-id]").forEach(card=>{
+      const action=card.querySelector('[name="action_type"]');
+      if(action){action.addEventListener("change",()=>syncTripControls(card));syncTripControls(card);}
+    });
     root.querySelectorAll("[data-save-disposition]").forEach(b=>b.addEventListener("click",()=>saveDisposition(b.closest("[data-trip-id]"))));
     window.avgTripDispositions=state.dispositions.filter(d=>d.status==="active");
     window.dispatchEvent(new CustomEvent("avg:trip-dispositions-updated"));
