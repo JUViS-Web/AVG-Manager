@@ -1224,3 +1224,19 @@ body.statusboard-mode .status-vehicle-card.compact{height:auto;min-height:82px}
 .construction-sev-fields{border:1px solid var(--border-color,#d8dde4);border-radius:8px;padding:12px}
 .construction-sev-preview{font-size:12px;color:var(--text-secondary,#64748b);padding-top:8px}
 @media(max-width:650px){.construction-extra-grid,.construction-quick-grid{grid-template-columns:1fr}}
+
+/* Interaktive Umleitungsplanung */
+.construction-route-editor,.construction-skip-stops{display:grid;gap:8px;padding:12px;border:1px solid #d8dee6;border-radius:6px;background:#f8fafc}
+.construction-route-editor>strong,.construction-skip-stops>strong{font-size:11px;color:#34465b}
+.construction-route-editor>p{margin:0;color:#657386;font-size:10px}
+.construction-route-map{height:290px;min-height:240px;border:1px solid #cbd5e1;border-radius:5px;overflow:hidden;background:#e8edf2}
+.construction-route-points{display:flex;flex-wrap:wrap;gap:6px}
+.construction-route-points>span{display:inline-flex;align-items:center;gap:5px;padding:4px 7px;border-radius:4px;background:#e9eef4;color:#405268;font-size:10px}
+.construction-route-points button{border:0;background:transparent;color:#a33;font-weight:700;cursor:pointer}
+.construction-route-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.construction-route-actions [data-route-status]{font-size:10px;color:#536273}
+.construction-route-editor>small{font-size:9px;color:#6b7787}
+.construction-skip-stops [data-skip-stop-list]{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:5px}
+.construction-skip-choice{display:flex!important;flex-direction:row!important;align-items:center;gap:7px!important;padding:5px 7px;border:1px solid #e1e6ec;border-radius:4px;background:#fff}
+.construction-skip-choice input{width:auto!important;margin:0}
+.construction-skip-choice span{font-size:10px;color:#435368}
