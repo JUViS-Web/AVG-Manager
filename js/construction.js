@@ -123,20 +123,22 @@
       (site.description?'<p>'+safe(site.description)+'</p>':"")+
       '<div class="construction-impact"><strong>Automatische Betroffenheitsanalyse</strong><span><b>Linien:</b> '+safe(lines)+'</span><span><b>Haltestellen:</b> '+safe(stops)+'</span><span><b>Fahrten auf diesen Linien:</b> '+im.trips.length+' (Näherungswert; Fahrtabschnitte bitte prüfen)</span></div>'+
       '<details class="construction-planning" open><summary>Disposition planen · '+measures.length+' Maßnahmen</summary>'+
-      '<form class="construction-measure-form" data-measure-form="'+site.id+'"><label>Maßnahme<select name="action_type" required>'+Object.entries(actionLabel).map(([v,l])=>'<option value="'+v+'">'+l+'</option>').join("")+'</select></label>'+
-      '<label>Betroffene Linie<select name="line_id" required data-measure-line><option value="">Betroffene Linie auswählen</option>'+options+'</select></label>'+
-      '<label>Betroffene Fahrt<select name="trip_id" data-trip-picker disabled><option value="">Zuerst eine betroffene Linie wählen</option></select></label>'+
-      '<label>Haltestelle<select name="affected_stop_id"><option value="">Keine konkrete Haltestelle</option>'+stopOptions+'</select></label>'+
-      '<label>SEV Start-Haltestelle<select name="sev_start_stop_id"><option value="">Start wählen …</option>'+allStopOptions+'</select></label>'+
-      '<label>SEV End-Haltestelle<select name="sev_end_stop_id"><option value="">Ziel wählen …</option>'+allStopOptions+'</select></label>'+
-      '<label>SEV Beginn<input name="sev_start_time" type="time" value="08:00"></label>'+
-      '<label>SEV Ende (letzte Abfahrt)<input name="sev_end_time" type="time" value="20:00"></label>'+
-      '<label>SEV-Takt (Minuten)<input name="sev_headway" type="number" min="10" max="120" step="5" value="30"></label>'+
-      '<label>Fahrzeit je Richtung (Minuten)<input name="sev_duration" type="number" min="10" max="240" step="5" value="45"></label>'+
-      '<label class="replacement-field">Ersatzhaltestelle<input name="replacement_stop_name" maxlength="160" placeholder="Name / Standort der Ersatzhaltestelle"></label>'+
-      '<label class="detour-field">Umleitungsweg / SEV-Konzept<textarea name="detour_description" rows="2" maxlength="1000" placeholder="Streckenführung, Ersatzbusse, Haltestellen und Hinweise"></textarea></label>'+
-      '<label class="passenger-field">Fahrgastinformation<textarea name="passenger_information" rows="2" maxlength="600" placeholder="Hinweis für Fahrgäste"></textarea></label>'+
-      '<button class="primary-button" type="submit">Maßnahme als Entwurf speichern</button></form>'+
+      '<form class="construction-measure-form" data-measure-form="'+site.id+'"><div class="construction-quick-grid"><label>Maßnahme<select name="action_type" required>'+Object.entries(actionLabel).map(([v,l])=>'<option value="'+v+'">'+l+'</option>').join("")+'</select></label>'+
+      '<label>Betroffene Linie<select name="line_id" required data-measure-line><option value="">Linie auswählen</option>'+options+'</select></label>'+
+      '<label data-measure-field="trip">Betroffene Fahrt<select name="trip_id" data-trip-picker disabled><option value="">Alle Fahrten dieser Linie</option></select></label>'+
+      '<label data-measure-field="affected-stop">Betroffene Haltestelle<select name="affected_stop_id"><option value="">Automatisch ermitteln</option>'+stopOptions+'</select></label></div>'+
+      '<div class="construction-sev-fields" data-measure-field="sev"><div class="construction-quick-grid">'+
+      '<label>SEV ab<select name="sev_start_stop_id" data-sev-start><option value="">Wird vorgeschlagen …</option></select></label>'+
+      '<label>SEV bis<select name="sev_end_stop_id" data-sev-end><option value="">Wird vorgeschlagen …</option></select></label>'+
+      '<label>Erste Abfahrt<input name="sev_start_time" type="time" value="08:00"></label>'+
+      '<label>Letzte Abfahrt<input name="sev_end_time" type="time" value="20:00"></label>'+
+      '<label>Takt<input name="sev_headway" type="number" min="10" max="120" step="5" value="30"></label>'+
+      '<label>Fahrzeit je Richtung<input name="sev_duration" type="number" min="10" max="240" step="5" value="45"></label></div><div class="construction-sev-preview" data-sev-preview></div></div>'+
+      '<label data-measure-field="replacement">Ersatzhaltestelle<input name="replacement_stop_name" maxlength="160" placeholder="Name / Standort"></label>'+
+      '<label data-measure-field="detour">Umleitungsweg<textarea name="detour_description" rows="2" maxlength="1000" placeholder="Vorschlag übernehmen oder eigenen Fahrtweg eintragen"></textarea></label>'+
+      '<div class="construction-diversion-suggestions" data-diversion-suggestions hidden></div>'+
+      '<label class="passenger-field">Fahrgastinformation (optional)<textarea name="passenger_information" rows="2" maxlength="600" placeholder="Hinweis für Fahrgäste"></textarea></label>'+
+      '<button class="primary-button" type="submit">Planung als Entwurf speichern</button></form>'+
       (measures.length?'<div class="construction-measures">'+measures.map(m=>'<div class="construction-measure"><div><strong>'+safe(actionLabel[m.action_type]||m.action_type)+'</strong><small>'+safe(m.line_id?lineName(m.line_id):"Linie offen")+(m.trip_id?" · Fahrt "+safe(state.trips.find(t=>t.id===m.trip_id)?.trip_number||"zugeordnet"):"")+(m.affected_stop_id?" · "+safe(stopName(m.affected_stop_id)):"")+'</small>'+(m.replacement_stop_name?'<small>Ersatz: '+safe(m.replacement_stop_name)+'</small>':"")+(m.detour_description?'<p>'+safe(m.detour_description)+'</p>':"")+(m.passenger_information?'<p>Fahrgastinfo: '+safe(m.passenger_information)+'</p>':"")+(m.action_type==="tram_sev"?'<p>SEV-Fahrten: '+state.sevRuns.filter(r=>r.measure_id===m.id).length+' · zugewiesen: '+state.sevRuns.filter(r=>r.measure_id===m.id&&["assigned","active","completed"].includes(r.status)).length+'</p>':"")+'</div><div><span class="measure-status">'+safe(m.status==="draft"?"Entwurf":m.status==="approved"?"Freigegeben":m.status==="active"?"Betrieblich übernommen":"Abgebrochen")+'</span>'+(m.status!=="active"?'<button type="button" class="primary-button" data-apply-measure="'+m.id+'">Betrieblich übernehmen</button>':'<small>Übernommen am '+safe(m.applied_at?new Date(m.applied_at).toLocaleString("de-DE"):"—")+'</small>')+'<button type="button" class="control-action" data-measure-delete="'+m.id+'">Entfernen</button></div></div>').join("")+'</div>':"")+
       '</details></article>';
     }).join("");
