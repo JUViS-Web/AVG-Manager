@@ -336,7 +336,7 @@
       const date=operatingDateISO();
       const dynamicPromise=Promise.all([
         db().from("avg_vehicles").select("id,fleet_number,mode,vehicle_type,status,manufacturer,model,depot_id").eq("operator_id",operatorId).order("fleet_number"),
-        db().from("avg_trip_dispositions").select("trip_id,action_type,end_stop_id,delay_minutes,detour_text,passenger_text,updated_at,status").eq("operator_id",operatorId).eq("status","active").order("updated_at",{ascending:false}),
+        db().from("avg_trip_dispositions").select("trip_id,action_type,end_stop_id,delay_minutes,detour_text,passenger_text,updated_at,status").eq("operator_id",operatorId).eq("status","active").or("service_date.is.null,service_date.eq."+ operatingDateISO()).order("updated_at",{ascending:false}),
         db().from("avg_delay_predictions").select("id,trip_id,vehicle_id,predicted_delay_minutes,passenger_info_status,status,updated_at").eq("operator_id",operatorId).eq("service_date",date).eq("status","active").gt("predicted_delay_minutes",0),
         db().from("avg_special_timetable").select("trip_id,action_type,status,created_at").eq("operator_id",operatorId).eq("service_date",date).neq("status","cancelled").order("created_at"),
         db().from("avg_radio_messages").select("id,target_vehicle_id,direction,message_type,content,source_key,created_at,acknowledged_at").eq("operator_id",operatorId).eq("direction","driver_to_control").is("acknowledged_at",null).order("created_at",{ascending:false}).limit(300),
