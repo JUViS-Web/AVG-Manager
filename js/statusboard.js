@@ -48,6 +48,7 @@
   function stopRows(tripId){
     let rows=state.tripStops.filter(x=>x.trip_id===tripId).sort((a,b)=>a.stop_sequence-b.stop_sequence);
     const disposition=latestDisposition(tripId);
+    if(disposition?.action_type==="start_change"&&disposition.start_stop_id){const index=rows.findIndex(x=>x.stop_id===disposition.start_stop_id);if(index>0)rows=rows.slice(index);}
     if(disposition?.action_type==="short_turn"&&disposition.end_stop_id){const index=rows.findIndex(x=>x.stop_id===disposition.end_stop_id);if(index>=0)rows=rows.slice(0,index+1);}
     if(disposition?.skipped_stop_ids?.length)rows=rows.filter(x=>!disposition.skipped_stop_ids.includes(x.stop_id));
     return rows;
@@ -117,7 +118,7 @@
     const rows=state.dispositions.filter(x=>x.trip_id===tripId).sort((a,b)=>String(b.updated_at||"").localeCompare(String(a.updated_at||"")));
     if(!rows.length)return null;
     const detour=rows.find(x=>x.action_type==="detour"),skips=rows.filter(x=>x.action_type==="skip_stop"&&x.affected_stop_id),delays=rows.filter(x=>x.action_type==="delay");
-    const primary=detour||skips[0]||rows[0],delay=Math.max(Number(detour?.delay_minutes||0),...delays.map(x=>Number(x.delay_minutes||0)));
+    const primary=detour||rows.find(x=>x.action_type==="start_change")||rows.find(x=>x.action_type==="short_turn")||skips[0]||rows[0],delay=Math.max(Number(detour?.delay_minutes||0),...delays.map(x=>Number(x.delay_minutes||0)));
     return {...primary,delay_minutes:delay,skipped_stop_ids:skips.map(x=>x.affected_stop_id),skipped_stop_names:skips.map(x=>state.stops.find(s=>s.id===x.affected_stop_id)?.name).filter(Boolean)};
   }
   function predictionFor(tripId){return state.predictions.find(x=>x.trip_id===tripId&&x.status==="active")||null;}
@@ -147,9 +148,10 @@
     const sev=state.sevRuns.filter(r=>r.assigned_vehicle_id===vehicle.id&&["assigned","active"].includes(r.status)).map(r=>({...r,id:"sev-"+r.id,line_id:r.tram_line_id,vehicle_id:r.assigned_vehicle_id,driver_id:r.assigned_driver_id,trip_number:"SEV",scheduled_departure_time:r.departure_time,scheduled_arrival_time:r.arrival_time,sev:true})).find(r=>{const dep=minutes(r.scheduled_departure_time),arr=minutes(r.scheduled_arrival_time);return dep!==null&&arr!==null&&now>=dep&&now<=(arr<=dep?arr+1440:arr);});
     if(sev)return sev;
     const candidates=state.trips.map(effectiveTrip).filter(t=>t.vehicle_id===vehicle.id&&tripRuns(t)&&t.status!=="completed").map(t=>{
-      const dep=minutes(t.scheduled_departure_time),arr=minutes(t.scheduled_arrival_time);
+      const d=latestDisposition(t.id),startRow=d?.action_type==="start_change"?state.tripStops.find(x=>x.trip_id===t.id&&x.stop_id===d.start_stop_id):null;
+      const dep=minutes(startRow?.scheduled_departure_time)??minutes(t.scheduled_departure_time),arr=minutes(t.scheduled_arrival_time);
       if(dep===null)return null;
-      const d=latestDisposition(t.id),p=predictionFor(t.id),delay=d?.action_type==="delay"?Number(d.delay_minutes||0):Number(p?.predicted_delay_minutes||0);
+      const p=predictionFor(t.id),delay=d?.action_type==="delay"?Number(d.delay_minutes||0):Number(p?.predicted_delay_minutes||0);
       let plannedEnd=arr===null?dep+90:arr;
       if(d?.action_type==="short_turn"&&d.end_stop_id){
         const endRow=state.tripStops.find(x=>x.trip_id===t.id&&x.stop_id===d.end_stop_id);
@@ -163,7 +165,7 @@
   }
   function getNextTrip(vehicle){
     const now=simMinutes();
-    const regular=state.trips.map(effectiveTrip).filter(t=>t.vehicle_id===vehicle.id&&tripRuns(t)&&t.status!=="cancelled"&&!specialCancelled(t.id)).map(t=>({...t,dep:minutes(t.scheduled_departure_time)})).filter(t=>t.dep!==null&&t.dep>now).sort((a,b)=>a.dep-b.dep)[0]||null;
+    const regular=state.trips.map(effectiveTrip).filter(t=>t.vehicle_id===vehicle.id&&tripRuns(t)&&t.status!=="cancelled"&&!specialCancelled(t.id)).map(t=>{const d=latestDisposition(t.id),row=d?.action_type==="start_change"?state.tripStops.find(x=>x.trip_id===t.id&&x.stop_id===d.start_stop_id):null;return {...t,dep:minutes(row?.scheduled_departure_time)??minutes(t.scheduled_departure_time)};}).filter(t=>t.dep!==null&&t.dep>now).sort((a,b)=>a.dep-b.dep)[0]||null;
     const sev=state.sevRuns.filter(r=>r.assigned_vehicle_id===vehicle.id&&["assigned","active"].includes(r.status)).map(r=>({...r,id:"sev-"+r.id,line_id:r.tram_line_id,vehicle_id:r.assigned_vehicle_id,driver_id:r.assigned_driver_id,trip_number:"SEV",scheduled_departure_time:r.departure_time,scheduled_arrival_time:r.arrival_time,sev:true,dep:minutes(r.departure_time)})).filter(r=>r.dep!==null&&r.dep>now).sort((a,b)=>a.dep-b.dep)[0]||null;
     return sev&&(!regular||sev.dep<regular.dep)?sev:regular;
   }
