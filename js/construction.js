@@ -78,7 +78,7 @@
     if(trips.some(t=>t.id===current))tripSelect.value=current;
   }
   async function load(showNew=false){
-    if(state.loading)return;state.loading=true;
+    if(state.loading)return;if(Array.from(state.routeEditors.values()).some(ed=>Boolean(ed.map))){state.refreshPending=true;return;}state.loading=true;
     try{
       const [sites,measures,sevRuns]=await Promise.all([
         db().from("avg_construction_sites").select("*").eq("operator_id",operatorId).order("detected_at",{ascending:false}),
@@ -216,8 +216,8 @@
     $("construction-measure-count").textContent=state.measures.filter(x=>x.status!=="cancelled").length;
     $("construction-sites-count").textContent=state.sites.length;
     const host=$("construction-site-list");
-    const routePlanningInProgress=Array.from(state.routeEditors.values()).some(ed=>ed.map&&ed.host&&ed.host.isConnected&&!ed.host.closest('[data-measure-field="route"]')?.hidden);
-    if(routePlanningInProgress)return;
+    const routePlanningInProgress=Array.from(state.routeEditors.values()).some(ed=>Boolean(ed.map));
+    if(routePlanningInProgress){state.refreshPending=true;return;}
     if(!state.sites.length){host.innerHTML='<div class="table-empty">Noch keine Baustellenmeldungen vorhanden.</div>';return;}
     host.innerHTML=state.sites.map(site=>{
       const im=impact(site),measures=state.measures.filter(x=>x.construction_site_id===site.id);
@@ -290,7 +290,7 @@
     }
     const {error}=await db().from("avg_construction_measures").insert(payload);if(error)throw error;
     const editor=state.routeEditors.get(siteId);if(editor&&editor.map){editor.map.remove();editor.map=null;editor.layer=null;editor.host=null;}
-    say(actionType==="tram_sev"?"SEV-Konzept als Entwurf gespeichert. Start, Ende, Takt und Fahrzeit sind hinterlegt.":"Dispositionsmaßnahme als Entwurf gespeichert.");await load();
+    say(actionType==="tram_sev"?"SEV-Konzept als Entwurf gespeichert. Start, Ende, Takt und Fahrzeit sind hinterlegt.":"Dispositionsmaßnahme als Entwurf gespeichert.");state.refreshPending=false;await load();
   }
   function sevRoute(lineId,direction,fromId,toId){
     const rows=state.lineStops.filter(x=>x.line_id===lineId&&Number(x.direction)===direction).sort((a,b)=>a.stop_sequence-b.stop_sequence);
