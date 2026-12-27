@@ -394,7 +394,7 @@
     const incidentSeverity=({info:"info",minor:"minor",warning:"major",major:"major",critical:"critical"})[site.severity]||"major";
     const details=measure.details||{},routeGeometry=Array.isArray(details.route_geometry)?details.route_geometry:[],routePoints=Array.isArray(details.route_points)?details.route_points:[];
     const delayMinutes=Math.max(0,Math.min(240,Number(details.delay_minutes)||0));
-    const incidentPayload={operator_id:operatorId,title:"Baustellenmaßnahme: "+site.title,description:site.description||measure.detour_description||"Betriebliche Maßnahme aus dem Baustellenmanagement.",severity:incidentSeverity,status:"open",source_type:"system",source_name:"AVG-Baustellenmanagement",confirmation_status:"confirmed",affected_area:site.affected_area||site.location_address||null,affected_stop_id:affectedStopId};
+    const incidentPayload={operator_id:operatorId,title:"Baustellenmaßnahme: "+site.title,description:site.description||measure.detour_description||"Betriebliche Maßnahme aus dem Baustellenmanagement.",severity:incidentSeverity,status:"open",source_type:"system",source_name:"AVG-Baustellenmanagement",confirmation_status:"confirmed",affected_area:site.affected_area||site.location_address||null,affected_stop_id:["detour","bus_reroute"].includes(measure.action_type)?null:affectedStopId};
     const {data:incident,error:incidentError}=await db().from("avg_incidents").insert(incidentPayload).select("id").single();
     if(incidentError)throw incidentError;
     const isDetour=["detour","bus_reroute"].includes(measure.action_type),action=measure.action_type==="skip_stop"?"skip_stop":"detour";
