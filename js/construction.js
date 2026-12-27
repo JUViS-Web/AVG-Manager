@@ -318,6 +318,40 @@
     say(rows.length+" SEV-Fahrten angelegt. Fahrzeug- und Fahrerzuteilung erfolgt serverseitig im nächsten Dispositionslauf.");
     await load();
   }
+  function clockMinutes(value){if(!value)return null;const p=String(value).split(":");return Number(p[0])*60+Number(p[1]||0);}
+  async function propagateDetourDelay(incidentId,targetTrips,delayMinutes,serviceDate,measure,site){
+    if(!delayMinutes)return {propagated:0,vehicle_count:0};
+    const {data:assignments,error}=await db().from("avg_daily_trip_assignments").select("trip_id,vehicle_id,driver_id,status").eq("operator_id",operatorId).eq("service_date",serviceDate).eq("status","active");
+    if(error)throw error;
+    const tripById=new Map(state.trips.map(t=>[t.id,t])),assignmentByTrip=new Map((assignments||[]).map(a=>[a.trip_id,a]));
+    const vehicles=new Map();
+    targetTrips.forEach(t=>{const vehicle=assignmentByTrip.get(t.id)?.vehicle_id||t.vehicle_id;if(vehicle){if(!vehicles.has(vehicle))vehicles.set(vehicle,[]);vehicles.get(vehicle).push(t);}});
+    const delayByTrip=new Map();
+    for(const [vehicleId,starts] of vehicles){
+      let rows=(assignments||[]).filter(a=>a.vehicle_id===vehicleId).map(a=>tripById.get(a.trip_id)).filter(Boolean);
+      if(!rows.length)rows=state.trips.filter(t=>t.vehicle_id===vehicleId&&t.status!=="cancelled");
+      const byId=new Map(rows.map(t=>[t.id,t]));starts.forEach(t=>byId.set(t.id,t));
+      rows=[...byId.values()].filter(t=>clockMinutes(t.scheduled_departure_time)!==null).sort((a,b)=>clockMinutes(a.scheduled_departure_time)-clockMinutes(b.scheduled_departure_time));
+      for(const startTrip of starts){
+        const index=rows.findIndex(t=>t.id===startTrip.id);if(index<0)continue;
+        let previousArrival=clockMinutes(startTrip.scheduled_arrival_time),remaining=delayMinutes;
+        if(previousArrival===null)continue;
+        for(let i=index+1;i<rows.length;i++){
+          const next=rows[i],departure=clockMinutes(next.scheduled_departure_time),arrival=clockMinutes(next.scheduled_arrival_time);
+          if(departure===null||arrival===null)continue;
+          let dep=departure;if(dep<previousArrival)dep+=1440;
+          const gap=dep-previousArrival,recovery=Math.max(0,gap-10);
+          remaining=Math.max(0,remaining-recovery);
+          if(remaining<=0)break;
+          delayByTrip.set(next.id,Math.max(delayByTrip.get(next.id)||0,remaining));
+          previousArrival=arrival;if(previousArrival<departure)previousArrival+=1440;
+        }
+      }
+    }
+    const rows=[...delayByTrip.entries()].map(([tripId,delay])=>({operator_id:operatorId,incident_id:incidentId,trip_id:tripId,action_type:"delay",delay_minutes:delay,detour_text:"Verspätungsübertrag durch Umleitung: "+site.title,status:"active",updated_at:new Date().toISOString()}));
+    if(rows.length){const {error:writeError}=await db().from("avg_trip_dispositions").upsert(rows,{onConflict:"incident_id,trip_id"});if(writeError)throw writeError;}
+    return {propagated:rows.length,vehicle_count:vehicles.size};
+  }
   async function applyMeasure(measureId){
     const measure=state.measures.find(x=>x.id===measureId),site=state.sites.find(x=>x.id===measure?.construction_site_id);
     if(!measure||!site)throw new Error("Baustellenmaßnahme oder Baustelle nicht gefunden.");
@@ -352,14 +386,27 @@
     }
     if(measure.action_type==="skip_stop"&&!affectedStopId)throw new Error("Bitte eine betroffene Haltestelle auswählen.");
     const incidentSeverity=({info:"info",minor:"minor",warning:"major",major:"major",critical:"critical"})[site.severity]||"major";
+    const details=measure.details||{},routeGeometry=Array.isArray(details.route_geometry)?details.route_geometry:[],routePoints=Array.isArray(details.route_points)?details.route_points:[];
+    const delayMinutes=Math.max(0,Math.min(240,Number(details.delay_minutes)||0));
     const incidentPayload={operator_id:operatorId,title:"Baustellenmaßnahme: "+site.title,description:site.description||measure.detour_description||"Betriebliche Maßnahme aus dem Baustellenmanagement.",severity:incidentSeverity,status:"open",source_type:"system",source_name:"AVG-Baustellenmanagement",confirmation_status:"confirmed",affected_area:site.affected_area||site.location_address||null,affected_stop_id:affectedStopId};
     const {data:incident,error:incidentError}=await db().from("avg_incidents").insert(incidentPayload).select("id").single();
     if(incidentError)throw incidentError;
-    const action=measure.action_type==="skip_stop"?"skip_stop":"detour";
-    const payloads=targetTrips.map(trip=>({operator_id:operatorId,incident_id:incident.id,trip_id:trip.id,action_type:action,affected_stop_id:affectedStopId,replacement_stop_id:replacementStopId,detour_text:measure.detour_description||null,passenger_text:measure.passenger_information||null,status:"active",updated_at:new Date().toISOString()}));
-    const {error:dispError}=await db().from("avg_trip_dispositions").upsert(payloads,{onConflict:"incident_id,trip_id"});
+    const isDetour=["detour","bus_reroute"].includes(measure.action_type),action=measure.action_type==="skip_stop"?"skip_stop":"detour";
+    const dispositionPayloads=targetTrips.map(trip=>({operator_id:operatorId,incident_id:incident.id,trip_id:trip.id,action_type:action,delay_minutes:isDetour?delayMinutes:null,affected_stop_id:measure.action_type==="skip_stop"?affectedStopId:null,replacement_stop_id:replacementStopId,detour_text:measure.detour_description||null,passenger_text:measure.passenger_information||null,route_geometry:isDetour?routeGeometry:[],route_points:isDetour?routePoints:[],route_distance_m:isDetour&&routeGeometry.length?Number(details.route_distance_m)||null:null,route_duration_s:isDetour&&routeGeometry.length?Number(details.route_duration_s)||null:null,status:"active",updated_at:new Date().toISOString()}));
+    const {error:dispError}=await db().from("avg_trip_dispositions").upsert(dispositionPayloads,{onConflict:"incident_id,trip_id"});
     if(dispError)throw dispError;
-    const result={service_date:serviceDate,incident_id:incident.id,affected_trips:targetTrips.length,action,resource_allocation_required:["tram_sev","bus_reroute"].includes(measure.action_type),note:["tram_sev","bus_reroute"].includes(measure.action_type)?"Fahrtanweisung aktiviert; Ersatzfahrzeug- und Fahrerzuteilung für SEV/Umleitung ist separat zu disponieren.":null};
+    let skippedStopsApplied=0;
+    const skippedStopIds=measure.action_type==="skip_stop"?(affectedStopId?[affectedStopId]:[]):(Array.isArray(details.skipped_stop_ids)?details.skipped_stop_ids:[]);
+    for(const stopId of skippedStopIds){
+      const stop=state.stops.find(x=>x.id===stopId);if(!stop)continue;
+      const {data:skipIncident,error:skipIncidentError}=await db().from("avg_incidents").insert({...incidentPayload,title:"Halt entfällt: "+stop.name+" · "+site.title,affected_stop_id:stopId,description:"Haltestelle wird aufgrund der Baustellenumleitung ausgelassen."}).select("id").single();
+      if(skipIncidentError)throw skipIncidentError;
+      const skipRows=targetTrips.map(trip=>({operator_id:operatorId,incident_id:skipIncident.id,trip_id:trip.id,action_type:"skip_stop",affected_stop_id:stopId,passenger_text:measure.passenger_information||("Die Haltestelle "+stop.name+" entfällt baustellenbedingt."),detour_text:measure.detour_description||null,status:"active",updated_at:new Date().toISOString()}));
+      const {error:skipError}=await db().from("avg_trip_dispositions").upsert(skipRows,{onConflict:"incident_id,trip_id"});if(skipError)throw skipError;
+      skippedStopsApplied++;
+    }
+    const delayResult=isDetour&&delayMinutes>0?await propagateDetourDelay(incident.id,targetTrips,delayMinutes,serviceDate,measure,site):{propagated:0,vehicle_count:0};
+    const result={service_date:serviceDate,incident_id:incident.id,affected_trips:targetTrips.length,action,skipped_stops:skippedStopsApplied,delay_minutes:delayMinutes,following_trips_with_delay:delayResult.propagated,vehicles_affected:delayResult.vehicle_count,route_distance_m:details.route_distance_m||null,route_duration_s:details.route_duration_s||null,route_points:routePoints.length,resource_allocation_required:["tram_sev","bus_reroute"].includes(measure.action_type),note:["tram_sev","bus_reroute"].includes(measure.action_type)?"Fahrtanweisung aktiviert; Ersatzfahrzeug- und Fahrerzuteilung für SEV/Umleitung ist separat zu disponieren.":null};
     const {error:updateError}=await db().from("avg_construction_measures").update({status:"active",applied_at:new Date().toISOString(),execution_result:result,updated_at:new Date().toISOString()}).eq("id",measureId);
     if(updateError)throw updateError;
     say("Maßnahme wurde für "+targetTrips.length+" Fahrt(en) in die Leitstellen-Disposition übernommen.");await load();
