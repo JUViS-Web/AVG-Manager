@@ -112,10 +112,10 @@
     select.value=rows.some(x=>x.id===current)?current:(rows.find(x=>affected.has(x.id))?.id||"");
   }
   function syncMeasureForm(form){
-    const action=form.elements.action_type?.value||"detour",line=form.elements.line_id;
+    const action=form.elements.action_type?.value||"detour",line=form.elements.line_id,allowedMode=action==="tram_sev"?"tram":action==="bus_reroute"?"bus":null;
     if(line){
       [...line.options].forEach(o=>{if(o.value)o.hidden=action==="tram_sev"&&o.dataset.mode!=="tram";});
-      if(action==="tram_sev"&&line.selectedOptions[0]?.dataset.mode!=="tram")line.value=[...line.options].find(o=>o.dataset.mode==="tram")?.value||"";
+      if(allowedMode&&line.selectedOptions[0]?.dataset.mode!==allowedMode)line.value=[...line.options].find(o=>o.dataset.mode===allowedMode)?.value||"";
     }
     const show={trip:["cancel_trip","skip_stop","replacement_stop","detour","bus_reroute"].includes(action),"affected-stop":["skip_stop","replacement_stop","detour","bus_reroute"].includes(action),sev:action==="tram_sev",replacement:action==="replacement_stop",detour:["detour","bus_reroute","tram_sev"].includes(action)};
     form.querySelectorAll("[data-measure-field]").forEach(el=>{el.hidden=!show[el.dataset.measureField];});
@@ -139,7 +139,7 @@
   function updateSevPreview(form){
     const host=form.querySelector("[data-sev-preview]");if(!host)return;
     const a=form.elements.sev_start_time?.value||"08:00",b=form.elements.sev_end_time?.value||"20:00",h=Number(form.elements.sev_headway?.value||30),d=Number(form.elements.sev_duration?.value||45);
-    const m=t=>Number(t.slice(0,2))*60+Number(t.slice(3,5)),count=Math.max(0,Math.ceil((m(b)-m(a))/Math.max(1,h))),finish=m(b)+d*2;
+    const m=t=>Number(t.slice(0,2))*60+Number(t.slice(3,5)),count=Math.max(0,Math.floor((m(b)-m(a))/Math.max(1,h))+1),finish=m(b)+d*2;
     host.textContent=count?count+" Abfahrten je Richtung · "+count*2+" Fahrten insgesamt · letzte Rückfahrt etwa "+String(Math.floor(finish/60)%24).padStart(2,"0")+":"+String(finish%60).padStart(2,"0"):"Bitte Zeitfenster prüfen.";
   }
   function shortestNetworkPath(startId,endId,blocked,mode){
@@ -266,7 +266,7 @@
     if(checkError)throw checkError;
     if(existing?.length)throw new Error("Für diese Maßnahme wurden bereits SEV-Fahrten erzeugt.");
     const rows=[];
-    for(let dep=start;dep<end;dep+=headway){
+    for(let dep=start;dep<=end;dep+=headway){
       rows.push({operator_id:operatorId,construction_site_id:site.id,measure_id:measure.id,service_date:serviceDate,tram_line_id:measure.line_id,start_stop_id:d.start_stop_id,end_stop_id:d.end_stop_id,direction:1,route_stop_ids:route1,departure_time:clockFromMinutes(dep),arrival_time:clockFromMinutes(dep+duration),status:"planned",passenger_information:measure.passenger_information||null});
       rows.push({operator_id:operatorId,construction_site_id:site.id,measure_id:measure.id,service_date:serviceDate,tram_line_id:measure.line_id,start_stop_id:d.end_stop_id,end_stop_id:d.start_stop_id,direction:2,route_stop_ids:route2,departure_time:clockFromMinutes(dep+duration),arrival_time:clockFromMinutes(dep+duration*2),status:"planned",passenger_information:measure.passenger_information||null});
     }
