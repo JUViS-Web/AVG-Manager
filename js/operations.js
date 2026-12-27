@@ -353,7 +353,7 @@
       const [incidents,vehicles,dispositions]=await Promise.all([
         db().from("avg_incidents").select("id,title,description,severity,status,started_at,line_id,vehicle_id,source_type,source_name,affected_area,affected_stop_id,location_latitude,location_longitude,location_address,location_precision,valid_from_time,valid_until_time").eq("operator_id",operatorId).order("started_at",{ascending:false}).limit(150),
         db().from("avg_vehicles").select("id,fleet_number,mode,status,vehicle_type,odometer_km,service_interval_km,next_service_due_km,next_service_due_date,last_service_date").eq("operator_id",operatorId),
-        db().from("avg_trip_dispositions").select("*").eq("operator_id",operatorId).eq("status","active")
+        db().from("avg_trip_dispositions").select("*").eq("operator_id",operatorId).eq("status","active").or("service_date.is.null,service_date.eq."+ operatingDate())
       ]);
       for(const q of [incidents,vehicles,dispositions])if(q.error)throw q.error;
       state.incidents=(incidents.data||[]).filter(i=>i.status!=="resolved");
