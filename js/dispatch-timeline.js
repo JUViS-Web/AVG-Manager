@@ -125,7 +125,7 @@
         db().from("avg_special_timetable").select("id,trip_id,action_type,status,created_at").eq("operator_id",operatorId).eq("service_date",dateISO()).neq("status","cancelled").order("created_at"),
         db().from("avg_special_timetable_settings").select("base_calendar").eq("operator_id",operatorId).eq("service_date",dateISO()).limit(1),
         db().from("avg_daily_trip_assignments").select("trip_id,vehicle_id,driver_id,status,assignment_source").eq("operator_id",operatorId).eq("service_date",dateISO()).eq("status","active"),
-        db().from("avg_trip_dispositions").select("trip_id,action_type,delay_minutes,affected_stop_id,end_stop_id,replacement_stop_id,detour_text,status,updated_at").eq("operator_id",operatorId).eq("status","active").order("updated_at",{ascending:false}),
+        db().from("avg_trip_dispositions").select("trip_id,action_type,delay_minutes,affected_stop_id,end_stop_id,replacement_stop_id,detour_text,status,updated_at").eq("operator_id",operatorId).eq("status","active").or("service_date.is.null,service_date.eq."+ dateISO()).order("updated_at",{ascending:false}),
         db().from("avg_stops").select("id,name").eq("operator_id",operatorId)
       ]);
       for(const q of [lines,vehicles,calendars,duties,employees,overrides,settings,dailyAssignments,dispositions,stops])if(q.error)throw q.error;
