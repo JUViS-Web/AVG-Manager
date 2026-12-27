@@ -95,6 +95,7 @@
     if(!d)return "";
     if(d.action_type==="skip_stop")return "HALT ENTFÄLLT: "+(state.stops.find(s=>s.id===d.affected_stop_id)?.name||"Haltestelle");
     if(d.action_type==="short_turn")return "KURZFÜHRUNG BIS: "+(state.stops.find(s=>s.id===d.end_stop_id)?.name||"Endhaltestelle");
+    if(d.action_type==="start_change")return "NEUER FAHRTBEGINN AB: "+(state.stops.find(s=>s.id===d.start_stop_id)?.name||"Starthaltestelle");
     if(d.action_type==="detour")return "UMLEITUNG: "+(state.stops.find(s=>s.id===d.affected_stop_id)?.name||"Streckenänderung")+(d.replacement_stop_id?" → "+(state.stops.find(s=>s.id===d.replacement_stop_id)?.name||"Ersatzhalt"):"");
     if(d.action_type==="delay")return "VERSPÄTUNG: +"+Number(d.delay_minutes||0)+" Min.";
     if(["cancel","mass_cancel"].includes(d.action_type))return "FAHRT FÄLLT AUS";
