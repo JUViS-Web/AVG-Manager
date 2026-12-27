@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = {stops:[],notices:[],channel:null,departures:[],lines:[],trips:[],calendars:[],dispositions:[],specialOverrides:[],specialSettings:null,specialChannel:null,predictionChannel:null,predictions:[],endStopSequences:new Map(),loading:false,loaded:false,dataLoading:false};
+  const state = {stops:[],notices:[],channel:null,departures:[],lines:[],trips:[],calendars:[],dispositions:[],specialOverrides:[],specialSettings:null,specialChannel:null,predictionChannel:null,predictions:[],endStopSequences:new Map(),startStopSequences:new Map(),loading:false,loaded:false,dataLoading:false};
   const safe = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const stopName = id => state.stops.find(s=>s.id===id)?.name || "Alle Haltestellen";
   const statusLabel = {draft:"Entwurf",published:"Veröffentlicht",expired:"Abgelaufen"};
@@ -53,18 +53,21 @@
       const tripDecisions=state.dispositions.filter(x=>x.trip_id===d.trip.id);
       const decision=tripDecisions.find(x=>!["delay","skip_stop"].includes(x.action_type))||tripDecisions.find(x=>x.action_type==="skip_stop")||tripDecisions[0];
       const endSequence=decision?.action_type==="short_turn"?state.endStopSequences.get(d.trip.id+":"+decision.end_stop_id):null;
+      const startSequence=decision?.action_type==="start_change"?state.startStopSequences.get(d.trip.id+":"+decision.start_stop_id):null;
+      const beforeStart=startSequence!=null&&d.stop_sequence<startSequence;
+      const atNewStart=startSequence!=null&&d.stop_sequence===startSequence;
       const beyondEnd=endSequence!=null&&d.stop_sequence>endSequence;
       const atEnd=endSequence!=null&&d.stop_sequence===endSequence;
       const serviceDayCancelled=!calendarIds.has(d.trip.calendar_id);
       const specialCancelled=latestOverrides.get(d.trip.id)?.action_type==="cancel";
-      const cancelled=serviceDayCancelled||specialCancelled||d.trip.status==="cancelled"||["cancel","mass_cancel"].includes(decision?.action_type)||beyondEnd;
+      const cancelled=serviceDayCancelled||specialCancelled||d.trip.status==="cancelled"||["cancel","mass_cancel"].includes(decision?.action_type)||beyondEnd||beforeStart;
       const skipDecisions=tripDecisions.filter(x=>x.action_type==="skip_stop"&&x.affected_stop_id);
       const skippedStopNames=skipDecisions.map(x=>stopName(x.affected_stop_id));
       const skipped=skipDecisions.some(x=>x.affected_stop_id===stopId)||(decision?.action_type==="detour"&&decision.affected_stop_id===stopId);
       const skipNotice=skipDecisions.some(x=>x.affected_stop_id!==stopId);
       const replacement=decision?.action_type==="detour"&&decision.replacement_stop_id===stopId;
       const delay=d.delayMinutes>0?'<small class="station-trip-note station-delay-badge '+d.delayColor+'">+'+safe(d.delayMinutes)+' MIN</small>':null;
-      const stateLabel=cancelled?'<small class="station-trip-note station-trip-cancelled">'+(specialCancelled?"FÄLLT HEUTE AUS · SONDERFAHRPLAN":serviceDayCancelled?"FÄLLT HEUTE AUS · ANDERER FAHRPLAN":beyondEnd?"FÄHRT NICHT BIS HIER":decision?.action_type==="cancel"?"FAHRT ABGEBROCHEN":"FÄLLT AUS")+'</small>':skipped?'<small class="station-trip-note station-trip-cancelled">HALT ENTFÄLLT</small>':skipNotice?'<small class="station-trip-note station-trip-cancelled">HEUTE OHNE HALT IN '+safe(skippedStopNames.join(", ").toLocaleUpperCase("de-DE"))+'</small>':replacement?'<small class="station-trip-note">ERSATZHALT</small>':atEnd?'<small class="station-trip-note">ENDHALT</small>':delay&&decision?.action_type==="detour"?'<small class="station-trip-note">UMLEITUNG · +'+safe(d.delayMinutes)+' MIN</small>':delay?delay:decision?.action_type==="detour"?'<small class="station-trip-note">UMLEITUNG</small>':decision?.action_type==="short_turn"?'<small class="station-trip-note">KURZFÜHRUNG</small>':note;
+      const stateLabel=cancelled?'<small class="station-trip-note station-trip-cancelled">'+(specialCancelled?"FÄLLT HEUTE AUS · SONDERFAHRPLAN":serviceDayCancelled?"FÄLLT HEUTE AUS · ANDERER FAHRPLAN":beyondEnd?"FÄHRT NICHT BIS HIER":beforeStart?"STARTET ERST AB "+stopName(decision?.start_stop_id).toLocaleUpperCase("de-DE"):decision?.action_type==="cancel"?"FAHRT ABGEBROCHEN":"FÄLLT AUS")+'</small>':skipped?'<small class="station-trip-note station-trip-cancelled">HALT ENTFÄLLT</small>':skipNotice?'<small class="station-trip-note station-trip-cancelled">HEUTE OHNE HALT IN '+safe(skippedStopNames.join(", ").toLocaleUpperCase("de-DE"))+'</small>':replacement?'<small class="station-trip-note">ERSATZHALT</small>':atNewStart?'<small class="station-trip-note">NEUER START</small>':atEnd?'<small class="station-trip-note">ENDHALT</small>':delay&&decision?.action_type==="detour"?'<small class="station-trip-note">UMLEITUNG · +'+safe(d.delayMinutes)+' MIN</small>':delay?delay:decision?.action_type==="detour"?'<small class="station-trip-note">UMLEITUNG</small>':decision?.action_type==="short_turn"?'<small class="station-trip-note">KURZFÜHRUNG</small>':note;
       return '<div class="station-departure-row'+(cancelled?' cancelled':'')+'"><strong class="station-line-number">'+safe(line?.line_number||"—")+'</strong><span class="station-destination">'+safe(destination)+'</span><span class="station-departure-time">'+safe(time)+'</span>'+stateLabel+'</div>';
     }).join(""):'<div class="station-empty">Derzeit keine weiteren Abfahrten angezeigt.</div>';
     const notice=active.find(n=>!n.stop_id||n.stop_id===stopId);
@@ -118,7 +121,7 @@
     state.trips=trips;state.lines=lines.data||[];state.calendars=calendars.data||[];state.specialOverrides=specialOverrides.data||[];state.specialSettings=specialSettings.data?.[0]||null;
     const tripMap=new Map(state.trips.map(t=>[t.id,t]));
     state.departures=times.filter(t=>tripMap.has(t.trip_id)).map(t=>({...t,departure:String(t.scheduled_departure_time||"").slice(0,5),trip:tripMap.get(t.trip_id)}));
-    const {data:dispositions,error:dispositionError}=await db().from("avg_trip_dispositions").select("trip_id,action_type,delay_minutes,affected_stop_id,end_stop_id,replacement_stop_id,detour_text,passenger_text,accessibility_text").eq("operator_id",operatorId).eq("status","active").or("service_date.is.null,service_date.eq."+ serviceDate).order("updated_at",{ascending:false});
+    const {data:dispositions,error:dispositionError}=await db().from("avg_trip_dispositions").select("trip_id,action_type,delay_minutes,affected_stop_id,start_stop_id,end_stop_id,replacement_stop_id,detour_text,passenger_text,accessibility_text").eq("operator_id",operatorId).eq("status","active").or("service_date.is.null,service_date.eq."+ serviceDate).order("updated_at",{ascending:false});
     if(dispositionError)throw dispositionError;
     state.dispositions=dispositions||[];
     const {data:predictions,error:predictionError}=await db().from("avg_delay_predictions").select("trip_id,predicted_delay_minutes,status,passenger_info_status").eq("operator_id",operatorId).eq("service_date",serviceDate).eq("status","active").eq("passenger_info_status","published").gt("predicted_delay_minutes",0);
@@ -131,6 +134,9 @@
       if(endError)throw endError;
       (endRows||[]).forEach(row=>state.endStopSequences.set(row.trip_id+":"+row.stop_id,row.stop_sequence));
     }
+    const startTripIds=[...new Set(state.dispositions.filter(x=>x.action_type==="start_change"&&x.start_stop_id).map(x=>x.trip_id))];
+    state.startStopSequences=new Map();
+    if(startTripIds.length){const {data:startRows,error:startError}=await db().from("avg_trip_stops").select("trip_id,stop_id,stop_sequence").in("trip_id",startTripIds);if(startError)throw startError;(startRows||[]).forEach(row=>state.startStopSequences.set(row.trip_id+":"+row.stop_id,row.stop_sequence));}
     const detours=state.dispositions.filter(x=>x.action_type==="detour"&&x.replacement_stop_id===stopId&&x.affected_stop_id);
     const detourTripIds=[...new Set(detours.map(x=>x.trip_id))];
     if(detourTripIds.length){
