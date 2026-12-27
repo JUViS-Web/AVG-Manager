@@ -221,7 +221,7 @@
     const site=state.sites.find(x=>x.id===siteId),proposal=site&&["detour","bus_reroute"].includes(actionType)?diversionProposal(site,f.get("line_id")):null;
     const payload={operator_id:operatorId,construction_site_id:siteId,action_type:actionType,line_id:f.get("line_id")||null,trip_id:f.get("trip_id")||null,affected_stop_id:f.get("affected_stop_id")||null,replacement_stop_name:f.get("replacement_stop_name")||null,detour_description:f.get("detour_description")||null,passenger_information:f.get("passenger_information")||null,status:"draft",details:proposal?{suggested_diversion:proposal,route_basis:"existing_line_stop_graph"}:{}};
     if(payload.action_type==="replacement_stop"&&!payload.replacement_stop_name)throw new Error("Bitte eine Ersatzhaltestelle angeben.");
-    if(["detour","tram_sev","bus_reroute"].includes(payload.action_type)&&!payload.detour_description)throw new Error("Bitte den Umleitungs- oder SEV-Plan beschreiben.");
+    if(["detour","bus_reroute"].includes(payload.action_type)&&!payload.detour_description)throw new Error("Bitte den Umleitungsweg beschreiben oder einen Vorschlag übernehmen.");
     if(actionType==="tram_sev"){
       const line=state.lines.find(x=>x.id===payload.line_id);
       const startStop=f.get("sev_start_stop_id"),endStop=f.get("sev_end_stop_id");
