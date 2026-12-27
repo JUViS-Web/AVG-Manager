@@ -319,7 +319,8 @@
     }
     const {error}=await db().from("avg_sev_runs").insert(rows);if(error)throw error;
     const result={service_date:serviceDate,tram_line_id:measure.line_id,planned_sev_runs:rows.length,departures_each_direction:rows.length/2,headway_minutes:headway,duration_minutes:duration,dispatch_status:"awaiting_server_assignment",route_stop_count_direction_1:route1.length,route_stop_count_direction_2:route2.length};
-    const {error:updateError}=await db().from("avg_construction_measures").update({status:"active",applied_at:new Date().toISOString(),execution_result:result,updated_at:new Date().toISOString()}).eq("id",measure.id);
+    const {error:siteError}=await db().from("avg_construction_sites").update({status:"active",updated_at:new Date().toISOString()}).eq("id",site.id);if(siteError)throw siteError;
+    const {error:updateError}=await db().from("avg_construction_measures").update({status:"active",applied_at:new Date().toISOString(),execution_result:{...result,phase:"active",progress:100},updated_at:new Date().toISOString()}).eq("id",measure.id);
     if(updateError)throw updateError;
     say(rows.length+" SEV-Fahrten angelegt. Fahrzeug- und Fahrerzuteilung erfolgt serverseitig im nächsten Dispositionslauf.");
     await load();
@@ -383,7 +384,8 @@
         if(error)throw error;inserted++;
       }
       const result={service_date:serviceDate,cancelled_trips:inserted,total_trips:targetTrips.length,mode:"date_specific_special_timetable"};
-      const {error}=await db().from("avg_construction_measures").update({status:"active",applied_at:new Date().toISOString(),execution_result:result,updated_at:new Date().toISOString()}).eq("id",measureId);
+      const {error:siteError}=await db().from("avg_construction_sites").update({status:"active",updated_at:new Date().toISOString()}).eq("id",site.id);if(siteError)throw siteError;
+      const {error}=await db().from("avg_construction_measures").update({status:"active",applied_at:new Date().toISOString(),execution_result:{...result,phase:"active",progress:100},updated_at:new Date().toISOString()}).eq("id",measureId);
       if(error)throw error;
       say(inserted+" Fahrt(en) für "+serviceDate+" in den Sonderfahrplan übernommen.");await load();return;
     }
@@ -419,7 +421,7 @@
       const stop=state.stops.find(x=>x.id===stopId);if(!stop)continue;
       const skipSourceKey=sourceKey+":skip:"+stopId;
       let skipIncident=null;const {data:oldSkip,error:oldSkipError}=await db().from("avg_incidents").select("id").eq("operator_id",operatorId).eq("source_key",skipSourceKey).limit(1).maybeSingle();if(oldSkipError)throw oldSkipError;skipIncident=oldSkip;
-      if(!skipIncident){const {data:createdSkip,error:skipIncidentError}=await db().from("avg_incidents").insert({...incidentPayload,source_key:skipSourceKey,title:"Halt entfällt: "+stop.name+" · "+site.title,affected_stop_id:stopId,description:"Haltestelle wird aufgrund der Baustellenumleitung ausgelassen."}).select("id").single();if(skipIncidentError)throw skipIncidentError;skipIncident=createdSkip;}
+      if(!skipIncident){const {data:createdSkip,error:skipIncidentError}=await db().from("avg_incidents").insert({...incidentPayload,source_key:skipSourceKey,title:"Halt entfällt: "+stop.name+" · "+site.title,affected_stop_id:stopId,description:"Haltestelle wird aufgrund der Baustellenumleitung ausgelassen."}).select("id").single();if(skipIncidentError)throw skipIncidentError;skipIncident=createdSkip;}else{const {error:refreshSkipError}=await db().from("avg_incidents").update({...incidentPayload,source_key:skipSourceKey,title:"Halt entfällt: "+stop.name+" · "+site.title,affected_stop_id:stopId,description:"Haltestelle wird aufgrund der Baustellenumleitung ausgelassen."}).eq("id",skipIncident.id);if(refreshSkipError)throw refreshSkipError;}
       const skipRows=targetTrips.map(trip=>({operator_id:operatorId,incident_id:skipIncident.id,trip_id:trip.id,service_date:serviceDate,action_type:"skip_stop",affected_stop_id:stopId,passenger_text:measure.passenger_information||("Die Haltestelle "+stop.name+" entfällt baustellenbedingt."),detour_text:measure.detour_description||null,status:"active",updated_at:new Date().toISOString()}));
       const {error:skipError}=await db().from("avg_trip_dispositions").upsert(skipRows,{onConflict:"incident_id,trip_id"});if(skipError)throw skipError;
       skippedStopsApplied++;
