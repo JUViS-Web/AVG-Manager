@@ -86,20 +86,22 @@
   function overrideFor(tripId){
     return state.overrides.filter(x=>x.trip_id===tripId).sort((a,b)=>String(b.created_at||"").localeCompare(String(a.created_at||"")))[0]||null;
   }
-  function dispositionFor(tripId){return state.dispositions.find(x=>x.trip_id===tripId)||null;}
+  function dispositionsFor(tripId){return state.dispositions.filter(x=>x.trip_id===tripId);}
   function isCancelled(trip){
-    const d=dispositionFor(trip.id);
-    return trip.status==="cancelled"||overrideFor(trip.id)?.action_type==="cancel"||["cancel","mass_cancel"].includes(d?.action_type);
+    return trip.status==="cancelled"||overrideFor(trip.id)?.action_type==="cancel"||dispositionsFor(trip.id).some(d=>["cancel","mass_cancel"].includes(d.action_type));
   }
-  function dispositionText(d){
-    if(!d)return "";
-    if(d.action_type==="skip_stop")return "HALT ENTFÄLLT: "+(state.stops.find(s=>s.id===d.affected_stop_id)?.name||"Haltestelle");
-    if(d.action_type==="short_turn")return "KURZFÜHRUNG BIS: "+(state.stops.find(s=>s.id===d.end_stop_id)?.name||"Endhaltestelle");
-    if(d.action_type==="start_change")return "NEUER FAHRTBEGINN AB: "+(state.stops.find(s=>s.id===d.start_stop_id)?.name||"Starthaltestelle");
-    if(d.action_type==="detour")return "UMLEITUNG: "+(state.stops.find(s=>s.id===d.affected_stop_id)?.name||"Streckenänderung")+(d.replacement_stop_id?" → "+(state.stops.find(s=>s.id===d.replacement_stop_id)?.name||"Ersatzhalt"):"");
-    if(d.action_type==="delay")return "VERSPÄTUNG: +"+Number(d.delay_minutes||0)+" Min.";
-    if(["cancel","mass_cancel"].includes(d.action_type))return "FAHRT FÄLLT AUS";
-    return d.action_type==="continue"?"":"BETRIEBSÄNDERUNG";
+  function dispositionText(items){
+    const rows=(Array.isArray(items)?items:items?[items]:[]).filter(d=>d&&d.action_type!=="continue");
+    const labels=rows.map(d=>{
+      if(d.action_type==="skip_stop")return "HALT ENTFÄLLT: "+(state.stops.find(s=>s.id===d.affected_stop_id)?.name||"Haltestelle");
+      if(d.action_type==="short_turn")return "KURZFÜHRUNG BIS: "+(state.stops.find(s=>s.id===d.end_stop_id)?.name||"Endhaltestelle");
+      if(d.action_type==="start_change")return "NEUER FAHRTBEGINN AB: "+(state.stops.find(s=>s.id===d.start_stop_id)?.name||"Starthaltestelle");
+      if(d.action_type==="detour")return "UMLEITUNG"+(d.replacement_stop_id?" → "+(state.stops.find(s=>s.id===d.replacement_stop_id)?.name||"Ersatzhalt"):"");
+      if(d.action_type==="delay")return "VERSPÄTUNG: +"+Number(d.delay_minutes||0)+" Min.";
+      if(["cancel","mass_cancel"].includes(d.action_type))return "FAHRT FÄLLT AUS";
+      return "BETRIEBSÄNDERUNG";
+    });
+    return [...new Set(labels)].join(" · ");
   }
   async function fetchPagedTrips(){
     const rows=[];let from=0;
@@ -156,7 +158,7 @@
     }).map(t=>{
       const line=state.lines.find(x=>x.id===t.line_id),vehicle=state.vehicles.find(x=>x.id===t.vehicle_id);
       const duty=dutyFor(t),employee=(t.driver_id?state.employees.find(e=>e.id===t.driver_id):null)||employeeForDuty(duty),win=tripWindow(t);
-      return {...t,line,vehicle,duty,employee,win,disposition:dispositionFor(t.id),cancelled:isCancelled(t)};
+      const tripDispositions=dispositionsFor(t.id);return {...t,line,vehicle,duty,employee,win,dispositions:tripDispositions,disposition:tripDispositions[0]||null,cancelled:isCancelled(t)};
     });
   }
   function groupingKey(t,group){
@@ -214,7 +216,7 @@
         const color=/^#[0-9a-f]{6}$/i.test(t.line.color||"")?t.line.color:"#416b98";
         const missing=!t.vehicle||!t.employee;
         const classes=["timeline-trip",t.cancelled?"cancelled":"",missing?"unassigned":""].filter(Boolean).join(" ");
-        const impact=dispositionText(t.disposition);
+        const impact=dispositionText(t.dispositions);
         const details="Linie "+t.line.line_number+" · Fahrt "+(t.trip_number||"—")+" · "+timeLabel(t.scheduled_departure_time)+"–"+timeLabel(t.scheduled_arrival_time)+" · "+fleetLabel(t.vehicle)+" · "+(t.employee?t.employee.first_name+" "+t.employee.last_name:"Fahrer offen")+(impact?" · "+impact:"");
         const action=t.cancelled?'<button type="button" class="timeline-restore" data-restore-trip="'+t.id+'" title="Fahrt wieder einsetzen" aria-label="Fahrt wieder einsetzen">↺</button>':'<button type="button" class="timeline-cancel" data-cancel-trip="'+t.id+'" title="'+(state.confirmingTrip===t.id?"Ausfall bestätigen":"Ausfall eintragen")+'" aria-label="'+(state.confirmingTrip===t.id?"Ausfall bestätigen":"Ausfall eintragen")+'">'+(state.confirmingTrip===t.id?"✓":"×")+'</button>';
         return '<div class="'+classes+(impact? " operational-change":"")+'" style="left:'+left+'px;width:'+barWidth+'px;--trip-color:'+esc(color)+'" title="'+esc(details)+'"><strong>'+esc(t.line.line_number)+' · '+esc(t.trip_number||"Fahrt")+'</strong><span>'+timeLabel(t.scheduled_departure_time)+'–'+timeLabel(t.scheduled_arrival_time)+'</span>'+(impact?'<small class="timeline-impact-label">'+esc(impact)+'</small>':"")+action+'</div>';
