@@ -343,7 +343,7 @@
           const gap=dep-previousArrival,recovery=Math.max(0,gap-10);
           remaining=Math.max(0,remaining-recovery);
           if(remaining<=0)break;
-          delayByTrip.set(next.id,Math.max(delayByTrip.get(next.id)||0,remaining));
+          if(!targetIds.has(next.id))delayByTrip.set(next.id,Math.max(delayByTrip.get(next.id)||0,remaining));
           previousArrival=arrival;if(previousArrival<departure)previousArrival+=1440;
         }
       }
