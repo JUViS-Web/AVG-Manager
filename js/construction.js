@@ -101,6 +101,16 @@
     box.hidden=false;
     window.setTimeout(()=>{if(box)box.hidden=true;},12000);
   }
+  function updateAffectedStopOptions(form){
+    const select=form.elements.affected_stop_id;if(!select)return;
+    const lineId=form.elements.line_id?.value,site=state.sites.find(x=>x.id===form.dataset.measureForm);
+    const linked=new Set(state.lineStops.filter(x=>x.line_id===lineId).map(x=>x.stop_id));
+    const affected=new Set((site?impact(site):{stops:[]}).stops.map(x=>x.id));
+    const rows=state.stops.filter(x=>linked.has(x.id));
+    const current=select.value;
+    select.innerHTML='<option value="">Automatisch ermitteln</option>'+rows.map(x=>'<option value="'+x.id+'">'+safe(x.name)+'</option>').join("");
+    select.value=rows.some(x=>x.id===current)?current:(rows.find(x=>affected.has(x.id))?.id||"");
+  }
   function syncMeasureForm(form){
     const action=form.elements.action_type?.value||"detour",line=form.elements.line_id;
     if(line){
@@ -132,9 +142,9 @@
     const m=t=>Number(t.slice(0,2))*60+Number(t.slice(3,5)),count=Math.max(0,Math.ceil((m(b)-m(a))/Math.max(1,h))),finish=m(b)+d*2;
     host.textContent=count?count+" Abfahrten je Richtung · "+count*2+" Fahrten insgesamt · letzte Rückfahrt etwa "+String(Math.floor(finish/60)%24).padStart(2,"0")+":"+String(finish%60).padStart(2,"0"):"Bitte Zeitfenster prüfen.";
   }
-  function shortestNetworkPath(startId,endId,blocked){
+  function shortestNetworkPath(startId,endId,blocked,mode){
     const graph=new Map(),add=(a,b)=>{if(!graph.has(a))graph.set(a,[]);const A=state.stops.find(x=>x.id===a),B=state.stops.find(x=>x.id===b);if(!A||!B||A.latitude==null||B.latitude==null)return;const km=distance({lat:Number(A.latitude),lng:Number(A.longitude)},{lat:Number(B.latitude),lng:Number(B.longitude)})/1000;graph.get(a).push({to:b,cost:Math.max(.1,km)});};
-    const groups=new Map();state.lineStops.forEach(x=>{const k=x.line_id+"|"+x.direction;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x);});
+    const groups=new Map();state.lineStops.forEach(x=>{const line=state.lines.find(l=>l.id===x.line_id);if(mode&&line?.mode!==mode)return;const k=x.line_id+"|"+x.direction;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x);});
     groups.forEach(rows=>{rows.sort((a,b)=>a.stop_sequence-b.stop_sequence);for(let n=1;n<rows.length;n++){add(rows[n-1].stop_id,rows[n].stop_id);add(rows[n].stop_id,rows[n-1].stop_id);}});
     const dist=new Map([[startId,0]]),prev=new Map(),open=new Set([startId]);
     while(open.size){let cur=null,best=Infinity;for(const id of open){if(dist.get(id)<best){best=dist.get(id);cur=id;}}open.delete(cur);if(cur===endId)break;
@@ -153,7 +163,7 @@
     }
     if(!hit.length)return null;
     const a=Math.max(0,Math.min(...hit)-1),b=Math.min(rows.length-1,Math.max(...hit)+1);if(b<=a+1)return null;
-    const start=rows[a].stop_id,end=rows[b].stop_id,blocked=new Set([...affected].filter(x=>x!==start&&x!==end)),path=shortestNetworkPath(start,end,blocked);
+    const start=rows[a].stop_id,end=rows[b].stop_id,blocked=new Set([...affected].filter(x=>x!==start&&x!==end)),mode=state.lines.find(x=>x.id===lineId)?.mode,path=shortestNetworkPath(start,end,blocked,mode);
     if(!path||path.ids.length<3)return null;
     return {start:stopName(start),end:stopName(end),names:path.ids.map(stopName),km:path.km};
   }
