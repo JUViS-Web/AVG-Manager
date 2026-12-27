@@ -81,6 +81,11 @@
       alert.innerHTML=marquee
         ? '<div class="station-alert-track"><span>'+safe(alertText)+'</span><span aria-hidden="true">'+safe(alertText)+'</span></div>'
         : safe(alertText);
+      if(marquee){
+        const textWidth=alert.querySelector(".station-alert-track span")?.getBoundingClientRect().width||0;
+        const duration=Math.max(12,textWidth/55);
+        alert.style.setProperty("--ticker-duration",duration.toFixed(2)+"s");
+      }else alert.style.removeProperty("--ticker-duration");
     }
     const top=$("passenger-board-stop-label");
     if(top)top.querySelector("select").setAttribute("aria-label",stop?.name||"Haltestelle auswählen");
