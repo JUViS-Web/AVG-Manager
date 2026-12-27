@@ -174,7 +174,7 @@
     host.hidden=false;
     if(!p){host.innerHTML="<span>Kein Alternativweg im hinterlegten Liniennetz gefunden. Bitte manuell planen.</span>";return;}
     const text="Umleitungsvorschlag (Netzwerk): "+p.names.join(" → ")+". Geschätzte Netzlänge: "+p.km.toFixed(1)+" km. Straßenverlauf nicht geprüft.";
-    host.innerHTML='<strong>Umleitungsvorschlag</strong><p>'+safe(p.names.join(" → "))+'</p><small>'+p.km.toFixed(1)+' km geschätzte Netzlänge · '+safe(p.start+" bis "+p.end)+'</small><button type="button" class="secondary-button" data-use-diversion="'+safe(text)+'">Vorschlag übernehmen</button><small>Netzwerkbasierter Vorschlag, keine geprüfte Straßenroute.</small>';
+    host.innerHTML='<strong>Umleitungsvorschlag</strong><p>'+safe(p.names.join(" → "))+'</p><small>'+p.km.toFixed(1)+' km Luftlinien-Schätzung · '+safe(p.start+" bis "+p.end)+'</small><button type="button" class="secondary-button" data-use-diversion="'+safe(text)+'">Vorschlag übernehmen</button><small>Netzwerkbasierter Vorschlag, keine geprüfte Straßenroute.</small>';
   }
   function render(){
     $("construction-active-count").textContent=state.sites.filter(x=>["reported","checking","planned","active"].includes(x.status)).length;
