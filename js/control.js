@@ -194,12 +194,14 @@
       const line=state.lines.find(l=>l.id===t.line_id),cal=state.calendars.find(x=>x.id===t.calendar_id),vehicle=state.vehicles.find(v=>v.id===effectiveVehicleId);
       const decision=dispositions.find(d=>d.trip_id===t.id);
       const delay=decision?.action_type==="delay"?Number(decision.delay_minutes||0):0;
+      const newStart=decision?.action_type==="start_change"?(state.tripStopsByTrip.get(t.id)||[]).find(stop=>stop.stop_id===decision.start_stop_id):null;
+      const departureTime=newStart?.scheduled_departure_time||t.scheduled_departure_time;
       let arrivalTime=t.scheduled_arrival_time;
       if(decision?.action_type==="short_turn"&&decision.end_stop_id){
         const endpoint=(state.tripStopsByTrip.get(t.id)||[]).find(stop=>stop.stop_id===decision.end_stop_id);
         if(endpoint?.scheduled_arrival_time)arrivalTime=endpoint.scheduled_arrival_time;
       }
-      return {...t,vehicle_id:effectiveVehicleId,driver_id:effectiveDriverId,line,cal,vehicle,decision,specialCancelled:specialTripCancelled(t.id),serviceDayCancelled:!calendarRuns(cal)||specialTripCancelled(t.id),departureMinutes:toMinutes(timeOnly(t.scheduled_departure_time))+delay,arrivalMinutes:toMinutes(timeOnly(arrivalTime))+delay};
+      return {...t,vehicle_id:effectiveVehicleId,driver_id:effectiveDriverId,line,cal,vehicle,decision,specialCancelled:specialTripCancelled(t.id),serviceDayCancelled:!calendarRuns(cal)||specialTripCancelled(t.id),departureMinutes:toMinutes(timeOnly(departureTime))+delay,arrivalMinutes:toMinutes(timeOnly(arrivalTime))+delay};
     }).filter(t=>t.line&&t.cal&&(t.serviceDayCancelled||serviceNoteRuns(t)))
       .sort((a,b)=>a.departureMinutes-b.departureMinutes);
     const visible=rows.filter(t=>
