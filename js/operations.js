@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = { incidents:[], lines:[], lineStops:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], duties:[], dispositions:[], specialOverrides:[], specialSettings:null, dailyAssignments:[], employees:[], mileageLog:[], sevRuns:[], delayPredictions:[], channels:[], drafts:new Map(), loading:false, staticLoaded:false, loadedTripStopIds:new Set() };
+  const state = { incidents:[], lines:[], lineStops:[], stops:[], trips:[], tripStops:[], calendars:[], vehicles:[], duties:[], dispositions:[], specialOverrides:[], specialSettings:null, dailyAssignments:[], employees:[], mileageLog:[], sevRuns:[], delayPredictions:[], channels:[], drafts:new Map(), loading:false, bulkPublishing:false, staticLoaded:false, loadedTripStopIds:new Set() };
   const safe = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const actionLabels = { continue:"Regulär weiterfahren", delay:"Verspätung", detour:"Umleitung", short_turn:"Kurzführung / vorzeitige Wende", start_change:"Fahrt beginnt erst ab Haltestelle", skip_stop:"Haltestelle auslassen", cancel:"Fahrt abbrechen", mass_cancel:"Fahrt fällt aus" };
   const areaCenters = [
@@ -198,32 +198,47 @@
   }
   function renderDelayPredictions(){
     const host=$("ops-delay-predictions");if(!host)return;
-    const rows=state.delayPredictions.filter(p=>p.passenger_info_status==="pending");
+    const rows=state.delayPredictions.filter(p=>p.passenger_info_status==="pending"&&p.status==="active"&&Number(p.predicted_delay_minutes)>0);
+    const bulk=$("ops-delay-publish-all");
+    if(bulk){
+      bulk.disabled=!rows.length||state.bulkPublishing;
+      bulk.textContent=state.bulkPublishing?"Veröffentlichung läuft …":"Alle Verspätungen veröffentlichen ("+rows.length+")";
+      bulk.onclick=publishAllDelayPredictions;
+    }
     host.innerHTML=rows.length?'<div class="table-wrap"><table class="ops-delay-table"><thead><tr><th>Bus / Fahrt</th><th>Linie</th><th>Prognose</th><th>Fahrgastinformation</th><th>Aktion</th></tr></thead><tbody>'+rows.map(p=>{
       const trip=state.trips.find(t=>t.id===p.trip_id),vehicle=state.vehicles.find(v=>v.id===p.vehicle_id),line=state.lines.find(l=>l.id===trip?.line_id);
       return '<tr><td><strong>Bus '+safe(String(vehicle?.fleet_number||"—").padStart(3,"0"))+'</strong><br><small>'+safe(trip?.trip_number||"Fahrt")+'</small></td><td>'+safe(line?.line_number||"—")+'</td><td><strong>+'+Number(p.predicted_delay_minutes)+' Min.</strong><br><small>Automatische Prognose</small></td><td>Noch nicht freigegeben</td><td><button type="button" class="primary-button" data-delay-publish="'+p.id+'">Fahrgäste informieren</button> <button type="button" data-delay-dismiss="'+p.id+'">Nicht veröffentlichen</button></td></tr>';
-    }).join("")+'</tbody></table></div>':'<div class="table-empty">Keine offenen Verspätungsprognosen zur Freigabe.</div>';
+    }).join('')+'</tbody></table></div>':'<div class="table-empty">Keine offenen Verspätungsprognosen zur Freigabe.</div>';
     host.querySelectorAll("[data-delay-publish]").forEach(b=>b.addEventListener("click",()=>publishDelayPrediction(b.dataset.delayPublish)));
     host.querySelectorAll("[data-delay-dismiss]").forEach(b=>b.addEventListener("click",()=>dismissDelayPrediction(b.dataset.delayDismiss)));
   }
+  async function publishAllDelayPredictions(){
+    const pending=state.delayPredictions.filter(p=>p.passenger_info_status==="pending"&&p.status==="active"&&Number(p.predicted_delay_minutes)>0);
+    if(!pending.length||state.bulkPublishing)return;
+    state.bulkPublishing=true;renderDelayPredictions();
+    try{
+      const now=new Date().toISOString(),ids=pending.map(p=>p.id);
+      const {data,error}=await db().from("avg_delay_predictions")
+        .update({passenger_info_status:"published",passenger_approved_at:now,updated_at:now})
+        .in("id",ids).eq("operator_id",operatorId).select("*");
+      if(error)throw error;
+      const updated=new Map((data||[]).map(p=>[p.id,p]));
+      state.delayPredictions=state.delayPredictions.map(p=>updated.get(p.id)||p);
+      feedback((data||[]).length+" Verspätungsprognosen für die Fahrgastinformation freigegeben.");
+    }catch(error){feedback("Sammelfreigabe fehlgeschlagen: "+error.message,true);}
+    finally{state.bulkPublishing=false;renderDelayPredictions();}
+  }
   async function publishDelayPrediction(id){
-    const p=state.delayPredictions.find(x=>x.id===id);if(!p)return;
-    const trip=state.trips.find(t=>t.id===p.trip_id);if(!trip){feedback("Die betroffene Fahrt wurde nicht gefunden.",true);return;}
-    const stops=tripStops(trip.id).filter(s=>s.stop_id);
-    const line=state.lines.find(l=>l.id===trip.line_id);
-    const content="Voraussichtliche Verspätung: etwa +"+Number(p.predicted_delay_minutes)+" Minuten. Dies ist eine Prognose und kann sich ändern.";
     const now=new Date().toISOString();
-    const notices=[...new Map(stops.map(s=>[s.stop_id,{operator_id:operatorId,stop_id:s.stop_id,source_trip_id:trip.id,title:"Verspätungsprognose · Linie "+(line?.line_number||"—"),content,severity:"warning",status:"published",valid_from:now,valid_until:null,updated_at:now}])).values()];
-    if(notices.length){
-      const {error}=await db().from("avg_passenger_notices").upsert(notices,{onConflict:"source_trip_id,stop_id"});
-      if(error){feedback("Fahrgastinformation konnte nicht veröffentlicht werden: "+error.message,true);return;}
-    }
-    const {data,error}=await db().from("avg_delay_predictions").update({passenger_info_status:"published",passenger_approved_at:now,updated_at:now}).eq("id",id).select().single();
+    const {data,error}=await db().from("avg_delay_predictions")
+      .update({passenger_info_status:"published",passenger_approved_at:now,updated_at:now})
+      .eq("id",id).eq("operator_id",operatorId).select().single();
     if(error){feedback("Freigabestatus konnte nicht gespeichert werden: "+error.message,true);return;}
-    state.delayPredictions=state.delayPredictions.map(x=>x.id===id?data:x);renderDelayPredictions();feedback("Verspätungsprognose wurde an den betroffenen Haltestellen veröffentlicht.");
+    state.delayPredictions=state.delayPredictions.map(x=>x.id===id?data:x);
+    renderDelayPredictions();feedback("Verspätungsprognose für die Fahrgastinformation freigegeben.");
   }
   async function dismissDelayPrediction(id){
-    const {data,error}=await db().from("avg_delay_predictions").update({passenger_info_status:"dismissed",updated_at:new Date().toISOString()}).eq("id",id).select().single();
+    const {data,error}=await db().from("avg_delay_predictions").update({passenger_info_status:"dismissed",updated_at:new Date().toISOString()}).eq("id",id).eq("operator_id",operatorId).select().single();
     if(error){feedback("Prognose konnte nicht geschlossen werden: "+error.message,true);return;}
     state.delayPredictions=state.delayPredictions.map(x=>x.id===id?data:x);renderDelayPredictions();feedback("Prognose wird nicht an Fahrgäste weitergegeben.");
   }
