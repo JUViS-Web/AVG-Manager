@@ -198,6 +198,7 @@
   }
   function renderDelayPredictions(){
     const host=$("ops-delay-predictions");if(!host)return;
+    const delayFeedback=(message,bad=false)=>{const el=$("ops-delay-feedback");if(el){el.textContent=message;el.className=bad?"ops-feedback feedback-error":"ops-feedback";}};
     const rows=state.delayPredictions.filter(p=>p.passenger_info_status==="pending"&&p.status==="active"&&Number(p.predicted_delay_minutes)>0);
     const bulk=$("ops-delay-publish-all");
     if(bulk){
@@ -224,8 +225,8 @@
       if(error)throw error;
       const updated=new Map((data||[]).map(p=>[p.id,p]));
       state.delayPredictions=state.delayPredictions.map(p=>updated.get(p.id)||p);
-      feedback((data||[]).length+" Verspätungsprognosen für die Fahrgastinformation freigegeben.");
-    }catch(error){feedback("Sammelfreigabe fehlgeschlagen: "+error.message,true);}
+      delayFeedback((data||[]).length+" Verspätungsprognosen für die Fahrgastinformation freigegeben.");
+    }catch(error){delayFeedback("Sammelfreigabe fehlgeschlagen: "+error.message,true);}
     finally{state.bulkPublishing=false;renderDelayPredictions();}
   }
   async function publishDelayPrediction(id){
@@ -233,14 +234,14 @@
     const {data,error}=await db().from("avg_delay_predictions")
       .update({passenger_info_status:"published",passenger_approved_at:now,updated_at:now})
       .eq("id",id).eq("operator_id",operatorId).select().single();
-    if(error){feedback("Freigabestatus konnte nicht gespeichert werden: "+error.message,true);return;}
+    if(error){delayFeedback("Freigabestatus konnte nicht gespeichert werden: "+error.message,true);return;}
     state.delayPredictions=state.delayPredictions.map(x=>x.id===id?data:x);
-    renderDelayPredictions();feedback("Verspätungsprognose für die Fahrgastinformation freigegeben.");
+    renderDelayPredictions();delayFeedback("Verspätungsprognose für die Fahrgastinformation freigegeben.");
   }
   async function dismissDelayPrediction(id){
     const {data,error}=await db().from("avg_delay_predictions").update({passenger_info_status:"dismissed",updated_at:new Date().toISOString()}).eq("id",id).eq("operator_id",operatorId).select().single();
-    if(error){feedback("Prognose konnte nicht geschlossen werden: "+error.message,true);return;}
-    state.delayPredictions=state.delayPredictions.map(x=>x.id===id?data:x);renderDelayPredictions();feedback("Prognose wird nicht an Fahrgäste weitergegeben.");
+    if(error){delayFeedback("Prognose konnte nicht geschlossen werden: "+error.message,true);return;}
+    state.delayPredictions=state.delayPredictions.map(x=>x.id===id?data:x);renderDelayPredictions();delayFeedback("Prognose wird nicht an Fahrgäste weitergegeben.");
   }
   function renderSevRuns(){
     const host=$("ops-sev-runs");if(!host)return;
