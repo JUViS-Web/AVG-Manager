@@ -1195,3 +1195,19 @@ body.statusboard-mode .status-vehicle-card.compact{height:auto;min-height:82px}
 .station-departure-row:has(.station-delay-badge.orange){background:#4b3526}
 .station-departure-row:has(.station-delay-badge.red){background:#482a2a}
 @media(max-width:700px){.statusboard-mode .statusboard-publish-all{font-size:9px;padding:6px 7px}}
+
+/* Vereinfachtes Betriebsmanagement */
+.ops-incident-block{margin:10px 0;border:1px solid var(--border-color,#d9dde3);border-radius:8px;background:var(--panel-bg,#fff);overflow:hidden}
+.ops-incident-summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:13px 15px;cursor:pointer;list-style:none;background:#f3f6f9}
+.ops-incident-summary::-webkit-details-marker{display:none}
+.ops-incident-summary:before{content:"›";font-size:20px;line-height:1;color:#52677e;transition:transform .15s}
+.ops-incident-block[open]>.ops-incident-summary:before{transform:rotate(90deg)}
+.ops-incident-summary strong{font-size:14px;color:#263c54}
+.ops-incident-summary>span:last-child{margin-left:auto;color:#667789;font-size:12px}
+.ops-incident-body{padding:12px}
+.ops-incident-body .ops-incident-head{margin:0 0 10px}
+.ops-trip-controls label[hidden]{display:none!important}
+.ops-trip-card .ops-trip-controls{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.ops-trip-card .ops-trip-controls .ops-field-action{grid-column:span 2}
+.ops-trip-footer button{min-width:150px}
+@media(max-width:650px){.ops-incident-summary{gap:7px;padding:11px}.ops-incident-summary>span:last-child{width:100%;margin-left:27px}.ops-trip-card .ops-trip-controls .ops-field-action{grid-column:1/-1}.ops-incident-body{padding:8px}}
