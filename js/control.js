@@ -649,7 +649,9 @@
       L.circle(point,{radius:350,color,weight:1,opacity:.75,fillColor:color,fillOpacity:.10}).addTo(state.constructionLayer);
       bounds.push(point);
     });
+    const drawnDetours=new Set();
     state.dispositions.filter(d=>d.action_type==="detour"&&Array.isArray(d.route_geometry)&&d.route_geometry.length>1).forEach(d=>{
+      const routeKey=d.incident_id+":"+JSON.stringify(d.route_geometry);if(drawnDetours.has(routeKey))return;drawnDetours.add(routeKey);
       const points=d.route_geometry.map(p=>[Number(p[1]),Number(p[0])]).filter(p=>Number.isFinite(p[0])&&Number.isFinite(p[1]));
       if(points.length<2)return;
       const trip=state.trips.find(t=>t.id===d.trip_id),line=state.lines.find(l=>l.id===trip?.line_id);
