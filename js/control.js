@@ -72,7 +72,7 @@
         db().from("avg_special_timetable_settings").select("base_calendar,operating_start_time,operating_end_time").eq("operator_id",operatorId).eq("service_date",operatingDateISO()).limit(1),
         db().from("avg_construction_sites").select("id,title,status,severity,affected_area,location_address,location_latitude,location_longitude,starts_at,ends_at,road_closure").eq("operator_id",operatorId).in("status",["reported","checking","planned","active"]).limit(300),
         db().from("avg_daily_trip_assignments").select("trip_id,vehicle_id,driver_id,status,assignment_source").eq("operator_id",operatorId).eq("service_date",operatingDateISO()).eq("status","active"),
-        db().from("avg_trip_dispositions").select("id,incident_id,trip_id,action_type,delay_minutes,detour_text,route_geometry,route_distance_m,route_duration_s,status,updated_at").eq("operator_id",operatorId).eq("status","active").limit(600)
+        db().from("avg_trip_dispositions").select("id,incident_id,trip_id,action_type,delay_minutes,detour_text,route_geometry,route_distance_m,route_duration_s,status,updated_at").eq("operator_id",operatorId).eq("status","active").or("service_date.is.null,service_date.eq."+ operatingDateISO()).limit(600)
       ]);
       const timeoutPromise=new Promise((_,reject)=>setTimeout(()=>reject(new Error("Zeitüberschreitung beim Laden der Leitstellendaten (25 Sekunden). Bitte Verbindung prüfen und erneut versuchen.")),25000));
       const [lines,stops,vehicles,trips,tripStops,calendars,incidents,dispatches,allStops,specialOverrides,specialSettings,constructionSites,dailyAssignments,dispositions]=await Promise.race([loadPromise,timeoutPromise]);
