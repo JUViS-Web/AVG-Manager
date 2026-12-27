@@ -113,7 +113,7 @@
     state.trips=trips;state.lines=lines.data||[];state.calendars=calendars.data||[];state.specialOverrides=specialOverrides.data||[];state.specialSettings=specialSettings.data?.[0]||null;
     const tripMap=new Map(state.trips.map(t=>[t.id,t]));
     state.departures=times.filter(t=>tripMap.has(t.trip_id)).map(t=>({...t,departure:String(t.scheduled_departure_time||"").slice(0,5),trip:tripMap.get(t.trip_id)}));
-    const {data:dispositions,error:dispositionError}=await db().from("avg_trip_dispositions").select("trip_id,action_type,delay_minutes,affected_stop_id,end_stop_id,replacement_stop_id,detour_text,passenger_text,accessibility_text").eq("operator_id",operatorId).eq("status","active").order("updated_at",{ascending:false});
+    const {data:dispositions,error:dispositionError}=await db().from("avg_trip_dispositions").select("trip_id,action_type,delay_minutes,affected_stop_id,end_stop_id,replacement_stop_id,detour_text,passenger_text,accessibility_text").eq("operator_id",operatorId).eq("status","active").or("service_date.is.null,service_date.eq."+ serviceDate).order("updated_at",{ascending:false});
     if(dispositionError)throw dispositionError;
     state.dispositions=dispositions||[];
     const {data:predictions,error:predictionError}=await db().from("avg_delay_predictions").select("trip_id,predicted_delay_minutes,status,passenger_info_status").eq("operator_id",operatorId).eq("service_date",serviceDate).eq("status","active").eq("passenger_info_status","published").gt("predicted_delay_minutes",0);
