@@ -1211,3 +1211,16 @@ body.statusboard-mode .status-vehicle-card.compact{height:auto;min-height:82px}
 .ops-trip-card .ops-trip-controls .ops-field-action{grid-column:span 2}
 .ops-trip-footer button{min-width:150px}
 @media(max-width:650px){.ops-incident-summary{gap:7px;padding:11px}.ops-incident-summary>span:last-child{width:100%;margin-left:27px}.ops-trip-card .ops-trip-controls .ops-field-action{grid-column:1/-1}.ops-incident-body{padding:8px}}
+
+/* Baustellenplanung: kompakte Erfassung, dynamische Maßnahme und Routenvorschläge */
+.construction-extra{border:1px solid var(--border-color,#d8dde4);border-radius:8px;padding:10px 12px}
+.construction-extra>summary{cursor:pointer;font-weight:600;color:var(--text-secondary,#536273)}
+.construction-extra-grid,.construction-quick-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin-top:10px}
+.construction-measure-form [hidden]{display:none!important}
+.construction-measure-form{display:grid;gap:12px}
+.construction-diversion-suggestions{border:1px solid var(--border-color,#cbd5df);border-radius:8px;background:var(--surface-secondary,#f5f7f9);padding:12px;display:grid;gap:7px}
+.construction-diversion-suggestions p{margin:0;font-weight:600;line-height:1.5}
+.construction-diversion-suggestions small{color:var(--text-secondary,#64748b)}
+.construction-sev-fields{border:1px solid var(--border-color,#d8dde4);border-radius:8px;padding:12px}
+.construction-sev-preview{font-size:12px;color:var(--text-secondary,#64748b);padding-top:8px}
+@media(max-width:650px){.construction-extra-grid,.construction-quick-grid{grid-template-columns:1fr}}
