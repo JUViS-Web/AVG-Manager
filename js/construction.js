@@ -216,6 +216,8 @@
     $("construction-measure-count").textContent=state.measures.filter(x=>x.status!=="cancelled").length;
     $("construction-sites-count").textContent=state.sites.length;
     const host=$("construction-site-list");
+    const routePlanningInProgress=Array.from(state.routeEditors.values()).some(ed=>ed.map&&ed.host&&ed.host.isConnected&&!ed.host.closest('[data-measure-field="route"]')?.hidden);
+    if(routePlanningInProgress)return;
     if(!state.sites.length){host.innerHTML='<div class="table-empty">Noch keine Baustellenmeldungen vorhanden.</div>';return;}
     host.innerHTML=state.sites.map(site=>{
       const im=impact(site),measures=state.measures.filter(x=>x.construction_site_id===site.id);
@@ -287,6 +289,7 @@
       payload.details={start_stop_id:startStop,end_stop_id:endStop,start_time:startTime,end_time:endTime,headway_minutes:headway,duration_minutes:duration};
     }
     const {error}=await db().from("avg_construction_measures").insert(payload);if(error)throw error;
+    const editor=state.routeEditors.get(siteId);if(editor&&editor.map){editor.map.remove();editor.map=null;editor.layer=null;editor.host=null;}
     say(actionType==="tram_sev"?"SEV-Konzept als Entwurf gespeichert. Start, Ende, Takt und Fahrzeit sind hinterlegt.":"Dispositionsmaßnahme als Entwurf gespeichert.");await load();
   }
   function sevRoute(lineId,direction,fromId,toId){
