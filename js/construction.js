@@ -343,12 +343,17 @@
           const gap=dep-previousArrival,recovery=Math.max(0,gap-10);
           remaining=Math.max(0,remaining-recovery);
           if(remaining<=0)break;
-          if(!targetIds.has(next.id))delayByTrip.set(next.id,Math.max(delayByTrip.get(next.id)||0,remaining));
+          delayByTrip.set(next.id,Math.max(delayByTrip.get(next.id)||0,remaining));
           previousArrival=arrival;if(previousArrival<departure)previousArrival+=1440;
         }
       }
     }
-    const rows=[...delayByTrip.entries()].map(([tripId,delay])=>({operator_id:operatorId,incident_id:incidentId,trip_id:tripId,service_date:serviceDate,action_type:"delay",delay_minutes:delay,detour_text:"Verspätungsübertrag durch Umleitung: "+site.title,status:"active",updated_at:new Date().toISOString()}));
+    for(const [tripId,inheritedDelay] of delayByTrip.entries()){
+      if(!targetIds.has(tripId))continue;
+      const {error:updateError}=await db().from("avg_trip_dispositions").update({delay_minutes:Math.max(delayMinutes,inheritedDelay),updated_at:new Date().toISOString()}).eq("incident_id",incidentId).eq("trip_id",tripId).eq("service_date",serviceDate);
+      if(updateError)throw updateError;
+    }
+    const rows=[...delayByTrip.entries()].filter(([tripId])=>!targetIds.has(tripId)).map(([tripId,delay])=>({operator_id:operatorId,incident_id:incidentId,trip_id:tripId,service_date:serviceDate,action_type:"delay",delay_minutes:delay,detour_text:"Verspätungsübertrag durch Umleitung: "+site.title,status:"active",updated_at:new Date().toISOString()}));
     if(rows.length){const {error:writeError}=await db().from("avg_trip_dispositions").upsert(rows,{onConflict:"incident_id,trip_id"});if(writeError)throw writeError;}
     return {propagated:rows.length,vehicle_count:vehicles.size};
   }
