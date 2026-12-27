@@ -46,12 +46,10 @@
     const rows=[];for(let from=0;;from+=1000){const {data,error}=await queryFactory().range(from,from+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;}return rows;
   }
   function stopRows(tripId){
-    const rows=state.tripStops.filter(x=>x.trip_id===tripId).sort((a,b)=>a.stop_sequence-b.stop_sequence);
+    let rows=state.tripStops.filter(x=>x.trip_id===tripId).sort((a,b)=>a.stop_sequence-b.stop_sequence);
     const disposition=latestDisposition(tripId);
-    if(disposition?.action_type==="short_turn"&&disposition.end_stop_id){
-      const index=rows.findIndex(x=>x.stop_id===disposition.end_stop_id);
-      if(index>=0)return rows.slice(0,index+1);
-    }
+    if(disposition?.action_type==="short_turn"&&disposition.end_stop_id){const index=rows.findIndex(x=>x.stop_id===disposition.end_stop_id);if(index>=0)rows=rows.slice(0,index+1);}
+    if(disposition?.skipped_stop_ids?.length)rows=rows.filter(x=>!disposition.skipped_stop_ids.includes(x.stop_id));
     return rows;
   }
   async function loadRelevantTripStops(){
@@ -116,7 +114,11 @@
     return null;
   }
   function latestDisposition(tripId){
-    return state.dispositions.filter(x=>x.trip_id===tripId).sort((a,b)=>String(b.updated_at||"").localeCompare(String(a.updated_at||"")))[0]||null;
+    const rows=state.dispositions.filter(x=>x.trip_id===tripId).sort((a,b)=>String(b.updated_at||"").localeCompare(String(a.updated_at||"")));
+    if(!rows.length)return null;
+    const detour=rows.find(x=>x.action_type==="detour"),skips=rows.filter(x=>x.action_type==="skip_stop"&&x.affected_stop_id),delays=rows.filter(x=>x.action_type==="delay");
+    const primary=detour||skips[0]||rows[0],delay=Math.max(Number(detour?.delay_minutes||0),...delays.map(x=>Number(x.delay_minutes||0)));
+    return {...primary,delay_minutes:delay,skipped_stop_ids:skips.map(x=>x.affected_stop_id),skipped_stop_names:skips.map(x=>state.stops.find(s=>s.id===x.affected_stop_id)?.name).filter(Boolean)};
   }
   function predictionFor(tripId){return state.predictions.find(x=>x.trip_id===tripId&&x.status==="active")||null;}
   function specialCancelled(tripId){
@@ -132,7 +134,7 @@
     if(radio)return {key:"blue",label:"Sprechwunsch",detail:radio.content,delay:null};
     const changed=disposition&&["detour","short_turn","skip_stop"].includes(disposition.action_type);
     const eventChanged=event&&event.action_type&&event.action_type!=="information"&&event.action_type!=="delay";
-    if(changed||eventChanged)return {key:"pink",label:disposition?.action_type==="detour"||event?.action_type==="detour"?"Umleitung":disposition?.action_type==="short_turn"||event?.action_type==="short_turn"?"Vorzeitiges Ende":"Sonstige Änderung",detail:disposition?.detour_text||event?.detour_text||disposition?.passenger_text||event?.title,delay:null};
+    if(changed||eventChanged){const delay=Number(disposition?.delay_minutes||event?.delay_minutes||0),skipText=disposition?.skipped_stop_names?.length?" · Entfallende Halte: "+disposition.skipped_stop_names.join(", "):"";return {key:"pink",label:(disposition?.action_type==="detour"||event?.action_type==="detour"?"Umleitung":disposition?.action_type==="short_turn"||event?.action_type==="short_turn"?"Vorzeitiges Ende":"Sonstige Änderung")+(delay>0?" · +"+delay+" Min.":""),detail:(disposition?.detour_text||event?.detour_text||disposition?.passenger_text||event?.title||"")+skipText,delay};}
     const delay=Number(disposition?.action_type==="delay"?disposition.delay_minutes:prediction?.predicted_delay_minutes??event?.delay_minutes??0);
     if(delay<=1)return {key:"green",label:"Pünktlich",delay};
     if(delay<=3)return {key:"yellow",label:"Leichte Verspätung",delay};
