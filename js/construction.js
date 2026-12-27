@@ -151,7 +151,7 @@
     host.innerHTML=unique.length?unique.map(x=>'<label class="construction-skip-choice"><input type="checkbox" name="skip_stop_ids" value="'+x.stop_id+'" '+(selected.has(x.stop_id)?"checked":"")+'><span>'+safe(stopName(x.stop_id))+'</span></label>').join(""):"Für diese Linie sind keine Haltestellen hinterlegt.";
   }
   function syncMeasureForm(form){
-    const action=form.elements.action_type?.value||"detour",line=form.elements.line_id,allowedMode=action==="tram_sev"?"tram":action==="bus_reroute"?"bus":null;
+    const action=form.elements.action_type?.value||"detour",line=form.elements.line_id,allowedMode=action==="tram_sev"?"tram":["detour","bus_reroute"].includes(action)?"bus":null;
     if(line){[...line.options].forEach(o=>{if(o.value)o.hidden=Boolean(allowedMode&&o.dataset.mode!==allowedMode);});if(allowedMode&&line.selectedOptions[0]?.dataset.mode!==allowedMode)line.value=[...line.options].find(o=>o.dataset.mode===allowedMode)?.value||"";}
     const show={trip:["cancel_trip","skip_stop","replacement_stop","detour","bus_reroute"].includes(action),"affected-stop":["skip_stop","replacement_stop","detour","bus_reroute"].includes(action),sev:action==="tram_sev",replacement:action==="replacement_stop",detour:["detour","bus_reroute"].includes(action),route:["detour","bus_reroute"].includes(action),"skip-stops":["detour","bus_reroute"].includes(action),delay:["detour","bus_reroute"].includes(action)};
     form.querySelectorAll("[data-measure-field]").forEach(el=>{el.hidden=!show[el.dataset.measureField];});
@@ -272,7 +272,8 @@
     const routeDetails=["detour","bus_reroute"].includes(actionType)?{route_points:ed.points,route_geometry:ed.geometry,route_distance_m:Math.round(ed.distance),route_duration_s:Math.round(ed.duration),routing_provider:ed.geometry.length?"OSRM / OpenStreetMap":null,delay_minutes:delayMinutes,skipped_stop_ids:selectedSkipStops,...(proposal?{suggested_diversion:proposal}:{})}:proposal?{suggested_diversion:proposal,route_basis:"existing_line_stop_graph"}:{};
     const payload={operator_id:operatorId,construction_site_id:siteId,action_type:actionType,line_id:f.get("line_id")||null,trip_id:f.get("trip_id")||null,affected_stop_id:f.get("affected_stop_id")||null,replacement_stop_name:f.get("replacement_stop_name")||null,detour_description:f.get("detour_description")||null,passenger_information:f.get("passenger_information")||null,status:"draft",details:routeDetails};
     if(payload.action_type==="replacement_stop"&&!payload.replacement_stop_name)throw new Error("Bitte eine Ersatzhaltestelle angeben.");
-    if(["detour","bus_reroute"].includes(payload.action_type)&&!payload.detour_description)throw new Error("Bitte den Umleitungsweg beschreiben oder einen Vorschlag übernehmen.");
+    if(["detour","bus_reroute"].includes(payload.action_type)&&!payload.detour_description&&!ed.geometry.length&&!proposal)throw new Error("Bitte eine Straßenroute zeichnen oder einen Umleitungsweg beschreiben.");
+    if(["detour","bus_reroute"].includes(actionType)&&state.lines.find(x=>x.id===payload.line_id)?.mode!=="bus")throw new Error("Eine Straßenumleitung kann nur für Buslinien geplant werden. Für Straßenbahnlinien bitte SEV verwenden.");
     if(actionType==="tram_sev"){
       const line=state.lines.find(x=>x.id===payload.line_id);
       const startStop=f.get("sev_start_stop_id"),endStop=f.get("sev_end_stop_id");
