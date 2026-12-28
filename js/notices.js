@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const db = () => window.avgSupabase;
   const operatorId = "c58c8c23-3f39-460d-9c64-6d5eb06f4e74";
-  const state = {stops:[],notices:[],channel:null,departures:[],lines:[],trips:[],calendars:[],dispositions:[],specialOverrides:[],specialSettings:null,specialChannel:null,predictionChannel:null,predictions:[],endStopSequences:new Map(),startStopSequences:new Map(),loading:false,loaded:false,dataLoading:false};
+  const state = {stops:[],notices:[],channel:null,departures:[],lines:[],trips:[],calendars:[],operatingCalendarIds:new Set(),dispositions:[],specialOverrides:[],specialSettings:null,specialChannel:null,predictionChannel:null,predictions:[],endStopSequences:new Map(),startStopSequences:new Map(),loading:false,loaded:false,dataLoading:false};
   const safe = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const stopName = id => state.stops.find(s=>s.id===id)?.name || "Alle Haltestellen";
   const statusLabel = {draft:"Entwurf",published:"Veröffentlicht",expired:"Abgelaufen"};
@@ -32,7 +32,7 @@
     const day=date.getDay(),dayType=state.specialSettings?.base_calendar||(day===0?"sunday_holiday":day===6?"saturday":"weekday");
     const serviceDateKey=[date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");
     const isoDay=((day+6)%7)+1;
-    const calendarIds=new Set(state.calendars.filter(c=>(c.service_type==="daily"||c.service_type===dayType)&&(!Array.isArray(c.weekdays)||!c.weekdays.length||c.weekdays.includes(isoDay))&&(!c.valid_from||serviceDateKey>=c.valid_from)&&(!c.valid_until||serviceDateKey<=c.valid_until)&&!(c.exceptions?.excluded_dates||[]).includes(serviceDateKey)&&!(c.exceptions?.exclude_dec24_31===true&&serviceDateKey.slice(5,7)==="12"&&Number(serviceDateKey.slice(8,10))>=24)).map(c=>c.id));
+    const calendarIds=state.operatingCalendarIds;
     const latestOverrides=new Map();state.specialOverrides.forEach(x=>{if(!x.trip_id)return;const old=latestOverrides.get(x.trip_id);if(!old||String(x.created_at||"")>String(old.created_at||""))latestOverrides.set(x.trip_id,x)});
     const rows=state.departures.map(d=>{
       const tripDecisions=state.dispositions.filter(x=>x.trip_id===d.trip?.id);
@@ -119,6 +119,14 @@
     ]);
     for(const result of [lines,calendars,specialOverrides,specialSettings])if(result.error)throw result.error;
     state.trips=trips;state.lines=lines.data||[];state.calendars=calendars.data||[];state.specialOverrides=specialOverrides.data||[];state.specialSettings=specialSettings.data?.[0]||null;
+    // Die Tagesgültigkeit wird zentral durch dieselbe Datenbankfunktion geprüft
+    // wie in Disposition und Betriebslogik.
+    const calendarChecks=await Promise.all(state.calendars.map(async calendar=>{
+      const {data,error}=await db().rpc("avg_calendar_operates_on",{p_calendar_id:calendar.id,p_service_date:serviceDate});
+      if(error)throw error;
+      return data===true?calendar.id:null;
+    }));
+    state.operatingCalendarIds=new Set(calendarChecks.filter(Boolean));
     const tripMap=new Map(state.trips.map(t=>[t.id,t]));
     state.departures=times.filter(t=>tripMap.has(t.trip_id)).map(t=>({...t,departure:String(t.scheduled_departure_time||"").slice(0,5),trip:tripMap.get(t.trip_id)}));
     const {data:dispositions,error:dispositionError}=await db().from("avg_trip_dispositions").select("trip_id,action_type,delay_minutes,affected_stop_id,start_stop_id,end_stop_id,replacement_stop_id,detour_text,passenger_text,accessibility_text").eq("operator_id",operatorId).eq("status","active").or("service_date.is.null,service_date.eq."+ serviceDate).order("updated_at",{ascending:false});
