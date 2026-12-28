@@ -38,7 +38,7 @@
     const isSchoolHoliday=holidayRanges.some(([from,to])=>dateIso>=from&&dateIso<=to);
     const tripIsScheduledToday=trip=>{
       const line=state.lines.find(x=>x.id===trip.line_id);
-      if(!line||line.status!=="active"||!calendarIds.has(trip.calendar_id))return false;
+      if(!line||!calendarIds.has(trip.calendar_id))return false;
       if(trip.service_note_rule==="weekends"&&day!==0&&day!==6)return false;
       if(trip.service_note_rule==="school_days"&&(!(day>=1&&day<=5)||isSchoolHoliday))return false;
       if(trip.service_note_rule==="school_holidays"&&(!(day>=1&&day<=5)||!isSchoolHoliday))return false;
